@@ -77,7 +77,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             var button = new Button();
             button.Click += (s, e) =>
             {
-                previewControl.Update();
+                var bytes = new byte[1920 * 1080 * 4];
+                previewControl.Update(bytes);
             };
 
             return button;      
@@ -87,6 +88,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
 
         private Control GetPreviewControl()
         {
+            previewControl = new PreviewControl();
             var grid = new Grid()
             {
                 RowDefinitions =
@@ -98,7 +100,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
 
                 Children =
                 {
-                    new PreviewControl()
+                    previewControl
                 }
 
 

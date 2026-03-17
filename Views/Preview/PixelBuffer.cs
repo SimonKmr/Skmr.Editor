@@ -8,7 +8,9 @@ using static SDL3.SDL;
 
 namespace Skmr.Editor.MotionGraphics.UI.Views.Preview
 {
-    //Creates a Window with SDL
+    /// <summary>
+    /// This class manages the pixelbuffer of the Texture that is displayed in the SLD Window
+    /// </summary>
     internal class PixelBuffer
     {
         private nint renderer;

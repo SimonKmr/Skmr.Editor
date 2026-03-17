@@ -2,7 +2,7 @@
 
 namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 {
-    public partial class MainViewModel : ViewModelBase
+    public class MainViewModel : ViewModelBase
     {
         public int CurrentFrame { get; set; }
         public Sequence Sequence { get; private set; }
