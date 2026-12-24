@@ -8,7 +8,8 @@
 | `scene fight when attention >= limit { ... }` | `scene fight = attention { }`, the limit is the filter `AtLeast` of the track |
 | `min_duration`, `margin` in the block | filters of a track, `MinDuration` and `Margin` |
 | `gap` | no fixed length, `MovingAverage` or `Margin` close gaps, `join` could follow |
-| `score = ...` | probably the value of the scene itself, higher is better |
+| `score = ...` | the average value of the scene itself, higher is better |
+| `film`, `max_length` | exists, but scenes are never shortened. Shortening them to their best part or a limit per kind of scene could follow |
 | `keep` | not needed, every scene is in the film. One that is only marked needs a word of its own, such as `mark` |
 | `drop` | multiply or subtract a track |
 | filters anywhere in an expression, `a <= x <= b` | filters only at the end of a track, two comparisons with `&&` |

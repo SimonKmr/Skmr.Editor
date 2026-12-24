@@ -27,6 +27,7 @@ scene fight = attention * moving {
 1. A **var** is a value that can be changed in a UI.
 2. A **track** has one value for every picture. **Filters** are only used here.
 3. A **scene** combines tracks by calculating. **All pictures with a value above 0 belong to it** unless it says something else, connected pictures become one scene.
+4. The **film** decides which scenes stay if there are too many.
 
 ## Variables
 `var name: type = value`. The block describes how it is shown in a UI, all of it can be left out: without `label` the name is shown, without `range` there are no limits. The range includes both ends.
@@ -77,6 +78,19 @@ scene fight = 0.6 * attention + 0.4 * Track::Motion {
 ```
 `Scene::Value` is the value of the scene and only known in its block. `visible` can be any condition, also with other tracks: `Scene::Value > limit && moving > 0`. It is asked for every picture, so there is no minimum duration afterwards. Later the block will also contain what happens with the scene, such as showing motion graphics.
 
+## Film
+```rust
+film {
+    max_length = 8min
+}
+```
+Without `film`, or without `max_length`, all scenes are in the film. With it, the scenes with the highest score are taken until the film is full:
+- **The score of a scene** is the average of its value. All scenes share one scale, so a factor makes one kind more important: `scene boss_fight = 5 * boss * moving`.
+- **Scenes are never shortened.** One that does not fit is left out and the next one is tried. The film is therefore usually a little shorter than allowed, and a scene that is longer than the film is never in it.
+- The film stays in the order of the video. Where scenes overlap, the time only counts once.
+
+`max_length` can be calculated from variables. `film` can be anywhere in the file, but only once.
+
 ## Calculating
 By strength, from the weakest: `||`, `&&`, `< <= > >= == !=`, `+ -`, `* /`, `- !` in front of a value, `( )`.
 - An `i32` can be used wherever an `f32` is needed. A division always results in an `f32`, so `1 / 2` is not 0.
@@ -94,11 +108,12 @@ Analysis files from before the rules do not contain what was searched for. A fea
 
 ## Grammar
 ```
-file     = { var | track | scene }                 one statement per line, // starts a comment
+file     = { var | track | scene | film }          one statement per line, // starts a comment
 var      = "var" NAME ":" type "=" value [ "{" { "label" "=" TEXT | "range" "=" value ".." value } "}" ]
 type     = "i32" | "f32" | "bool" | "Duration"
 track    = "track" NAME "=" expr { "|>" NAME "(" expr ")" }      |> can also start the next line
 scene    = "scene" NAME "=" expr [ "{" [ "visible" "=" expr ] "}" ]
+film     = "film" "{" [ "max_length" "=" expr ] "}"                at most once
 expr     = the operators above, value, NAME, "count" "(" NAME ")"
 value    = [ "-" ] NUMBER [ "ms" | "s" | "min" | "h" ] | "true" | "false"
 ```
@@ -107,6 +122,6 @@ value    = [ "-" ] NUMBER [ "ms" | "s" | "min" | "h" ] | "true" | "false"
 ```csharp
 var rules = RuleFile.Parse(text, analysis.Data);     // Problems, Variables
 rules = rules.Change("limit", "0.8");                // the same text with another value
-var result = rules.Direct(analysis);                 // Scenes, and Clips without overlaps
+var result = rules.Direct(analysis);                 // Scenes with their score, and Clips without overlaps
 ```
 `samples/AnalyzerSample` uses it with the rule files in its folder `Rules`.

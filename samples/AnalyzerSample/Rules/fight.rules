@@ -9,6 +9,11 @@ var smoothing: Duration = 30s {
     range = 0s..60s
 }
 
+var length: Duration = 8min {
+    label = "Longest film"
+    range = 10s..30min
+}
+
 track attention = count(Feature::Healthbar)
     |> Filter::MovingAverage(smoothing)
     |> Filter::AtLeast(limit)
@@ -19,4 +24,9 @@ track moving = Track::Motion >= 0.1
     |> Filter::Margin(1s)
 
 scene fight = attention * moving {
+}
+
+// If there is too much, the fights with the most health bars stay
+film {
+    max_length = length
 }
