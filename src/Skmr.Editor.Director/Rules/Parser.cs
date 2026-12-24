@@ -128,48 +128,35 @@ namespace Skmr.Editor.Director.Rules
             var name = ReadNewName();
             Expect("=");
             var value = ReadExpression();
+
+            var filters = new List<CallSyntax>();
+            while (Accept("|>"))
+            {
+                var filter = Current;
+                if (filter.Kind != TokenKind.Name || !tokens[index + 1].Is("(")) throw Unexpected("a filter such as Filter::MovingAverage(10s)");
+                index++;
+                filters.Add(new CallSyntax(filter.Position, filter.Text, ReadArguments()));
+            }
             ExpectEndOfLine();
-            return new TrackSyntax(name, value);
+            return new TrackSyntax(name, value, filters);
         }
 
         private SceneSyntax ReadScene()
         {
             var name = ReadNewName();
-            Expect("when");
-            var condition = ReadExpression();
-
-            var options = new List<OptionSyntax>();
-            var isKept = false;
-            if (Current.Kind == TokenKind.NewLine && tokens[index + 1].Is("{")) index++;
-            var start = Current;
-            // Goes on as if it was there, otherwise every line of the block would be an error
-            if (!Accept("{")) problems.Add(new Problem(start.Position, $"Expected '{{', found {start.Description}"));
-
-            while (!SkipNewLines().Is("}"))
-            {
-                if (Current.Kind == TokenKind.End || Current.Is("var") || Current.Is("track") || Current.Is("scene"))
-                {
-                    problems.Add(new Problem(start.Position, "This block is never closed, a '}' is missing"));
-                    return new SceneSyntax(name, condition, options, isKept);
-                }
-                Try(() =>
-                {
-                    if (Accept("keep")) isKept = true;
-                    else if (Current.Is("min_duration") || Current.Is("margin")) options.Add(ReadOption());
-                    else throw Unexpected("min_duration, margin or keep");
-                    ExpectEndOfLine();
-                });
-            }
-            Expect("}");
-            ExpectEndOfLine();
-            return new SceneSyntax(name, condition, options, isKept);
-        }
-
-        private OptionSyntax ReadOption()
-        {
-            var name = Next();
             Expect("=");
-            return new OptionSyntax(name, ReadExpression());
+            var value = ReadExpression();
+            if (Current.Is("|>")) throw new RuleException(Current.Position, "Filters belong to a track, a scene only combines tracks");
+
+            // Nothing can be written into the block yet, graphics will follow
+            if (Current.Kind == TokenKind.NewLine && tokens[index + 1].Is("{")) index++;
+            if (Accept("{"))
+            {
+                SkipNewLines();
+                Expect("}");
+            }
+            ExpectEndOfLine();
+            return new SceneSyntax(name, value);
         }
 
         // From the weakest to the strongest operator
@@ -178,28 +165,14 @@ namespace Skmr.Editor.Director.Rules
 
         private ExpressionSyntax ReadComparison()
         {
-            var left = ReadFilters();
+            var left = ReadSum();
             if (!IsComparison(Current)) return left;
             var symbol = Next();
-            var result = new BinarySyntax(symbol.Position, symbol.Text, left, ReadFilters());
+            var result = new BinarySyntax(symbol.Position, symbol.Text, left, ReadSum());
             return IsComparison(Current) ? throw new RuleException(Current.Position, "Comparisons can not follow each other, combine them with &&") : result;
         }
 
         private static bool IsComparison(Token token) => token.Kind == TokenKind.Symbol && token.Text is "<" or "<=" or ">" or ">=" or "==" or "!=";
-
-        // a + b |> Filter::X(2s) > 3 means ((a + b) |> Filter::X(2s)) > 3
-        private ExpressionSyntax ReadFilters()
-        {
-            var left = ReadSum();
-            while (Accept("|>"))
-            {
-                var name = Current;
-                if (name.Kind != TokenKind.Name || !tokens[index + 1].Is("(")) throw Unexpected("a filter such as Filter::MovingAverage(10s)");
-                index++;
-                left = new FilterSyntax(left, new CallSyntax(name.Position, name.Text, ReadArguments()));
-            }
-            return left;
-        }
 
         private ExpressionSyntax ReadSum() => ReadBinary(ReadProduct, "+", "-");
         private ExpressionSyntax ReadProduct() => ReadBinary(ReadUnary, "*", "/");

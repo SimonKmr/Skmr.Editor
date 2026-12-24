@@ -2,7 +2,7 @@
 {
     /// <summary>
     /// Which operators work with which types. An i32 can be used wherever an f32 is needed, and a division always
-    /// results in an f32, so that 1 / 2 is not 0.
+    /// results in an f32, so that 1 / 2 is not 0. When calculating with a bool, true is 1 and false is 0.
     /// </summary>
     internal static class Operations
     {
@@ -13,6 +13,10 @@
             Expression<int> x => UnaryExpression<int, float>.Create(x, y => y),
             _ => null,
         };
+
+        /// <summary>Also accepts a bool, true is 1 and false is 0</summary>
+        /// <returns>null if it can not be used as a number</returns>
+        public static Expression<float>? ToTrack(Expression value) => value is Expression<bool> x ? UnaryExpression<bool, float>.Create(x, y => y ? 1 : 0) : ToFloat(value);
 
         public static Expression Negate(Position position, Expression value) => value switch
         {
@@ -66,7 +70,7 @@
             }
             if (symbol == "*" && right is Expression<TimeSpan>) return Calculate(symbol, right, left);
 
-            if (ToFloat(left) is not { } x || ToFloat(right) is not { } y) return null;
+            if (ToTrack(left) is not { } x || ToTrack(right) is not { } y) return null;
             return Known<float, float, float>(x, y, (a, b) => symbol switch
             {
                 "+" => a + b,

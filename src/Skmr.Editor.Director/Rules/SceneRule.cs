@@ -1,13 +1,9 @@
 ﻿namespace Skmr.Editor.Director.Rules
 {
-    /// <summary>A checked "scene ... when"</summary>
-    internal record SceneRule(string Name, Expression<bool> Condition, TimeSpan MinimumDuration, TimeSpan Margin, bool IsKept)
+    /// <summary>A checked "scene ... ="</summary>
+    /// <param name="Value">Pictures with a value above 0 belong to the scene</param>
+    internal record SceneRule(string Name, Expression<float> Value)
     {
-        public IEnumerable<Scene> Find(VideoTracks video)
-        {
-            var matches = Condition.Evaluate(video).Select(x => x == true).ToArray();
-            var finder = new SceneFinder { MinimumDuration = MinimumDuration, Margin = Margin };
-            return finder.Find(video.Analysis, matches).Select(x => new Scene(Name, x, IsKept));
-        }
+        public IEnumerable<Scene> Find(VideoTracks video) => Selection.GetRanges(video.Pictures, Value.Evaluate(video)).Select(x => new Scene(Name, x));
     }
 }
