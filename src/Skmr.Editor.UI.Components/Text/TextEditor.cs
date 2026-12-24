@@ -369,7 +369,11 @@ namespace Skmr.Editor.UI.Components.Text
             if (range.Start.Line != range.End.Line) return;
             var line = Document.Lines[range.Start.Line];
             var (start, end) = (range.Start.Column, range.End.Column);
-            var isEnclosed = line[..start].EndsWith(text) && line[end..].StartsWith(text);
+
+            // *** is both ** and *, but ** does not contain *
+            var symbol = text[0];
+            var around = Math.Min(line[..start].Reverse().TakeWhile(x => x == symbol).Count(), line[end..].TakeWhile(x => x == symbol).Count());
+            var isEnclosed = text.Length == 1 ? around % 2 == 1 : around >= text.Length;
 
             var change = isEnclosed ? -text.Length : text.Length;
             var outer = isEnclosed ? new TextRange(range.Start with { Column = start - text.Length }, range.End with { Column = end + text.Length }) : range;

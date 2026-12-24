@@ -29,7 +29,7 @@ namespace Skmr.Editor.UI.Components.Text
         /// <summary>Called for the line in which Enter is pressed.</summary>
         LineContinuation Continue(string line) => new(string.Concat(line.TakeWhile(char.IsWhiteSpace)));
 
-        /// <summary>Keys that put something around the selection together with Ctrl, such as ** for B</summary>
+        /// <summary>Keys that put something around the selection together with Ctrl, such as ** for B. It consists of one repeated character.</summary>
         IReadOnlyDictionary<char, string> Enclosings => new Dictionary<char, string>();
     }
 
