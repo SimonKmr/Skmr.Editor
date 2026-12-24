@@ -28,7 +28,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Videos
             game.ItemsSource = VideosViewModel.Games.Select(x => x.Name);
             game.SelectedIndex = 0;
             game.SelectionChanged += (_, _) => vm.Game = VideosViewModel.Games[game.SelectedIndex];
-            var gameRow = new PropertyRow("Search for health bars of", game);
+            var gameRow = new PropertyRow("Search features of", game);
             ToolTip.SetTip(gameRow, "Used by the next analysis. Motion is always measured.");
 
             var add = Palette.CreateButton("Add videos…", "Or drop them here from the file explorer", selectFiles);
