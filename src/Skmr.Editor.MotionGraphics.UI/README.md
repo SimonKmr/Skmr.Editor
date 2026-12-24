@@ -15,7 +15,7 @@ The menu at the left side switches between the areas of the editor. A click on t
 |---|---|---|
 | Workspaces | The kind of video the project is made for. It is saved with the project and can be changed at any time, in `Video essay` every project has a script | `Ctrl` + `0` |
 | Files | Everything the video is made of: videos, sounds, pictures and scripts. Replaces preview and timeline while it is open | `Ctrl` + `1` |
-| Motion Graphics | Size, frame rate and length of the composition, adding elements, and everything about the selected layer | `Ctrl` + `2` |
+| Motion Graphics | Which composition is edited, its size, frame rate and length, adding elements, and everything about the selected layer | `Ctrl` + `2` |
 | Export | Saves the composition as a video, editing remains possible meanwhile | `Ctrl` + `3` |
 
 A new area needs an entry in `Area` and in the list in `MainView`. Each part of the editor has its own view model, `MainViewModel` only connects them.
@@ -63,9 +63,7 @@ What a kind of block becomes can be changed while nothing is selected, and for a
 `Edit text` is for small changes. They are saved in the project, not in the file.
 
 ### Templates
-![Template](Images/Template.png)
-
-A template is a composition in which `{text}` and `{picture}` are replaced by the block. `Edit template` opens it in the area Motion Graphics, with the content of the selected block. The changes apply to all blocks that use the template. `Edit only this one` makes a copy for the block, which is independent afterwards.
+A template is a composition in which `{text}` and `{picture}` are replaced by the block. `Edit template` opens it in the area Motion Graphics, with the content of the selected block. There, `Template for` chooses the kinds of blocks as well. The changes apply to all blocks that use the template. `Edit only this one` makes a copy for the block, which is independent afterwards.
 
 ### Videos
 ![Videos](Images/Videos.png)
@@ -73,6 +71,15 @@ A template is a composition in which `{text}` and `{picture}` are replaced by th
 `Analyze` measures the motion of a video, and searches for features such as health bars if a game is selected with `Search features of`. The videos are analyzed one after the other and the editor can be used meanwhile. The result is saved next to the video as `<video>.analysis.json`, `samples/AnalyzerSample` uses the same file.
 
 The timeline shows every track of the analysis as a curve, with the name that it has in the [rules of the director](../Skmr.Editor.Director/RULES.md). The highest value of each curve reaches the upper end of its row, the number next to the name is the value at the playhead.
+
+## Compositions
+![Template](Images/Template.png)
+
+The list at the top of the area Motion Graphics switches between the video and the motion graphics of the project. `+` creates a new one, `…` renames, duplicates or deletes the current one. Size and frame rate are the same for the whole project, each composition has its own length.
+
+`Template for` makes a motion graphic the template for all headings of a level or all pictures of the script. A kind of block has only one template, choosing another one replaces it.
+
+The other areas always mean the video. Afterwards the area Motion Graphics continues with the same composition.
 
 ## Fonts
 `Font` of a text lists all installed fonts. `FontFile` is only needed for fonts that are not installed, it replaces the other font settings. The font folder of Windows can not be used there, because the file dialog shows no files in it.

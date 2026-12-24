@@ -22,6 +22,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         {
             this.document = document;
             document.CompositionOpened += () => Selected = document.Project.Layers.FirstOrDefault();
+            document.LayersReplaced += (old, _) => Selected = document.Project.Layers.ElementAtOrDefault(old.ToList().IndexOf(Selected!));
             document.Restored += OnRestored;
         }
 

@@ -49,7 +49,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 new(Area.Export, "Export", "M0,0 M20,20 M10,13 V2 M6,6 L10,2 L14,6 M3,11 V18 H17 V11", new ExportControl(vm.Document, vm.Export)),
             ];
 
-            var areaPanel = new Panel { Width = 420, Background = Palette.Background, Margin = new(1, 0, 0, 0) };
+            var areaPanel = new Panel { Width = 436, Background = Palette.Background, Margin = new(1, 0, 0, 0) };
             areaPanel.Children.AddRange(areas.Where(x => !x.IsFullSize).Select(x => x.Content));
             var fullPanel = new Panel { Margin = new(1, 0, 0, 0) };
             fullPanel.Children.AddRange(areas.Where(x => x.IsFullSize).Select(x => x.Content));
@@ -88,6 +88,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 foreach (var item in compositionItems) item.IsEnabled = !isFullSize;
                 areaBar.RowSpan(isFullSize ? 3 : 1);
             }
+            vm.Document.InputCompleting += () => TopLevel.GetTopLevel(this)?.FocusManager?.ClearFocus();
             vm.OpenAreaChanged += UpdateArea;
             UpdateArea();
 

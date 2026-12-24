@@ -77,7 +77,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         {
             if (Preview is null || Error is not null) return;
             document.Commit();
-            var links = GetLinks(previewText).Select(x => (Link: x, Path: FindFile(x))).ToArray();
+            var links = GetLinks(previewText).Select(x => (Link: x, Path: FindFile(Preview, x))).ToArray();
 
             Project.Script = previewText;
             Project.ScriptFolder = files.Folder?.Contains(Preview.Path) == true ? files.Folder.Path : null;
@@ -91,15 +91,15 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             files.Open(FilesViewModel.ProjectScript);
         }
 
-        private string? FindFile(string link)
+        private string? FindFile(SourceFile? script, string link)
         {
             // Relative to the script, which also works without an opened folder
-            if (Preview is not null && !Path.IsPathRooted(link) && !link.Contains("://"))
+            if (script is not null && !Path.IsPathRooted(link) && !link.Contains("://"))
             {
-                var path = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Preview.Path)!, link));
+                var path = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(script.Path)!, link));
                 if (FileKinds.Get(path) != FileKind.Other && File.Exists(path)) return path;
             }
-            return files.Folder?.Find(link, Preview?.Folder ?? "")?.Path;
+            return files.Folder?.Find(link, script?.Folder ?? "")?.Path;
         }
 
         private static IEnumerable<string> GetLinks(string text) => ScriptAnalyzer.Analyze(text).OfType<ScriptFile>().Select(x => x.Link).Distinct();
@@ -114,31 +114,36 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         /// <summary>Analyzes the shown script again.</summary>
         public void Refresh()
         {
+            Items = CreateItems(Preview, Preview is null ? Project.Script : previewText);
+            if (Selected is not null && !Items.Contains(Selected)) Selected = null;
+            ItemsChanged?.Invoke();
+            SelectionChanged?.Invoke();
+        }
+
+        /// <param name="script">null for the one of the project</param>
+        private List<ScriptItem> CreateItems(SourceFile? script, string text)
+        {
             var items = new List<ScriptItem>();
             var passages = 0;
-            foreach (var block in ScriptAnalyzer.Analyze(Preview is null ? Project.Script : previewText))
+            foreach (var block in ScriptAnalyzer.Analyze(text))
             {
                 ScriptItem? item = block switch
                 {
                     ScriptHeading heading => new HeadingItem(heading.Text, heading.Level),
                     ScriptPassage passage => new PassageItem(passage.Text, ++passages),
-                    ScriptFile file => CreateFile(file.Link),
+                    ScriptFile file => CreateFile(script, file.Link),
                     _ => null,
                 };
                 if (item is not null) items.Add(item);
             }
-            Items = items;
-
-            if (Selected is not null && !items.Contains(Selected)) Selected = null;
-            ItemsChanged?.Invoke();
-            SelectionChanged?.Invoke();
+            return items;
         }
 
-        private ScriptItem? CreateFile(string link)
+        private ScriptItem? CreateFile(SourceFile? script, string link)
         {
-            var path = Preview is null ? Project.ScriptFiles.GetValueOrDefault(link) : null;
+            var path = script is null ? Project.ScriptFiles.GetValueOrDefault(link) : null;
             // Links can also be added while the text is edited
-            path ??= FindFile(link);
+            path ??= FindFile(script, link);
             // Other notes can be embedded like files
             if (path is null) return Path.GetExtension(link).ToLowerInvariant() is "" or ".md" ? null : new MissingItem(link);
             return FileKinds.Get(path) switch
@@ -175,6 +180,10 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public Composition? GetTemplate(GraphicItem item)
             => Project.FindTemplate(Project.ItemTemplates.GetValueOrDefault(item.Key) ?? GetBlockTemplate(item.Block));
 
+        /// <returns>The first block of the project that uses the template, null if there is none</returns>
+        public TemplateContent? FindContent(Composition template)
+            => CreateItems(null, Project.Script).OfType<GraphicItem>().FirstOrDefault(x => GetTemplate(x) == template)?.CreateContent();
+
         /// <param name="template">null for the one of its kind</param>
         public void SetTemplate(GraphicItem item, string? template)
         {
@@ -187,9 +196,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public Composition? CreateOwnTemplate(GraphicItem item)
         {
             if (GetTemplate(item) is not Composition template) return null;
-            var name = item.Name;
-            for (int i = 2; Project.FindTemplate(name) is not null; i++) name = $"{item.Name} {i}";
-
+            var name = Project.GetFreeName(item.Name);
             var copy = Project.LoadComposition(Project.SaveComposition(template), name);
             Project.Templates.Add(copy);
             SetTemplate(item, name);

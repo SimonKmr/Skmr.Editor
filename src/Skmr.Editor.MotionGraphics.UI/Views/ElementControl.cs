@@ -25,10 +25,15 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
         private readonly List<Action> refreshActions = [];
         private Layer? shown;
 
+        /// <summary>Free space at the right side</summary>
+        public const double ScrollBarWidth = 16;
+
         public ElementControl(MainViewModel vm)
         {
             this.vm = vm;
             Background = Palette.Background;
+            // The scroll bar becomes wider below the mouse, it would cover the buttons at the end of the rows
+            panel.Margin = new(0, 0, ScrollBarWidth, 0);
             Content = new ScrollViewer { Content = panel };
 
             vm.Document.Changed += change =>

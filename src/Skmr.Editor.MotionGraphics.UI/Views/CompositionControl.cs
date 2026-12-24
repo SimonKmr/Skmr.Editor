@@ -1,17 +1,19 @@
 ﻿using Avalonia.Controls;
 using Avalonia.Layout;
+using Skmr.Editor.MotionGraphics.UI.Files;
 using Skmr.Editor.MotionGraphics.UI.Models;
 using Skmr.Editor.MotionGraphics.UI.ViewModels;
 using Skmr.Editor.MotionGraphics.UI.Views.Element;
 using Skmr.Editor.UI.Components;
 using Skmr.Editor.UI.Components.Controls;
+using System.Linq;
 
 namespace Skmr.Editor.MotionGraphics.UI.Views
 {
-    /// <summary>Size, frame rate and length of the video</summary>
+    /// <summary>Size, frame rate and length, and what a motion graphic is the template for</summary>
     internal class CompositionControl : UserControl
     {
-        public CompositionControl(DocumentViewModel document)
+        public CompositionControl(DocumentViewModel document, CompositionsViewModel compositions)
         {
             var width = CreateBox(Project.MaximumSize);
             var height = CreateBox(Project.MaximumSize);
@@ -28,6 +30,19 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 };
             }
 
+            var kinds = BlockKinds.All.Select(block =>
+            {
+                var button = Palette.CreateButton(block == BlockKinds.Picture ? "Picture" : block,
+                    block == BlockKinds.Picture ? "All pictures in the script" : $"All headings that begin with {block} in the script",
+                    () => compositions.SetUsedFor(block, !compositions.IsUsedFor(block)));
+                button.FontSize = 11;
+                return (Block: block, Button: button);
+            }).ToArray();
+            var kindList = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3 };
+            kindList.Children.AddRange(kinds.Select(x => x.Button));
+            var template = new PropertyRow("Template for", kindList);
+            ToolTip.SetTip(template, "What this is made from in the script. {text} and {picture} in the elements are replaced.");
+
             Content = new StackPanel
             {
                 Children =
@@ -36,6 +51,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                     new PropertyRow("Size", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3, Children = { width, height } }),
                     new PropertyRow("Frames per second", fps),
                     new PropertyRow("Length in frames", length),
+                    template,
                 },
             };
 
@@ -45,6 +61,13 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 height.Value = document.Project.Height;
                 fps.Value = document.Project.Fps;
                 length.Value = document.Project.Length;
+                template.IsVisible = !compositions.IsVideo;
+                foreach (var (block, button) in kinds)
+                {
+                    var isUsed = compositions.IsUsedFor(block);
+                    button.Background = isUsed ? Palette.Accent : Palette.Item;
+                    button.Foreground = isUsed ? Palette.Track : Palette.Text;
+                }
             }
             document.Changed += change =>
             {

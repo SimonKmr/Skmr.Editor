@@ -43,8 +43,17 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         /// <summary>Another project was opened</summary>
         public event Action? Opened;
 
+        /// <summary>The input that is still typed has to be applied now, before something else is edited</summary>
+        public event Action? InputCompleting;
+
         /// <summary>Another composition is edited, also after another project was opened</summary>
         public event Action? CompositionOpened;
+
+        /// <summary>
+        /// The edited template was made again for another format. It has as many layers as before, the
+        /// parameters are the old layers and the old length.
+        /// </summary>
+        public event Action<IReadOnlyList<Layer>, int>? LayersReplaced;
 
         /// <summary>
         /// Undo or redo loaded the project again. The parameter is the project from before, whose
@@ -78,8 +87,21 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public void OpenComposition(Composition composition, TemplateContent? content = null)
         {
             if (composition == Project.Current && content == Project.Content) return;
-            Commit();
+            CompleteInput();
             Project.Open(composition, content);
+            NotifyOpened();
+        }
+
+        /// <summary>Applies the input that is still typed to the composition it was typed for.</summary>
+        public void CompleteInput()
+        {
+            InputCompleting?.Invoke();
+            Commit();
+        }
+
+        /// <summary>Another composition is opened in the project.</summary>
+        public void NotifyOpened()
+        {
             CompositionOpened?.Invoke();
             Notify(Change.All);
         }
@@ -94,7 +116,12 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public void SetFormat(int width, int height, int fps, int length)
         {
             var oldLength = Project.Length;
-            var oldTemplates = DefaultTemplates.Create(Project);
+            var isLengthChanged = length != oldLength;
+
+            // The default templates that were not changed, they can have another name
+            var defaults = DefaultTemplates.Create(Project).Select(SaveContent).ToList();
+            var unchanged = Project.Templates.Select(x => (Template: x, Index: defaults.IndexOf(SaveContent(x)))).Where(x => x.Index >= 0).ToArray();
+
             Project.Width = Math.Clamp(width, 1, Project.MaximumSize);
             Project.Height = Math.Clamp(height, 1, Project.MaximumSize);
             Project.Fps = Math.Clamp(fps, 1, 1000);
@@ -103,17 +130,30 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             // Layers that were visible until the end stay so
             foreach (var layer in Project.Layers.Where(x => x.End == oldLength && x.Start < Project.Length)) layer.End = Project.Length;
 
-            // Templates that were not changed fit to the new format, the edited one stays
-            foreach (var template in DefaultTemplates.Create(Project))
+            // They fit to the new format, unless it is the length of the edited one that was changed
+            Layer[]? oldLayers = null;
+            foreach (var (template, index) in unchanged)
             {
-                var index = Project.Templates.FindIndex(x => x.Name == template.Name);
-                if (index < 0 || Project.Templates[index] == Project.Current) continue;
-                var old = Project.SaveComposition(oldTemplates.First(x => x.Name == template.Name));
-                if (Project.SaveComposition(Project.Templates[index]).ToString() == old.ToString()) Project.Templates[index] = template;
+                if (template == Project.Current && isLengthChanged) continue;
+                var fitting = DefaultTemplates.Create(Project)[index];
+                for (int i = 0; i < fitting.Layers.Count; i++) fitting.Layers[i].IsExpanded = template.Layers[i].IsExpanded;
+                if (template == Project.Current) oldLayers = [.. template.Layers];
+                template.Length = fitting.Length;
+                template.Layers.Clear();
+                template.Layers.AddRange(fitting.Layers);
             }
 
             Commit();
+            if (oldLayers is not null) LayersReplaced?.Invoke(oldLayers, oldLength);
             Notify(Change.All);
+        }
+
+        /// <returns>Everything except of the name</returns>
+        public static string SaveContent(Composition composition)
+        {
+            var json = Project.SaveComposition(composition);
+            json.Remove("name");
+            return json.ToString();
         }
 
         #region Undo
@@ -158,6 +198,8 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 
             // The template stays open, unless it does not exist anymore
             var template = old.Current == old.Main ? null : Project.FindTemplate(old.Current.Name);
+            // Only its name was changed back
+            if (template is null && old.Current != old.Main && old.Templates.Count == Project.Templates.Count) template = Project.Templates[old.Templates.IndexOf(old.Current)];
             if (template is not null) Project.Open(template, old.Content);
             Restored?.Invoke(old);
             if (template is null && old.Current != old.Main) CompositionOpened?.Invoke();
