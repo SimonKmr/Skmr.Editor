@@ -1,4 +1,6 @@
-﻿using System;
+﻿using Skmr.Editor.MotionGraphics.UI.Obsidian;
+using System;
+using System.Collections.Generic;
 
 namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 {
@@ -8,6 +10,9 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         private readonly DocumentViewModel document;
 
         public string Text { get; private set; } = "";
+
+        /// <summary>Paths of the pictures that came with the script</summary>
+        public IReadOnlyList<string> Images => document.Project.Images;
 
         /// <summary>By undo or because another project was opened, not by <see cref="Edit"/></summary>
         public event Action? Replaced;
@@ -24,6 +29,17 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         }
 
         public void Edit(string text) => document.Project.Script = Text = text;
+
+        /// <summary>Replaces the script and its pictures, as a single step.</summary>
+        public void Import(ObsidianNote note)
+        {
+            document.Commit();
+            document.Project.Script = note.Text;
+            document.Project.Images.Clear();
+            document.Project.Images.AddRange(note.Images);
+            document.Commit();
+            document.Notify(Change.Values | Change.Structure);
+        }
 
         /// <summary>Completes the edit.</summary>
         public void Commit()

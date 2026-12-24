@@ -35,6 +35,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         /// <summary>What is said in the video, as Markdown</summary>
         public string Script { get; set; } = "";
 
+        /// <summary>Paths of the pictures that are shown in the script</summary>
+        public List<string> Images { get; } = [];
+
         /// <summary>Paths of the recordings that belong to the project</summary>
         public List<string> Videos { get; } = [];
 
@@ -62,6 +65,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
             ["version"] = Version,
             ["workspace"] = Workspace.ToString(),
             ["script"] = Script,
+            ["images"] = new JArray(Images),
             ["width"] = Width,
             ["height"] = Height,
             ["fps"] = Fps,
@@ -99,7 +103,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
                 foreach (var layer in Get<JArray>(json, "layers")) project.Layers.Add(project.LoadLayer(layer));
                 // Older projects do not contain a workspace, newer ones can contain one that does not exist here
                 if (Enum.TryParse<Workspace>((string?)json["workspace"], out var workspace) && Enum.IsDefined(workspace)) project.Workspace = workspace;
+                // Older projects do not contain a script
                 project.Script = (string?)json["script"] ?? "";
+                if (json["images"] is not null) project.Images.AddRange(Get<string[]>(json, "images"));
                 // Older projects do not contain videos
                 if (json["videos"] is not null) project.Videos.AddRange(Get<string[]>(json, "videos"));
                 return project;

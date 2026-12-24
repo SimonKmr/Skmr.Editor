@@ -14,16 +14,21 @@ namespace Skmr.Editor.MotionGraphics.Elements
         [JsonProperty] public IAttribute<AByte> Alpha { get; set; }
         [JsonProperty] public IAttribute<Vec2D> Position { get; set; }
 
+        /// <summary>In percent of the size of the file</summary>
+        [JsonProperty] public IAttribute<AFloat> Scale { get; set; }
+
         [JsonProperty] public HorizontalAlignment HorizontalAlignment { get; set; } = HorizontalAlignment.Right;
         [JsonProperty] public VerticalAlignment VerticalAlignment { get; set; } = VerticalAlignment.Bottom;
 
         private SKBitmap? bitmap;
+        private SKImage? scalable;
         private string? bitmapPath;
 
         public Image()
         {
             Alpha = new InterpolatedAttribute<AByte>();
             Position = new InterpolatedAttribute<Vec2D>();
+            Scale = new StaticAttribute<AFloat>(new AFloat(100));
         }
 
         // The file is only read again when the path changes
@@ -32,6 +37,7 @@ namespace Skmr.Editor.MotionGraphics.Elements
             if (bitmapPath != ImagePath)
             {
                 bitmap = File.Exists(ImagePath) ? SKBitmap.Decode(ImagePath) : null;
+                scalable = null;
                 bitmapPath = ImagePath;
             }
 
@@ -46,34 +52,49 @@ namespace Skmr.Editor.MotionGraphics.Elements
             var image = GetBitmap();
             if (image is null) return;
 
+            var scale = Scale.GetFrame(frame).value / 100;
+            if (scale <= 0) return;
+
             using var paint = new SKPaint();
 
             Vec2D pos = Position.GetFrame(frame);
+            var width = scale == 1 ? image.Width : image.Width * scale;
+            var height = scale == 1 ? image.Height : image.Height * scale;
 
             switch (HorizontalAlignment)
             {
                 case HorizontalAlignment.Left:
-                    pos.x -= image.Width;
+                    pos.x -= width;
                     break;
                 case HorizontalAlignment.Center:
-                    pos.x -= image.Width / 2;
+                    pos.x -= scale == 1 ? image.Width / 2 : width / 2;
                     break;
             }
 
             switch (VerticalAlignment)
             {
                 case VerticalAlignment.Top:
-                    pos.y -= image.Height;
+                    pos.y -= height;
                     break;
                 case VerticalAlignment.Center:
-                    pos.y -= image.Height / 2;
+                    pos.y -= scale == 1 ? image.Height / 2 : height / 2;
                     break;
             }
 
             paint.IsStroke = true;
             if (alpha != 255) paint.Color = new SKColor(0xFF, 0xFF, 0xFF, alpha);
 
-            canvas.DrawBitmap(image, pos.x, pos.y, paint);
+            if (scale == 1)
+            {
+                canvas.DrawBitmap(image, pos.x, pos.y, paint);
+                return;
+            }
+
+            // Skia keeps smaller versions of an image, but not of a bitmap
+            image.SetImmutable();
+            scalable ??= SKImage.FromBitmap(image);
+            paint.FilterQuality = SKFilterQuality.Medium;
+            canvas.DrawImage(scalable, SKRect.Create(pos.x, pos.y, width, height), paint);
         }
     }
 }
