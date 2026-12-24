@@ -24,6 +24,6 @@ Open `Skmr.Editor.sln` in Visual Studio, select `Skmr.Editor.MotionGraphics.UI` 
 | Zoom, scroll sideways | `Alt` or `Ctrl` + mouse wheel, `Shift` + mouse wheel |
 | Undo, redo | `Ctrl` + `Z`, `Ctrl` + `Y` |
 
-Numbers can be changed by dragging them sideways or by clicking on them and typing. A click on a color opens its separate numbers.
+Numbers can be changed by dragging them sideways (`Shift` for larger steps, on Windows the cursor stays in place) or by clicking on them and typing. A click on a color opens its separate numbers.
 
 The properties to the left of the preview are the same controls as in the timeline and can be used in the same way.

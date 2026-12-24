@@ -9,6 +9,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Element
 {
     /// <summary>
     /// A number that is changed by dragging it sideways, or by clicking on it and typing.
+    /// The mouse cursor stays where it is while dragging, so that the edge of the screen is no limit.
     /// </summary>
     internal class NumberBox : TextBox
     {
@@ -16,8 +17,15 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Element
 
         private double value;
         private Point? pressed;
-        private double pressedValue;
         private bool isDragging;
+
+        /// <summary>Not rounded, so that slow movements are not lost</summary>
+        private double draggedValue;
+
+        /// <summary>Where the cursor is held, null when it moves freely</summary>
+        private PixelPoint? heldCursor;
+        private PixelPoint lastCursor;
+        private double lastX;
 
         public double Minimum { get; init; } = double.MinValue;
         public double Maximum { get; init; } = double.MaxValue;
@@ -75,7 +83,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Element
         {
             if (IsFocused || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
             pressed = e.GetPosition(this);
-            pressedValue = value;
+            lastX = pressed.Value.X;
+            heldCursor = e.Pointer.Type == PointerType.Mouse ? MouseCursor.Position : null;
+            lastCursor = heldCursor ?? default;
+            draggedValue = value;
             isDragging = false;
             e.Pointer.Capture(this);
             e.Handled = true;
@@ -84,15 +95,34 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Element
         private void OnMoved(object? sender, PointerEventArgs e)
         {
             if (pressed is not Point start) return;
-            var distance = e.GetPosition(this).X - start.X;
-            isDragging |= Math.Abs(distance) >= DragThreshold;
-
-            if (isDragging)
-            {
-                Change(pressedValue + Math.Round(distance) * Step * (e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 10 : 1));
-                ShowValue();
-            }
             e.Handled = true;
+
+            isDragging |= Math.Abs(e.GetPosition(this).X - start.X) >= DragThreshold;
+            if (!isDragging) return;
+
+            var distance = GetDistance(e) * Step * (e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 10 : 1);
+            draggedValue = Math.Clamp(draggedValue + distance, Minimum, Maximum);
+            Change(draggedValue);
+            ShowValue();
+        }
+
+        /// <returns>Horizontal movement since the last call</returns>
+        private double GetDistance(PointerEventArgs e)
+        {
+            double distance;
+            if (heldCursor is PixelPoint held && MouseCursor.Position is PixelPoint cursor)
+            {
+                // The position of the event can be older than the last time the cursor was moved back
+                distance = (cursor.X - lastCursor.X) / (TopLevel.GetTopLevel(this)?.RenderScaling ?? 1);
+                if (cursor != held) MouseCursor.MoveTo(held);
+                lastCursor = MouseCursor.Position ?? held;
+                return distance;
+            }
+
+            var x = e.GetPosition(this).X;
+            distance = x - lastX;
+            lastX = x;
+            return distance;
         }
 
         private void OnReleased(object? sender, PointerReleasedEventArgs e)
