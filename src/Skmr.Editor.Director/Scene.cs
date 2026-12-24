@@ -1,9 +1,7 @@
 ﻿namespace Skmr.Editor.Director
 {
-    /// <summary>An interesting part of a video</summary>
-    /// <param name="Score">The highest score within the scene</param>
-    public readonly record struct Scene(TimeSpan Start, TimeSpan End, float Score)
-    {
-        public TimeSpan Duration => End - Start;
-    }
+    /// <summary>A part of a video that belongs together</summary>
+    /// <param name="Name">Of the rule that found it</param>
+    /// <param name="IsKept">false if it is only marked and does not belong into the film</param>
+    public record Scene(string Name, TimeRange Range, bool IsKept);
 }

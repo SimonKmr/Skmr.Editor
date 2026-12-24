@@ -9,6 +9,8 @@ namespace Skmr.Editor.Analyzer.ComputerVision
 {
     public class Valorant : IVision
     {
+        public IReadOnlyList<string> FeatureNames => ["Healthbar"];
+
         public static bool IsValorant(Bitmap image)
         {
             return true;

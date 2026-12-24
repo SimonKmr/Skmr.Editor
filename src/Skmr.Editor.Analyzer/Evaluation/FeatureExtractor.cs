@@ -34,7 +34,14 @@ namespace Skmr.Editor.Analyzer.Evaluation
             new VideoScanner(file) { Interval = interval, Processors = { extractor } }.Scan(progress, cancellation);
 
             var frameDuration = TimeSpan.FromSeconds(1 / file.FrameRate);
-            return new VideoAnalysis(interval > frameDuration ? interval : frameDuration, file.Duration, extractor.Frames);
+            return new VideoAnalysis(interval > frameDuration ? interval : frameDuration, file.Duration, extractor.Frames)
+            {
+                Data =
+                [
+                    .. visions.SelectMany(x => x.FeatureNames).Distinct().Select(x => new DataInfo(x, DataKind.Feature)),
+                    .. measurements.Select(x => new DataInfo(x.Name, DataKind.Measurement)),
+                ],
+            };
         }
     }
 }

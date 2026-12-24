@@ -10,6 +10,9 @@ namespace Skmr.Editor.Data.Analysis
     /// <param name="Duration">Length of the video</param>
     public record VideoAnalysis(TimeSpan Interval, TimeSpan Duration, IReadOnlyList<FrameInfo> Frames)
     {
+        /// <summary>What was searched for, even if nothing was found</summary>
+        public IReadOnlyList<DataInfo> Data { get; init; } = [];
+
         public void Save(string path)
         {
             using var stream = File.Create(path);
@@ -19,7 +22,15 @@ namespace Skmr.Editor.Data.Analysis
         public static VideoAnalysis Load(string path)
         {
             using var stream = File.OpenRead(path);
-            return JsonSerializer.Deserialize<VideoAnalysis>(stream) ?? throw new InvalidDataException("The file does not contain an analysis");
+            var analysis = JsonSerializer.Deserialize<VideoAnalysis>(stream) ?? throw new InvalidDataException("The file does not contain an analysis");
+            return analysis.Data.Count > 0 ? analysis : analysis with { Data = GetFoundData(analysis.Frames) };
         }
+
+        // Older files do not contain what was searched for, only what was found
+        private static DataInfo[] GetFoundData(IReadOnlyList<FrameInfo> frames) =>
+        [
+            .. frames.SelectMany(x => x.Features).Select(x => x.Name).Distinct().Select(x => new DataInfo(x, DataKind.Feature)),
+            .. frames.SelectMany(x => x.Measurements.Keys).Distinct().Select(x => new DataInfo(x, DataKind.Measurement)),
+        ];
     }
 }

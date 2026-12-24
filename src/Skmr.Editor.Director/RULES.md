@@ -1,12 +1,23 @@
 # Rules for the director
 
-**Status: draft for a decision, nothing of this is implemented in the project.** `NEW` marks everything that needs data or parts that do not exist yet. Language, filters, evaluation and cuts by hand were tried with a throwaway prototype in C#, with made-up data and two analyzed test videos, but not with real recordings. The UI, the presets and changing graphics by hand are only thought through.
+**Status: the core is implemented, everything else is a draft.** The core is enough to turn tracks into scenes. A file that uses only the core stays valid when the rest follows.
+
+| Implemented | Only a draft |
+|---|---|
+| `var` with `i32`, `f32`, `bool`, `Duration` | `String`, `Location`, `let` |
+| `track`, `Track::Name`, `count(Feature::Name)` | functions over time, `Geo::`, texts |
+| `Filter::MovingAverage` | the other filters, own filters |
+| `scene ... when` with `min_duration`, `margin`, `keep` | `per`, `gap` or `join`, `max_duration`, `score`, `drop`, `if`, `show`, `film` |
+| arithmetic, comparisons, `&&`, <code>&#124;&#124;</code>, `!`, errors with position and suggestion | using a scene in a condition, comparisons in a row (`1 < x < 5`) |
+| all scenes and the merged kept parts of one video | clips across videos, cuts by hand, the UI |
+
+`RuleFile.Parse` reads a file, `Change` replaces the value of a variable, `Direct` evaluates it. `samples/AnalyzerSample/Rules` contains examples that work today. The draft was tried with a throwaway prototype, with made-up data and two analyzed test videos, but not with real recordings. The UI, the presets and changing graphics by hand are only thought through. `NEW` marks what needs data or parts that do not exist yet.
 
 ## Idea
 A rule file describes which pictures form a scene, what happens to that scene and which graphics it gets. The director reads it together with one `VideoAnalysis` per video and returns scenes, clips and graphics as typed C# objects. It only knows `Skmr.Editor.Data`. The file looks a little like Rust and Go, but it is a description and not a program: nothing runs from top to bottom. After moving a slider, only the rules are evaluated again, the video is not analyzed again.
 
 ```rust
-setting limit: Number = 0.5 in 0.1..5 "Attention at least"
+var("Attention at least") limit: f32 = 0.5 in 0.1..5
 
 track attention = count(Feature::Healthbar) |> Filter::MovingAverage(30s)
 
@@ -27,13 +38,13 @@ scene fight when attention >= limit {
 ## The language
 | Construct | Meaning |
 |---|---|
-| `setting bars: Number = 3 in 1..10 "..."` | Value with a control in the UI. `Number` and `Duration`: slider, needs a range that includes both ends, whole steps if all three numbers are written without decimals. `Condition`: check box, `Text`: text field |
+| `var("...") bars: i32 = 3 in 1..10` | Value with a control in the UI. The text is its label, without `("...")` the name is shown. `i32` (whole steps), `f32` and `Duration`: slider, needs a range that includes both ends. `bool`: check box, `String`: text field |
 | `let pause = 2s` | Name for a fixed value. Directly inside a scene also for a value of this scene, such as `let top = highest(attention)`, only known there |
 | `track calm = Track::Motion <= 0.5` | Name for something with a value for every picture. Not a variable, it is only defined once |
 | `filter Name(input: Track, ...) { ... }` | Own filter, see below |
 | `scene fight when <condition> { }` | Matching pictures become scenes |
 | `scene visit per <text> { }` | One scene for every run of pictures with the same text, such as a place. `gap` only closes missing values, another text always ends the scene. Only useful with text data (NEW) |
-| `gap`, `min_duration`, `max_duration`, `margin` | As in `SceneFinder`, durations are measured without the margin. `max_duration` (NEW) shortens to the middle. **Not written means 0 or no limit**. A negative `margin` makes the scene smaller |
+| `gap`, `min_duration`, `max_duration`, `margin` | Interruptions to close, limits of the length, and time added on both sides. Durations are measured without the margin. `max_duration` (NEW) shortens to the middle. **Not written means 0 or no limit**. A negative `margin` makes the scene smaller |
 | `score = ...` | Which scenes are better, if the film has a maximum length. With a track, the scene gets its average, and a clip that is too long keeps its best stretch. All scenes share one scale |
 | `keep`, `drop` | Into the film, or out of it. With neither, the scene is only marked: visible in the UI, and it can carry graphics. `if` and `else` around them and `show` decide once per scene |
 | `show MotionGraphics::Name at start for 3s { }` | Fills a motion graphics preset, one line per parameter. Without `at` from the start, without `for` until the film leaves the scene. The same preset only once per scene |
@@ -51,8 +62,8 @@ scene fight when attention >= limit {
 | `Geo::Country(Track::Location)` | Function that turns a location into a name (NEW) |
 | `MotionGraphics::FightTitle` | Preset from the UI. "Fight title" is written without the space |
 
-There are five types of values: `Number`, `Duration` (`500ms`, `2s`, `1.5min`, `1h`), `Text`, `Condition` (`true`, `false`) and `Location` (NEW, latitude and longitude together, so they can not be mixed up). A location only comes from the analyzer and is only useful for `Geo::`. `min_duration = 2` and `2s + 1` are errors, `duration / 10s` is a number. Each value exists on one of three levels:
-- **Fixed:** `setting` and `let`. Needed by all options except `score` and by filters.
+The types are named as in Rust: `i32` and `f32`, `Duration` (`500ms`, `2s`, `1.5min`, `1h`), `String`, `bool` (`true`, `false`) and `Location` (NEW, latitude and longitude together, so they can not be mixed up). A location only comes from the analyzer and is only useful for `Geo::`. `min_duration = 2` and `2s + 1` are errors, `duration / 10s` is a number. An `i32` can be used wherever an `f32` is needed, and a division always results in an `f32`, so `1 / 2` is not 0. Each value exists on one of three levels:
+- **Fixed:** `var` and `let`. Needed by all options except `score` and by filters.
 - **For every picture:** `track`, `Track::`, `count(...)` and scenes from above. Needed by `when` and `per`.
 - **For the scene:** needed by `if` and `show`. `start`, `end` and `duration` (all with the margin) and, for graphics, `number` are known. In `film` the first three mean the finished film.
 
@@ -76,7 +87,7 @@ track attention = count(Feature::Healthbar)
 
 **Own filters** combine others and can calculate. They are used without `Filter::`, and never call themselves:
 ```rust
-filter Afterglow(input: Track, window: Duration, strength: Number) {
+filter Afterglow(input: Track, window: Duration, strength: f32) {
     strength * input |> Filter::MovingAverage(window) |> Filter::FadeOut(5s)
 }
 
@@ -84,7 +95,7 @@ track attention = count(Feature::Healthbar) |> Afterglow(30s, 2)
 ```
 **Several score tracks** are combined by calculating. All of them can be used, also different ones for different scenes:
 ```rust
-setting talking: Number = 0.4 in 0..1 "Weight of speech"
+var("Weight of speech") talking: f32 = 0.4 in 0..1
 
 track fighting = Track::Attention |> Filter::Normalize()                    // NEW: track
 track voice = Track::Excitement |> Filter::MovingAverage(10s) |> Filter::Normalize()    // NEW: track
@@ -92,7 +103,7 @@ track interest = (1 - talking) * fighting + talking * voice
 ```
 **What the moving average does** with `limit` at 0.5 and a fight at 100-110 s: with 1 health bar nothing is kept, with 2 it is 93-118 s, with 4 it is 89-121 s, with 9 it is 87-123 s. Two fights of 15 s with 4 health bars and 20 s between them become one scene, with 1 health bar they stay two of 15 s. The price is a lead of several seconds before the fight, where `at start` puts the title as well. A single flash of 9 health bars for 2 s already becomes a scene of 29 s.
 
-A new filter with its own calculation, not only a combination, is a small class in C# (`TrackFilter` with a name, parameters and one method). It then exists in every rule file.
+A new filter with its own calculation, not only a combination, is a small class in C# (`ITrackFilter` with one method, registered in `Binder`). It then exists in every rule file.
 
 `gap` or filter? `gap` closes every interruption up to a fixed length, no matter how strong the fight was. A filter weighs both. They can be combined.
 
@@ -116,7 +127,7 @@ scene abroad per country {
 | `Geo::CountryCode(...)` | Two letters such as `IT`, the same in every language. Better for conditions than the name |
 | `Geo::City(...)` | Nearest larger place |
 
-- They return a `Text` on the same level as the location: for every picture with `Track::Location`, for the scene with `first(Track::Location)`. Without a location, or at sea, the value is missing and the title is left out.
+- They return a `String` on the same level as the location: for every picture with `Track::Location`, for the scene with `first(Track::Location)`. Without a location, or at sea, the value is missing and the title is left out.
 - The title comes again when the country changes, not with every video.
 - **Location:** phones usually store one place per video, which then holds for all its pictures. Some action cameras and drones store a whole track. The readers of the engine do not read either of them yet.
 - **Names:** looked up offline, so no location is sent to a service. Countries need a file with borders, cities a larger list of places, both with a license that fits the project. The director only knows the interface `IPlaceNames`, the data lies outside of it. Videos from Immich could bring the names it has already found.
@@ -124,8 +135,8 @@ scene abroad per country {
 
 ### Grammar
 ```
-file       = { setting | let | track | filter | scene | film }      a statement ends with its line, except before |>
-setting    = "setting" NAME ":" type "=" value [ "in" value ".." value ] [ TEXT ]        value is a literal, also negative
+file       = { var | let | track | filter | scene | film }      a statement ends with its line, except before |>
+var        = "var" [ "(" TEXT ")" ] NAME ":" type "=" value [ "in" value ".." value ]    value is a literal, also negative
 let, track = ( "let" | "track" ) NAME "=" expr
 filter     = "filter" NAME "(" NAME ":" "Track" { "," NAME ":" type } ")" "{" expr "}"
 scene      = "scene" NAME ( "when" | "per" ) expr "{" { let | option | action } "}"
@@ -136,7 +147,7 @@ film       = "film" "{" { "order" "=" ( "time" | "score" ) | "max_length" "=" ex
 expr       = by strength: ||, &&, < <= > >= == != (also 1 < x < 5), |> NAME "(" [ expr { "," expr } ] ")", + -, * /, unary - !,
              ( expr ), literal, NAME, NAME "(" expr ")"
 literal    = NUMBER [ "ms" | "s" | "min" | "h" ] | TEXT | "true" | "false"
-type       = "Number" | "Duration" | "Text" | "Condition"             a location can not be written in the file
+type       = "i32" | "f32" | "Duration" | "String" | "bool"             a location can not be written in the file
 ```
 **What is different from a programming language:**
 - The order of the rules decides nothing, there is no "the later line wins". A name only has to be defined above its use, and only once.
@@ -175,9 +186,9 @@ scene climax when attention >= 3 {
 ## Examples
 **Game.** Works with today's data except `show`.
 ```rust
-setting limit: Number = 0.5 in 0.1..5 "Attention at least"
-setting smoothing: Duration = 30s in 0s..60s "Smoothing"
-setting length: Duration = 8min in 1min..30min "Longest film"
+var("Attention at least") limit: f32 = 0.5 in 0.1..5
+var("Smoothing") smoothing: Duration = 30s in 0s..60s
+var("Longest film") length: Duration = 8min in 1min..30min
 
 track enemies = count(Feature::Healthbar)
 track attention = enemies |> Filter::MovingAverage(smoothing)
@@ -218,8 +229,8 @@ Example: 4 health bars at 20-32 s (9 of them at 24-27 s), 3 at 33-41 s, 5 at 100
 
 **Vacation.** `calm` and `action` work with today's data. The title appears at the first moment of a place that is really in the film.
 ```rust
-setting still: Number = 0.5 in 0.1..3 "Calm up to"
-setting hectic: Number = 5 in 2..20 "Hectic from"
+var("Calm up to") still: f32 = 0.5 in 0.1..3
+var("Hectic from") hectic: f32 = 5 in 2..20
 
 scene calm when Track::Motion <= still {
     gap = 0.5s                                              // a single shaky picture does not end the shot
@@ -253,7 +264,7 @@ film {
 
 **Essay.** Everything is kept, rules only take something away. It needs speech recognition to be useful. Until then `silent when Track::Motion <= 0.1` is a rough replacement for recordings of slides, not for a person who talks calmly. Chapters (NEW) would work like the place above, with `scene topic per Track::Chapter`.
 ```rust
-setting silence: Duration = 0.6s in 0.5s..3s "Cut pauses from"
+var("Cut pauses from") silence: Duration = 0.6s in 0.5s..3s
 
 scene recording when true {                                 // one scene per video
     min_duration = 0.5s                                     // no shorter rests between two pauses
@@ -279,7 +290,7 @@ film {
 
 ## Settings in the UI
 - A workflow is a rule file with its presets. Every project gets **its own copy**, so a slider never changes another project. "Save as workflow" writes it back.
-- The text is the only place for the values. A slider replaces the number in `setting limit: Number = 0.5`, everything else in the text stays as it is. A drag is one undo step, as `DocumentViewModel.Commit` already does it for other changes.
+- The text is the only place for the values. A slider replaces the number in `var(...) limit: f32 = 0.5`, everything else in the text stays as it is. A drag is one undo step, as `DocumentViewModel.Commit` already does it for other changes.
 - The bar has one row per scene name, with kept, too short, dropped and no space in different colors, and the curve of the track (`attention`) with its limit as a line. The curve before and after a filter shows what "Smoothing" really does. While dragging, clips that disappear stay as an outline.
 - Everything is evaluated again while dragging. One hour of video (18,000 pictures) took about 50 to 100 ms in the prototype.
 
@@ -348,12 +359,12 @@ Everything edited has "Back to the rules". Edits without effect are listed and n
 - Also errors: a missing `}`, a second `film`, a value outside of its range, a preset twice in one scene, a filter on something that is not a number for every picture.
 - `max_length` and `order = score` need a `score` in every scene with `keep`. A division by zero is unknown, and an unknown score counts as the lowest, with a note. A rule that finds nothing is not an error, the UI shows "0 scenes".
 
-A typo in `Track::` or `Feature::` can only be recognized if it is known what could exist, and **today it is not**: `IVision` has no name, and an analysis without health bars looks the same as one that never searched for them. NEW in `Skmr.Editor.Data`: `DataInfo(Name, Kind, Description)` with the kinds feature, number, text, condition and location. Every `IVision` and `IMeasurement` states what it supplies, `VideoAnalysis` stores the list. Then three cases stay apart: unknown name (error in the text), video analyzed without it (error for this video, "analyze again"), no value for this picture (normal).
+A typo in `Track::` or `Feature::` can only be recognized if it is known what could exist. Therefore every `IVision` and `IMeasurement` states what it supplies, and `VideoAnalysis.Data` stores it as a list of `DataInfo(Name, Kind)`, even if nothing was found. Older analysis files do not contain the list, there only what was found is known. Still NEW: the kinds text, condition and location, and three separate cases: unknown name (error in the text), video analyzed without it (error for this video, "analyze again"), no value for this picture (normal).
 **New data** is a `DataInfo` and a detector, the language does not change. Further **score tracks fit in today already**: every `IMeasurement` is a track of numbers, as `Motion` is. Texts, conditions and locations do not, `FrameInfo` needs typed values for them. `IVision` and `IMeasurement` only receive pictures, so speech and metadata need a new kind of detector whose result is added to the pictures. The project stores the **version** of the language, it only increases when old files would mean something else.
 
 ## What works today, what is missing
-- **Exists:** health bars and motion. `SceneFinder` already does `gap`, `min_duration` and `margin` for one rule. The smoothing of the old director is only in the history of the repository.
-- **NEW, but today's data is enough:** the language, filters, clips, `max_length`, cuts by hand (director), rows, curve, sliders and several videos in a project (UI). With this, films can be cut from health bars and motion.
+- **Exists:** health bars, motion and the core of the language, see the table at the top.
+- **NEW, but today's data is enough:** the rest of the language and filters, clips as units, `max_length`, cuts by hand (director), rows, curve, sliders and several videos in a project (UI). With this, films can be cut from health bars and motion.
 - **NEW, needed for every `show`:** presets with parameters in the UI. Until then every preset is unknown, so `show` is an error.
 - **NEW data:** `DataInfo` and typed values per picture are small. The input for sound and metadata and the detectors for speech, chapters and places are probably the largest part.
 - **Planned for later:** graphics that follow a track while they are visible, see below.
@@ -392,9 +403,9 @@ join when pause <= 3h && same(Date::Day(Track::Recorded))
 **Recommendation: own language.** The UI has to understand a file without running it. The limit against growth: what a rule can not express becomes a measurement or a filter in C#, not a new language feature. If rules regularly need loops, this decision was wrong, but result, cuts and UI could be used with another language as well. Python fits better in front of the director, for example for speech recognition.
 
 ## Build steps
-Lexer and recursive parser by hand, no package. The syntax tree consists of records with line and column. A binder checks names, types and levels and creates typed functions such as `NumberExpression<Picture>` or `NumberExpression<SceneContext>`, so C# prevents mixing up the levels as well. Filters are classes derived from `TrackFilter`.
-1. Useful without any language: add `DataInfo` and **fix a bug in `SceneFinder`**: it assumes that a picture lasts exactly `Interval`, but at 23.976, 24 and 29.97 fps the pictures are slightly further apart than 0.2 s. With `MaximumGap = 0`, as `calm` in `AnalyzerSample` uses it, a still shot breaks into single pictures and nothing is found. `Motion` depends on the interval as well, so videos with different intervals need a warning.
-2. `setting`, `let`, `track`, the predefined filters, `scene ... when` with options, `keep`, `drop`, `if` and errors. `AnalyzerSample` takes a rule file. This replaces `SceneFinder`, `IScoreing` with its two classes and today's `Scene`. Measurements are `float`, numbers in the text have to be compared so that `Track::Motion <= 0.1` also finds exactly 0.1.
+Lexer and recursive parser by hand, no package. The syntax tree consists of records with line and column. A binder checks names, types and levels and creates typed functions such as `NumberExpression<Picture>` or `NumberExpression<SceneContext>`, so C# prevents mixing up the levels as well. Filters implement `ITrackFilter`.
+1. **Done:** `VideoAnalysis` contains what was searched for (`DataInfo`), and a picture is valid until the next one. Before, still shots at 23.976, 24 and 29.97 fps broke into single pictures. Not done: `Motion` depends on the interval, so videos with different intervals need a warning.
+2. **Done, except** `let`, `drop`, `if` and the other filters: `var`, `track`, `MovingAverage`, `scene ... when` with options, `keep` and errors. `AnalyzerSample` takes a rule file. This replaced `IScoreing` with its two classes. Measurements are `float`, numbers in the text have to be compared so that `Track::Motion <= 0.1` also finds exactly 0.1.
 3. Own filters, `film`, `score` and cuts by hand, with a test for every row of the table of cuts (the cuts of all rows already work in the prototype, marking new parts was not tried). Now it is clear whether the language is worth it, before the UI depends on it.
 4. Rows, curve and sliders in the UI, clip parts as `Video` layers. Every layer opens its file itself today, many clips need to share it.
 5. Presets with parameters and `show`, afterwards new data and `per`.

@@ -2,62 +2,41 @@
 
 namespace Skmr.Editor.Director
 {
-    /// <summary>
-    /// Decides which parts of a video are interesting. Only uses the features that were already found,
-    /// so other settings can be tried without analyzing the video again.
-    /// </summary>
-    public class SceneFinder(IScoreing scoring)
+    /// <summary>Combines matching pictures to connected parts of the video</summary>
+    public class SceneFinder
     {
-        /// <summary>Pictures with at least this score are interesting</summary>
-        public float MinimumScore { get; set; } = 1;
+        /// <summary>Shorter parts are left out, measured without the margin</summary>
+        public TimeSpan MinimumDuration { get; init; }
 
-        /// <summary>Interruptions up to this length do not split a scene</summary>
-        public TimeSpan MaximumGap { get; set; } = TimeSpan.FromSeconds(2);
+        /// <summary>Added before and after every part, a negative margin makes them smaller</summary>
+        public TimeSpan Margin { get; init; }
 
-        /// <summary>Shorter scenes are left out, measured without the margin</summary>
-        public TimeSpan MinimumDuration { get; set; } = TimeSpan.FromSeconds(1);
-
-        /// <summary>Added before and after every scene</summary>
-        public TimeSpan Margin { get; set; } = TimeSpan.FromSeconds(1);
-
-        public bool IsInteresting(FrameInfo frame) => scoring.Evaluate(frame) >= MinimumScore;
-
+        /// <param name="matches">For every picture of the analysis whether it belongs to a scene</param>
         /// <returns>In the order of the video, without overlaps</returns>
-        public IReadOnlyList<Scene> FindScenes(VideoAnalysis analysis)
+        public IReadOnlyList<TimeRange> Find(VideoAnalysis analysis, IReadOnlyList<bool> matches)
         {
-            var scenes = new List<Scene>();
-            foreach (var frame in analysis.Frames)
-            {
-                var score = scoring.Evaluate(frame);
-                if (score >= MinimumScore) Add(scenes, new Scene(frame.Time, frame.Time + analysis.Interval, score), MaximumGap);
-            }
+            var pictures = Enumerable.Range(0, analysis.Frames.Count).Where(i => matches[i]).Select(i => GetRange(analysis, i));
 
-            var result = new List<Scene>();
-            foreach (var scene in scenes.Where(x => x.Duration >= MinimumDuration))
-            {
-                var start = scene.Start - Margin;
-                var end = scene.End + Margin;
-                Add(result, scene with
-                {
-                    Start = start < TimeSpan.Zero ? TimeSpan.Zero : start,
-                    End = end > analysis.Duration ? analysis.Duration : end,
-                }, TimeSpan.Zero);
-            }
-            return result;
+            var withMargin = TimeRange.Merge(pictures)
+                .Where(x => x.Duration >= MinimumDuration)
+                .Select(x => new TimeRange(Max(x.Start - Margin, TimeSpan.Zero), Min(x.End + Margin, analysis.Duration)))
+                .Where(x => x.Duration > TimeSpan.Zero);
+
+            return TimeRange.Merge(withMargin);
         }
 
-        // Extends the last scene if the distance is small enough
-        private static void Add(List<Scene> scenes, Scene scene, TimeSpan maximumGap)
+        // A picture is valid until the next one. The interval alone is not enough, at 23.976 fps for example the pictures
+        // are slightly further apart. Where pictures are missing, a gap stays.
+        private static TimeRange GetRange(VideoAnalysis analysis, int index)
         {
-            if (scenes.Count > 0 && scene.Start - scenes[^1].End <= maximumGap)
-            {
-                var last = scenes[^1];
-                scenes[^1] = new Scene(last.Start, scene.End, Math.Max(last.Score, scene.Score));
-            }
-            else
-            {
-                scenes.Add(scene);
-            }
+            var start = analysis.Frames[index].Time;
+            var end = index + 1 < analysis.Frames.Count
+                ? Min(analysis.Frames[index + 1].Time, start + 2 * analysis.Interval)
+                : Min(start + analysis.Interval, analysis.Duration);
+            return new TimeRange(start, end);
         }
+
+        private static TimeSpan Min(TimeSpan a, TimeSpan b) => a < b ? a : b;
+        private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
     }
 }
