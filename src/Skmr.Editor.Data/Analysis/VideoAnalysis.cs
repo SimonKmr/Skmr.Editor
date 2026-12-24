@@ -1,10 +1,10 @@
 ﻿using System.Text.Json;
 
-namespace Skmr.Editor.Analyzer.Evaluation
+namespace Skmr.Editor.Data.Analysis
 {
     /// <summary>
     /// The features of a whole video. Finding them takes long, therefore the result can be saved
-    /// and evaluated by the <see cref="Director"/> as often as needed.
+    /// and evaluated as often as needed.
     /// </summary>
     /// <param name="Interval">Time between two frames</param>
     /// <param name="Duration">Length of the video</param>

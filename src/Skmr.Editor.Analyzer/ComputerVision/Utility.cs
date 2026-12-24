@@ -2,6 +2,7 @@
 using Emgu.CV.Structure;
 using Emgu.CV.Util;
 using Skmr.Editor.Data;
+using Skmr.Editor.Data.Analysis;
 
 namespace Skmr.Editor.Analyzer.ComputerVision
 {

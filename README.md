@@ -23,9 +23,19 @@ The structure already exists, most of the detection logic will follow later:
 | Supply the pictures of a video as RGB | `VideoScanner` of the engine | `IFrameProcessor`, everything that wants to receive the pictures |
 | Collect what is visible in the pictures | `FeatureExtractor` | `IVision` for things at a position (health bars), `IMeasurement` for the whole picture (motion) |
 | Keep the result | `VideoAnalysis`, can be saved as JSON | |
-| Decide which parts are interesting | `Director`, returns a list of `Scene` | `IScoreing` |
 
-Only the first two steps are slow. The settings of the `Director` can be changed as often as needed without analyzing the video again. `samples/AnalyzerSample` shows all steps.
+The analyzer only describes what is in a video. What happens with it is decided by the director.
+
+## Director
+
+The director decides how a video is put together. It only knows the result of the analyzer (`VideoAnalysis`, part of `Skmr.Editor.Data`), but neither the analyzer itself, the engine nor the video. Its settings can therefore be changed as often as needed without analyzing the video again.
+
+| Step | Part | Extend it with |
+|---|---|---|
+| Rate every picture | `FeatureCountScoring`, `MeasurementScoring` | `IScoreing` |
+| Combine the interesting pictures to scenes | `SceneFinder`, returns a list of `Scene` | |
+
+`samples/AnalyzerSample` shows how both work together.
 
 ## MotionGraphics
 

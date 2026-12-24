@@ -1,10 +1,12 @@
-﻿namespace Skmr.Editor.Analyzer.Evaluation
+﻿using Skmr.Editor.Data.Analysis;
+
+namespace Skmr.Editor.Director
 {
     /// <summary>
     /// Decides which parts of a video are interesting. Only uses the features that were already found,
     /// so other settings can be tried without analyzing the video again.
     /// </summary>
-    public class Director(IScoreing scoring)
+    public class SceneFinder(IScoreing scoring)
     {
         /// <summary>Pictures with at least this score are interesting</summary>
         public float MinimumScore { get; set; } = 1;
