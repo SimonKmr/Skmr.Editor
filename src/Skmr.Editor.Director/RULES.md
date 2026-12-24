@@ -132,6 +132,17 @@ Steps 1 to 5 look at one video at a time. Filters are calculated once per video 
 
 **Graphics.** `at` is a time in the recording. If it was cut out, the graphic begins at the next visible moment of its scene, without one it is left out. `end - 3s` can therefore disappear when a clip is shortened. `for` is the time the viewer sees it. A graphic ends at the latest when the film leaves the scene, or when the next graphic of the same preset begins. It is left out with a note if less than half of its time would be visible, or if a value is missing, instead of showing "Welcome to ". Different presets can be visible at the same time, so they need different places in the picture. Rules supply data, the preset decides about font, place and animation.
 
+**Graphics for strong moments.** A scene without `keep` changes nothing about the cut and only carries graphics. `attention` is the track from the first example:
+```rust
+track attention = count(Feature::Healthbar) |> Filter::MovingAverage(30s)
+
+scene climax when attention >= 3 {
+    min_duration = 2s
+    show MotionGraphics::Intense                            // NEW: presets, visible as long as the attention is high
+}
+```
+`if highest(attention) >= 3` in a scene chooses between graphics for the whole scene, and `strength = highest(attention)` passes the value on to the preset. A smoothed track already rises before the fight, a smaller window is more exact.
+
 **Several videos.** Scenes never cross videos, but `max_length`, `score`, `order` and `number` apply to all videos together. A `per` scene with the same text as the one before it in the film does not show its graphics again. Ten recordings from Rome in a row get one title.
 
 ## Examples
@@ -318,7 +329,21 @@ A typo in `Track::` or `Feature::` can only be recognized if it is known what co
 - **NEW, but today's data is enough:** the language, filters, clips, `max_length`, cuts by hand (director), rows, curve, sliders and several videos in a project (UI). With this, films can be cut from health bars and motion.
 - **NEW, needed for every `show`:** presets with parameters in the UI. Until then every preset is unknown, so `show` is an error.
 - **NEW data:** `DataInfo` and typed values per picture are small. The input for sound and metadata and the detectors for speech, chapters and places are probably the largest part.
-- **Left out on purpose:** values that change while a graphic is shown, positions of features, transitions, music, title cards with their own time (graphics always lie above a clip), relations between scenes ("after a fight"), a separate voice track with other pictures.
+- **Planned for later:** graphics that follow a track while they are visible, see below.
+- **Left out on purpose:** positions of features, transitions, music, title cards with their own time (graphics always lie above a clip), relations between scenes ("after a fight"), a separate voice track with other pictures.
+
+### Later: graphics that follow a track
+Noted as an extension, not part of the build steps and not tried in the prototype. Today a graphic gets fixed values when it starts. A bar that rises and falls with the attention needs the track itself:
+```
+show MotionGraphics::AttentionBar {
+    level = live(attention)
+}
+```
+- `live(...)` takes a track of numbers and is only possible for parameters of `show`. Without it a track stays an error there, so nobody gets a moving value by accident.
+- The preset has to state which parameters can move. `Argument` then holds either a `Value` or a curve of times in the film and numbers.
+- The curve follows the cut: at every moment it has the value of the picture that is visible. It jumps where something was cut out, the preset can soften that.
+- Open: how values between two analyzed pictures (0.2 s apart) are filled, probably linear, and what a missing value shows. In `film` it is only possible if the curve goes across all clips.
+- Most of the work is in the presets, whose parameters have to follow a curve similar to keyframes.
 
 ## Own language or an existing one
 | | Own language | IronPython, Python.NET |
