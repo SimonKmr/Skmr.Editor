@@ -1,6 +1,6 @@
 ﻿using Avalonia.Controls;
 
-namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
+namespace Skmr.Editor.UI.Components.Timeline
 {
     /// <summary>The names, switches and values to the left of the tracks</summary>
     internal class TimelineHeader : StackPanel

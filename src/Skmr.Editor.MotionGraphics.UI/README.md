@@ -49,7 +49,7 @@ The sound of a video has to be AAC, only the first audio track is used. `Volume`
 The preview loads videos in the background and shows the previous picture until the new one is ready. The export waits for every frame.
 
 ## Timeline
-`TimelineView` contains ruler, playhead, zoom and scrolling and is shared by all areas. What it shows is an `ITimeline` with rows of the type `ITimelineRow`: `LayerRow` and `KeyframeRow` for the composition, `GraphRow` for the analysis. A new kind of row can be used in every timeline.
+`TimelineView` from [Skmr.Editor.UI.Components](../Skmr.Editor.UI.Components/README.md) contains ruler, playhead, zoom and scrolling and is shared by all areas. What it shows is an `ITimeline` with rows of the type `ITimelineRow`: `LayerRow` and `KeyframeRow` for the composition, `GraphRow` for the analysis. A new kind of row can be used in every timeline.
 
 In the composition:
 

@@ -6,10 +6,10 @@ using System;
 using System.Globalization;
 using System.Linq;
 
-namespace Skmr.Editor.MotionGraphics.UI.Views.Element
+namespace Skmr.Editor.UI.Components.Controls
 {
     /// <summary>Shows a color and edits it as #RRGGBB or #RRGGBBAA. A click on the color opens the separate numbers.</summary>
-    internal class ColorBox : StackPanel
+    public class ColorBox : StackPanel
     {
         private readonly Border swatch;
         private readonly TextBox text;

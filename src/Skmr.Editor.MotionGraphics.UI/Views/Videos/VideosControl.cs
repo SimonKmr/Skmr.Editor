@@ -6,6 +6,7 @@ using Avalonia.Markup.Declarative;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Skmr.Editor.MotionGraphics.UI.ViewModels;
+using Skmr.Editor.UI.Components;
 using System;
 using System.Collections.Generic;
 using System.IO;

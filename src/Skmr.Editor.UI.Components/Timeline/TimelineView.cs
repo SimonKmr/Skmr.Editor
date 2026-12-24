@@ -2,14 +2,14 @@
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Markup.Declarative;
-using Skmr.Editor.MotionGraphics.UI.Views.Element;
+using Skmr.Editor.UI.Components.Controls;
 
-namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
+namespace Skmr.Editor.UI.Components.Timeline
 {
     /// <summary>
     /// Ruler, playhead, zoom and scrolling. What is inside is up to the <see cref="ITimeline"/>.
     /// </summary>
-    internal class TimelineView : UserControl
+    public class TimelineView : UserControl
     {
         private readonly ITimeline timeline;
         private readonly double headerWidth;
@@ -126,15 +126,6 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
 
             ruler.InvalidateVisual();
             track.InvalidateVisual();
-        }
-    }
-
-    internal static class PanelExtensions
-    {
-        public static T With<T>(this T panel, params Control[] children) where T : Panel
-        {
-            panel.Children.AddRange(children);
-            return panel;
         }
     }
 }

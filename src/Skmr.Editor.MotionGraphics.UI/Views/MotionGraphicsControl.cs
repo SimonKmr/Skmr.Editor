@@ -1,6 +1,7 @@
 ﻿using Avalonia.Controls;
 using Avalonia.Markup.Declarative;
 using Skmr.Editor.MotionGraphics.UI.ViewModels;
+using Skmr.Editor.UI.Components;
 
 namespace Skmr.Editor.MotionGraphics.UI.Views
 {

@@ -6,7 +6,7 @@ using System;
 using System.Globalization;
 using System.Linq;
 
-namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
+namespace Skmr.Editor.UI.Components.Timeline
 {
     /// <summary>Shows the time and moves the playhead.</summary>
     internal class Ruler : Control

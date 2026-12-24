@@ -5,7 +5,7 @@ using Avalonia.Media;
 using System;
 using System.Linq;
 
-namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
+namespace Skmr.Editor.UI.Components.Timeline
 {
     /// <summary>
     /// Draws the content of all rows and passes the mouse to them.

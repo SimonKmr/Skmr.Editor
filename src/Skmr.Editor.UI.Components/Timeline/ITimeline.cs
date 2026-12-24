@@ -5,10 +5,10 @@ using Avalonia.Media;
 using System;
 using System.Collections.Generic;
 
-namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
+namespace Skmr.Editor.UI.Components.Timeline
 {
     [Flags]
-    internal enum TimelineChange
+    public enum TimelineChange
     {
         /// <summary>The playhead moved</summary>
         Position = 1,
@@ -25,7 +25,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
     /// What a <see cref="TimelineView"/> shows. It only knows rows, so that every kind of row can be used in every timeline.
     /// Positions are whole numbers, each timeline decides how long one of them is.
     /// </summary>
-    internal interface ITimeline : ITimelineInput
+    public interface ITimeline : ITimelineInput
     {
         int Length { get; }
         int PositionsPerSecond { get; }
@@ -53,7 +53,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
     }
 
     /// <summary>A row with its name to the left and its content along the time</summary>
-    internal interface ITimelineRow : ITimelineInput
+    public interface ITimelineRow : ITimelineInput
     {
         double Height { get; }
 
@@ -70,7 +70,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
     /// <summary>
     /// Mouse input. A row is asked first, what it does not use is passed to its timeline.
     /// </summary>
-    internal interface ITimelineInput
+    public interface ITimelineInput
     {
         StandardCursorType? GetCursor(TimelinePointer pointer) => null;
 
@@ -84,7 +84,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
 
     /// <param name="Point">Relative to the first row</param>
     /// <param name="RowPoint">Relative to the row in which the mouse was found</param>
-    internal readonly record struct TimelinePointer(Point Point, Point RowPoint, TimelineScale Scale, KeyModifiers Modifiers, int ClickCount)
+    public readonly record struct TimelinePointer(Point Point, Point RowPoint, TimelineScale Scale, KeyModifiers Modifiers, int ClickCount)
     {
         public int Position => (int)Math.Round(Scale.ToFrame(Point.X));
         public bool IsShift => Modifiers.HasFlag(KeyModifiers.Shift);
@@ -94,7 +94,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
     }
 
     /// <summary>Something that is moved with the mouse, also across several rows</summary>
-    internal interface ITimelineDrag
+    public interface ITimelineDrag
     {
         /// <summary>Shown next to the mouse</summary>
         int? ShownPosition => null;

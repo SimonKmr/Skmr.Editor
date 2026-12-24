@@ -3,48 +3,12 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Skmr.Editor.MotionGraphics.UI.Models;
 using Skmr.Editor.MotionGraphics.UI.ViewModels;
+using Skmr.Editor.UI.Components;
+using Skmr.Editor.UI.Components.Controls;
 using System.Linq;
 
 namespace Skmr.Editor.MotionGraphics.UI.Views.Element
 {
-    /// <summary>
-    /// A name with an editor. Leaves the same space at both sides as <see cref="AnimatedPropertyRow"/>, so that all rows are aligned.
-    /// </summary>
-    internal class PropertyRow : DockPanel
-    {
-        public const double RowHeight = 24;
-
-        protected StackPanel Left { get; } = new() { Width = 24, Orientation = Orientation.Horizontal };
-        protected StackPanel Right { get; } = new() { Width = 72, Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-
-        public PropertyRow(string name, Control editor)
-        {
-            // Without a background only the text would react to the mouse
-            Background = Brushes.Transparent;
-            Height = RowHeight;
-
-            editor.Margin = new(4, 0);
-            editor.VerticalAlignment = VerticalAlignment.Center;
-
-            SetDock(Right, Dock.Right);
-            SetDock(editor, Dock.Right);
-            Children.AddRange(
-            [
-                Left,
-                Right,
-                editor,
-                new TextBlock
-                {
-                    Text = name,
-                    FontSize = 11,
-                    Foreground = Palette.DimText,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                },
-            ]);
-        }
-    }
-
     /// <summary>
     /// Everything to edit an animated property: stopwatch, name, value and keyframe buttons.
     /// Used by the timeline and by the properties of the layer, so that both always look and work the same.

@@ -3,6 +3,8 @@ using Avalonia.Layout;
 using Skmr.Editor.MotionGraphics.UI.Models;
 using Skmr.Editor.MotionGraphics.UI.ViewModels;
 using Skmr.Editor.MotionGraphics.UI.Views.Element;
+using Skmr.Editor.UI.Components;
+using Skmr.Editor.UI.Components.Controls;
 
 namespace Skmr.Editor.MotionGraphics.UI.Views
 {

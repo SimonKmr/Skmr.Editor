@@ -4,9 +4,9 @@ using Avalonia.Media;
 using System.Linq;
 using System.Threading.Tasks;
 
-namespace Skmr.Editor.MotionGraphics.UI.Views
+namespace Skmr.Editor.UI.Components
 {
-    internal static class Dialogs
+    public static class Dialogs
     {
         /// <returns>Index of the pressed button, -1 when the window was closed</returns>
         public static async Task<int> Show(Window owner, string title, string text, params string[] buttons)
