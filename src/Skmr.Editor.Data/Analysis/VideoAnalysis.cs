@@ -13,10 +13,20 @@ namespace Skmr.Editor.Data.Analysis
         /// <summary>What was searched for, even if nothing was found</summary>
         public IReadOnlyList<DataInfo> Data { get; init; } = [];
 
+        /// <summary>Where the analysis of a video is saved, next to the video</summary>
+        public static string GetPath(string videoPath) => videoPath + ".analysis.json";
+
+        /// <returns>One value for every frame: a measurement, or how many features are visible. null if it is unknown</returns>
+        public IReadOnlyList<float?> GetValues(DataInfo info) => info.Kind == DataKind.Feature
+            ? Frames.Select(x => (float?)x.Features.Count(y => y.Name == info.Name)).ToArray()
+            : Frames.Select(x => x.Measurements.TryGetValue(info.Name, out var value) ? value : (float?)null).ToArray();
+
+        /// <summary>An existing file is only replaced when the new one is complete.</summary>
         public void Save(string path)
         {
-            using var stream = File.Create(path);
-            JsonSerializer.Serialize(stream, this);
+            var temporary = path + ".part";
+            using (var stream = File.Create(temporary)) JsonSerializer.Serialize(stream, this);
+            File.Move(temporary, path, true);
         }
 
         public static VideoAnalysis Load(string path)

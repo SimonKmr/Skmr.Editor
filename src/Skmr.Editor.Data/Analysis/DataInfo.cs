@@ -13,5 +13,9 @@ namespace Skmr.Editor.Data.Analysis
     }
 
     /// <summary>Something the analyzer searches for</summary>
-    public record DataInfo(string Name, DataKind Kind);
+    public record DataInfo(string Name, DataKind Kind)
+    {
+        /// <summary>The name in rule files, such as Track::Motion</summary>
+        public string FullName => (Kind == DataKind.Feature ? "Feature::" : "Track::") + Name;
+    }
 }

@@ -17,6 +17,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
         public static IBrush Accent { get; } = Create(0x78, 0x96, 0xF0);
         public static IBrush Keyframe { get; } = Create(0xA0, 0xA0, 0xB0);
         public static IBrush Layer { get; } = Create(0x3C, 0x48, 0x70);
+        public static IBrush Graph { get; } = new ImmutableSolidColorBrush(new Color(60, 0x78, 0x96, 0xF0));
         public static IBrush Error { get; } = Create(0xF0, 0x80, 0x80);
 
         public static IBrush WithAlpha(byte alpha) => new ImmutableSolidColorBrush(new Color(alpha, 255, 255, 255));

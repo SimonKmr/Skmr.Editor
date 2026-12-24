@@ -15,7 +15,7 @@ if (args.Length < 2)
 
 var path = args[0];
 // The slow part is only done once per video, delete the file to repeat it
-var analysisPath = path + ".analysis.json";
+var analysisPath = VideoAnalysis.GetPath(path);
 if (!File.Exists(analysisPath))
 {
     var progress = new Progress<double>(x => Console.Write($"\rAnalyzing {x:P0} "));

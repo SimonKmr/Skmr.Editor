@@ -3,7 +3,7 @@
 namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 {
     /// <summary>The parts of the editor that can be opened with the menu at the left side</summary>
-    public enum Area { MotionGraphics, Export }
+    public enum Area { Videos, MotionGraphics, Export }
 
     /// <summary>
     /// Connects the parts of the editor. Each of them has its own view model, this one only knows which area is open.
@@ -11,6 +11,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
     public class MainViewModel
     {
         public DocumentViewModel Document { get; }
+        public VideosViewModel Videos { get; }
         public PlaybackViewModel Playback { get; }
         public LayersViewModel Layers { get; }
         public TimelineViewModel Timeline { get; }
@@ -25,6 +26,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public MainViewModel()
         {
             Document = new();
+            Videos = new(Document);
             Playback = new(Document);
             Layers = new(Document);
             Timeline = new(Document, Playback);
@@ -35,6 +37,8 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public void Open(Area? area)
         {
             if (OpenArea == area) return;
+            // The composition is not visible there
+            if (area == Area.Videos && Playback.IsPlaying) Playback.TogglePlaying();
             OpenArea = area;
             OpenAreaChanged?.Invoke();
         }

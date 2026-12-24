@@ -13,10 +13,25 @@ The menu at the left side switches between the areas of the editor. A click on t
 
 | Area | Content | Shortcut |
 |---|---|---|
-| Motion Graphics | Size, frame rate and length of the composition, adding elements, and everything about the selected layer | `Ctrl` + `1` |
-| Export | Saves the composition as a video, editing remains possible meanwhile | `Ctrl` + `2` |
+| Videos | The recordings of the project and what the analyzer found in them. Replaces preview and timeline while it is open | `Ctrl` + `1` |
+| Motion Graphics | Size, frame rate and length of the composition, adding elements, and everything about the selected layer | `Ctrl` + `2` |
+| Export | Saves the composition as a video, editing remains possible meanwhile | `Ctrl` + `3` |
 
 A new area needs an entry in `Area` and in the list in `MainView`. Each part of the editor has its own view model, `MainViewModel` only connects them.
+
+## Recordings
+![Recordings](Images/Videos.png)
+
+Drop videos or folders anywhere in the area `Videos`, or select them with `Add videos…`. They are saved in the project as paths, the files themselves are never changed or deleted.
+
+`Analyze` measures the motion of a video, and counts health bars if a game is selected. The videos are analyzed one after the other and the editor can be used meanwhile. The result is saved next to the video as `<video>.analysis.json`, `samples/AnalyzerSample` uses the same file.
+
+The timeline shows every track of the analysis as a curve, with the name that it has in the [rules of the director](../Skmr.Editor.Director/RULES.md). The highest value of each curve reaches the upper end of its row, the number next to the name is the value at the playhead.
+
+| Action | Input |
+|---|---|
+| Move the playhead | Click or drag in the ruler or the curves, arrow keys (`Shift` for whole seconds), `Home`, `End` |
+| Remove the selected video from the project | `Delete` |
 
 ## Fonts
 `Font` of a text lists all installed fonts. `FontFile` is only needed for fonts that are not installed, it replaces the other font settings. The font folder of Windows can not be used there, because the file dialog shows no files in it.
@@ -31,6 +46,10 @@ The sound of a video has to be AAC, only the first audio track is used. `Volume`
 The preview loads videos in the background and shows the previous picture until the new one is ready. The export waits for every frame.
 
 ## Timeline
+`TimelineView` contains ruler, playhead, zoom and scrolling and is shared by all areas. What it shows is an `ITimeline` with rows of the type `ITimelineRow`: `LayerRow` and `KeyframeRow` for the composition, `GraphRow` for the analysis. A new kind of row can be used in every timeline.
+
+In the composition:
+
 | Action | Input |
 |---|---|
 | Animate a property | Stopwatch next to its name. Afterwards every change of the value sets a keyframe at the playhead |

@@ -2,21 +2,19 @@
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.Media.Imaging;
-using Avalonia.Platform;
-using Avalonia.Threading;
 using SkiaSharp;
 using Skmr.Editor.MotionGraphics.UI.ViewModels;
 using Skmr.Editor.MotionGraphics.UI.Videos;
+using Skmr.Editor.MotionGraphics.UI.Views.Element;
 using System;
 
 namespace Skmr.Editor.MotionGraphics.UI.Views
 {
-    /// <summary>Shows the current frame. The sequence draws directly into the bitmap that is displayed.</summary>
+    /// <summary>Shows the current frame of the composition.</summary>
     internal class PreviewControl : UserControl
     {
         private readonly MainViewModel vm;
-        private readonly Avalonia.Controls.Image image = new() { Stretch = Stretch.Uniform };
+        private readonly SkiaImage image = new();
         private readonly TextBlock error = new()
         {
             Foreground = Palette.Error,
@@ -26,13 +24,11 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             VerticalAlignment = VerticalAlignment.Bottom,
         };
         private readonly PreviewVideos videos = new();
-        private WriteableBitmap? bitmap;
-        private bool isPending;
 
         public PreviewControl(MainViewModel vm)
         {
             this.vm = vm;
-            RenderOptions.SetBitmapInterpolationMode(image, BitmapInterpolationMode.MediumQuality);
+            image.DrawRequested += Draw;
             Content = new Panel
             {
                 Background = Palette.Track,
@@ -41,54 +37,32 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
 
             vm.Document.Changed += change =>
             {
-                if (change != Change.Selection) Invalidate();
+                if (change != Change.Selection) image.RequestDraw();
             };
-            vm.Playback.SoundErrorChanged += Invalidate;
-            videos.Loaded += Invalidate;
-            Invalidate();
-        }
-
-        /// <summary>Several changes at once are drawn a single time.</summary>
-        private void Invalidate()
-        {
-            if (isPending) return;
-            isPending = true;
-            Dispatcher.UIThread.Post(() =>
-            {
-                isPending = false;
-                Draw();
-            }, DispatcherPriority.Render);
+            vm.Playback.SoundErrorChanged += image.RequestDraw;
+            videos.Loaded += image.RequestDraw;
+            image.RequestDraw();
         }
 
         private void Draw()
         {
             var project = vm.Document.Project;
-            var size = new PixelSize(project.Width, project.Height);
-            if (bitmap?.PixelSize != size)
-            {
-                var old = bitmap;
-                bitmap = new WriteableBitmap(size, new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
-                image.Source = bitmap;
-                old?.Dispose();
-            }
-
             try
             {
-                using var buffer = bitmap.Lock();
-                var info = new SKImageInfo(size.Width, size.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
-                using var surface = SKSurface.Create(info, buffer.Address, buffer.RowBytes);
-                videos.Prepare(project);
-                project.CreateSequence().DrawOn(vm.Playback.CurrentFrame, surface.Canvas);
+                image.Draw(new PixelSize(project.Width, project.Height), canvas =>
+                {
+                    videos.Prepare(project);
+                    project.CreateSequence().DrawOn(vm.Playback.CurrentFrame, canvas);
 
-                // Like in the exported video, which has no transparency
-                surface.Canvas.DrawColor(SKColors.Black, SKBlendMode.DstOver);
+                    // Like in the exported video, which has no transparency
+                    canvas.DrawColor(SKColors.Black, SKBlendMode.DstOver);
+                });
                 error.Text = videos.Error ?? vm.Playback.SoundError;
             }
             catch (Exception e)
             {
                 error.Text = e.Message;
             }
-            image.InvalidateVisual();
         }
     }
 }

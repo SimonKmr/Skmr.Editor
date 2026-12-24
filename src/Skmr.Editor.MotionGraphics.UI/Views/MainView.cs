@@ -6,7 +6,10 @@ using Avalonia.Markup.Declarative;
 using Avalonia.Platform.Storage;
 using Skmr.Editor.MotionGraphics.UI.Models;
 using Skmr.Editor.MotionGraphics.UI.ViewModels;
+using Skmr.Editor.MotionGraphics.UI.Views.Timeline;
+using Skmr.Editor.MotionGraphics.UI.Views.Videos;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -19,6 +22,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
 
         private readonly MainViewModel vm;
         private readonly Button playButton;
+        private readonly StackPanel transport = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+
+        // Everything that changes the composition
+        private readonly List<MenuItem> compositionItems = [];
         private bool isClosing;
 
         private Window Window => (Window)TopLevel.GetTopLevel(this)!;
@@ -31,13 +38,19 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             // New areas only have to be added here and to the enum
             AreaItem[] areas =
             [
+                new(Area.Videos, "Videos", "M0,0 M20,20 M2,3 H18 V17 H2 Z M8,7 L13,10 L8,13 Z", new VideosControl(vm.Videos), IsFullSize: true),
                 new(Area.MotionGraphics, "Motion Graphics", "M0,0 M20,20 M2,2 H8 V8 H2 Z M2,12 H8 V18 H2 Z M12,2 H18 V8 H12 Z M15,12 V18 M12,15 H18", new MotionGraphicsControl(vm)),
                 new(Area.Export, "Export", "M0,0 M20,20 M10,13 V2 M6,6 L10,2 L14,6 M3,11 V18 H17 V11", new ExportControl(vm.Document, vm.Export)),
             ];
 
             var areaPanel = new Panel { Width = 420, Background = Palette.Background, Margin = new(1, 0, 0, 0) };
-            areaPanel.Children.AddRange(areas.Select(x => x.Content));
+            areaPanel.Children.AddRange(areas.Where(x => !x.IsFullSize).Select(x => x.Content));
+            var fullPanel = new Panel { Margin = new(1, 0, 0, 0) };
+            fullPanel.Children.AddRange(areas.Where(x => x.IsFullSize).Select(x => x.Content));
 
+            var timeline = new TimelineControl(vm).Row(4).ColSpan(4);
+            var preview = new PreviewControl(vm).Row(2).Col(3);
+            var areaBar = new AreaBar(vm, areas).Row(2).Col(0);
             Background = Palette.Border;
             Content = new Grid
             {
@@ -46,11 +59,12 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 Children =
                 {
                     CreateToolbar().Row(0).ColSpan(4),
-                    new AreaBar(vm, areas).Row(2).Col(0),
                     areaPanel.Row(2).Col(1),
-                    new PreviewControl(vm).Row(2).Col(3),
+                    preview,
                     new GridSplitter { Background = Palette.Border, ResizeDirection = GridResizeDirection.Rows, Focusable = false }.Row(3).ColSpan(4),
-                    new TimelineControl(vm).Row(4).ColSpan(4),
+                    timeline,
+                    fullPanel.Row(2).RowSpan(3).Col(1).ColSpan(3),
+                    areaBar,
                 },
             };
 
@@ -59,7 +73,14 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 // Hiding a text box does not complete its input
                 TopLevel.GetTopLevel(this)?.FocusManager?.ClearFocus();
                 foreach (var area in areas) area.Content.IsVisible = area.Area == vm.OpenArea;
-                areaPanel.IsVisible = vm.OpenArea is not null;
+
+                var isFullSize = areas.Any(x => x.IsFullSize && x.Area == vm.OpenArea);
+                fullPanel.IsVisible = isFullSize;
+                timeline.IsVisible = preview.IsVisible = !isFullSize;
+                areaPanel.IsVisible = vm.OpenArea is not null && !isFullSize;
+                transport.IsVisible = !isFullSize;
+                foreach (var item in compositionItems) item.IsEnabled = !isFullSize;
+                areaBar.RowSpan(isFullSize ? 3 : 1);
             }
             vm.OpenAreaChanged += UpdateArea;
             UpdateArea();
@@ -78,6 +99,13 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
         private Panel CreateToolbar()
         {
             var export = CreateItem("_Export video…", "Ctrl+M", () => vm.Open(Area.Export));
+            MenuItem CreateCompositionItem(string text, string gesture, Action action)
+            {
+                var item = CreateItem(text, gesture, action);
+                compositionItems.Add(item);
+                return item;
+            }
+
             var menu = new Menu
             {
                 Items =
@@ -103,31 +131,24 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                             CreateItem("_Undo", "Ctrl+Z", vm.Document.Undo),
                             CreateItem("_Redo", "Ctrl+Y", vm.Document.Redo),
                             new Separator(),
-                            CreateItem("_Copy keyframes", "Ctrl+C", vm.Keyframes.Copy),
-                            CreateItem("_Paste keyframes", "Ctrl+V", vm.Keyframes.Paste),
-                            CreateItem("Select _all keyframes", "Ctrl+A", vm.Keyframes.SelectAll),
-                            CreateItem("_Easy ease", "F9", () => vm.Keyframes.SetEasing(Easing.EaseInOut)),
+                            CreateCompositionItem("_Copy keyframes", "Ctrl+C", vm.Keyframes.Copy),
+                            CreateCompositionItem("_Paste keyframes", "Ctrl+V", vm.Keyframes.Paste),
+                            CreateCompositionItem("Select _all keyframes", "Ctrl+A", vm.Keyframes.SelectAll),
+                            CreateCompositionItem("_Easy ease", "F9", () => vm.Keyframes.SetEasing(Easing.EaseInOut)),
                             new Separator(),
-                            CreateItem("_Duplicate layer", "Ctrl+D", vm.Layers.Duplicate),
-                            CreateItem("De_lete", "Delete", Delete),
+                            CreateCompositionItem("_Duplicate layer", "Ctrl+D", vm.Layers.Duplicate),
+                            CreateCompositionItem("De_lete", "Delete", Delete),
                         },
                     },
                 },
             };
 
-            var transport = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                Children =
-                {
-                    Palette.CreateButton("|◀", "First frame (Home)", () => vm.Playback.GoTo(0)),
-                    Palette.CreateButton("◀|", "Previous keyframe or layer border (J)", () => vm.Timeline.GoToNextPoint(false)),
-                    playButton,
-                    Palette.CreateButton("|▶", "Next keyframe or layer border (K)", () => vm.Timeline.GoToNextPoint(true)),
-                    Palette.CreateButton("▶|", "Last frame (End)", () => vm.Playback.GoTo(vm.Document.Project.Length - 1)),
-                },
-            };
+            transport.With(
+                Palette.CreateButton("|◀", "First frame (Home)", () => vm.Playback.GoTo(0)),
+                Palette.CreateButton("◀|", "Previous keyframe or layer border (J)", () => vm.Timeline.GoToNextPoint(false)),
+                playButton,
+                Palette.CreateButton("|▶", "Next keyframe or layer border (K)", () => vm.Timeline.GoToNextPoint(true)),
+                Palette.CreateButton("▶|", "Last frame (End)", () => vm.Playback.GoTo(vm.Document.Project.Length - 1)));
 
             menu.HorizontalAlignment = HorizontalAlignment.Left;
             return new Panel { Background = Palette.Background, Children = { menu, transport } };
@@ -161,7 +182,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
             if (focused is not (TextBox or ComboBox or ComboBoxItem or MenuItem))
             {
-                action ??= isCommand ? GetEditCommand(e.Key, isShift) : GetTimelineCommand(e.Key, isShift, isAlt);
+                action ??= isCommand ? GetUndoCommand(e.Key, isShift) : null;
+                if (vm.OpenArea == Area.Videos) action ??= isCommand ? null : GetVideosCommand(e.Key, isShift);
+                else action ??= isCommand ? GetEditCommand(e.Key) : GetTimelineCommand(e.Key, isShift, isAlt);
             }
 
             if (action is null) return;
@@ -179,17 +202,37 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             _ => null,
         };
 
-        private Action? GetEditCommand(Key key, bool isShift) => key switch
+        private Action? GetUndoCommand(Key key, bool isShift) => key switch
         {
             Key.Z when isShift => vm.Document.Redo,
             Key.Z => vm.Document.Undo,
             Key.Y => vm.Document.Redo,
+            _ => null,
+        };
+
+        private Action? GetEditCommand(Key key) => key switch
+        {
             Key.C => vm.Keyframes.Copy,
             Key.V => vm.Keyframes.Paste,
             Key.A => vm.Keyframes.SelectAll,
             Key.D => vm.Layers.Duplicate,
             _ => null,
         };
+
+        private Action? GetVideosCommand(Key key, bool isShift)
+        {
+            if (vm.Videos.Selected is not VideoViewModel video) return null;
+            var step = isShift ? 10 : 1;
+            return key switch
+            {
+                Key.Left => () => vm.Videos.GoTo(video.Position - step),
+                Key.Right => () => vm.Videos.GoTo(video.Position + step),
+                Key.Home => () => vm.Videos.GoTo(0),
+                Key.End => () => vm.Videos.GoTo(video.Length - 1),
+                Key.Delete => () => vm.Videos.Remove(video),
+                _ => null,
+            };
+        }
 
         private Action? GetTimelineCommand(Key key, bool isShift, bool isAlt)
         {
@@ -253,14 +296,22 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             return true;
         }
 
+        private async Task<bool> ConfirmCancelAnalysis()
+        {
+            if (!vm.Videos.IsAnalyzing) return true;
+            if (await Dialogs.Show(Window, "Analysis", "Videos are still being analyzed. Do you want to cancel the analysis?", "Cancel analysis", "Continue") != 0) return false;
+            vm.Videos.CancelAll();
+            return true;
+        }
+
         private async void New()
         {
-            if (await ConfirmDiscard()) vm.Document.New();
+            if (await ConfirmDiscard() && await ConfirmCancelAnalysis()) vm.Document.New();
         }
 
         private async void Open()
         {
-            if (!await ConfirmDiscard()) return;
+            if (!await ConfirmDiscard() || !await ConfirmCancelAnalysis()) return;
 
             var files = await Window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { FileTypeFilter = [projectFileType] });
             if (files.Count == 0 || files[0].TryGetLocalPath() is not string path) return;
@@ -308,10 +359,11 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
         {
             if (isClosing) return;
             CompleteInput();
-            if (!vm.Document.HasUnsavedChanges && !vm.Export.IsRunning) return;
+            if (!vm.Document.HasUnsavedChanges && !vm.Export.IsRunning && !vm.Videos.IsAnalyzing) return;
 
             e.Cancel = true;
             if (!await ConfirmDiscard()) return;
+            if (!await ConfirmCancelAnalysis()) return;
             if (vm.Export.IsRunning && !await ConfirmCancelExport()) return;
             isClosing = true;
             Window.Close();

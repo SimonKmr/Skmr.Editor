@@ -1,0 +1,80 @@
+﻿using Skmr.Editor.Data.Analysis;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+
+namespace Skmr.Editor.MotionGraphics.UI.ViewModels
+{
+    public enum AnalysisState { None, Waiting, Running }
+
+    /// <summary>Format of a video</summary>
+    public record VideoInfo(int Width, int Height, double FrameRate, TimeSpan Duration);
+
+    /// <summary>One value of the analysis over the time of the video</summary>
+    /// <param name="Values">One for every analyzed picture, null if it is unknown</param>
+    public record AnalysisTrack(DataInfo Info, IReadOnlyList<float?> Values)
+    {
+        public float Minimum { get; } = Math.Min(0, Values.Min() ?? 0);
+        public float Maximum { get; } = Math.Max(0, Values.Max() ?? 0);
+        public float Average { get; } = Values.Average() ?? 0;
+
+        /// <summary>From 0 to 1, in how many of the pictures it is not 0</summary>
+        public double Share { get; } = Values.Count == 0 ? 0 : Values.Count(x => x > 0) / (double)Values.Count;
+    }
+
+    /// <summary>A video of the project. Only <see cref="VideosViewModel"/> changes it.</summary>
+    public class VideoViewModel(string path)
+    {
+        /// <summary>Positions of the playhead per second</summary>
+        public const int PositionsPerSecond = 10;
+
+        public string Path => path;
+        public string Name => System.IO.Path.GetFileName(path);
+
+        /// <summary>null as long as it is loading, or if the video can not be used</summary>
+        public VideoInfo? Info { get; internal set; }
+
+        /// <summary>A small picture of the video, null as long as it is loading</summary>
+        public Avalonia.Media.Imaging.Bitmap? Thumbnail { get; internal set; }
+
+        /// <summary>Why the video can not be used, null without problems</summary>
+        public string? Error { get; internal set; }
+
+        /// <summary>null if the video was not analyzed yet</summary>
+        public VideoAnalysis? Analysis { get; private set; }
+        public IReadOnlyList<AnalysisTrack> Tracks { get; private set; } = [];
+
+        public AnalysisState State { get; internal set; }
+
+        /// <summary>From 0 to 1</summary>
+        public double Progress { get; internal set; }
+
+        /// <summary>Why the analysis failed or could not be saved, null without problems</summary>
+        public string? AnalysisError { get; internal set; }
+
+        /// <summary>The playhead</summary>
+        public int Position { get; internal set; }
+        public TimeSpan Time => TimeSpan.FromSeconds(Position / (double)PositionsPerSecond);
+        public int Length => Math.Max(1, (int)Math.Ceiling((Info?.Duration.TotalSeconds ?? 0) * PositionsPerSecond));
+
+        internal void SetAnalysis(VideoAnalysis? analysis, IReadOnlyList<AnalysisTrack> tracks) => (Analysis, Tracks) = (analysis, tracks);
+
+        internal static AnalysisTrack[] CreateTracks(VideoAnalysis analysis) => analysis.Data.Select(x => new AnalysisTrack(x, analysis.GetValues(x))).ToArray();
+
+        /// <returns>Index of the analyzed picture that is visible at the playhead, -1 if there is none</returns>
+        public int GetFrameIndex()
+        {
+            if (Analysis is null) return -1;
+            var (low, high) = (0, Analysis.Frames.Count);
+            while (low < high)
+            {
+                var middle = (low + high) / 2;
+                // The first picture can be slightly late
+                if (Analysis.Frames[middle].Time <= Time + TimeSpan.FromMilliseconds(1)) low = middle + 1;
+                else high = middle;
+            }
+            return Math.Max(0, low - 1) is var index && index < Analysis.Frames.Count ? index : -1;
+        }
+    }
+}

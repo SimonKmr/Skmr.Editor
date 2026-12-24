@@ -30,6 +30,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         /// <summary>The first layer is in front</summary>
         public List<Layer> Layers { get; } = [];
 
+        /// <summary>Paths of the recordings that belong to the project</summary>
+        public List<string> Videos { get; } = [];
+
         public Layer CreateLayer(string type) => new(type, ElementFactory.Create(type, Width, Height)) { End = Length };
 
         public Sequence CreateSequence()
@@ -57,6 +60,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
             ["fps"] = Fps,
             ["length"] = Length,
             ["layers"] = new JArray(Layers.Select(SaveLayer)),
+            ["videos"] = new JArray(Videos),
         }.ToString();
 
         public static JObject SaveLayer(Layer layer) => new()
@@ -86,6 +90,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
                     Length = Math.Clamp(Get<int>(json, "length"), 1, MaximumLength),
                 };
                 foreach (var layer in Get<JArray>(json, "layers")) project.Layers.Add(project.LoadLayer(layer));
+                // Older projects do not contain videos
+                if (json["videos"] is not null) project.Videos.AddRange(Get<string[]>(json, "videos"));
                 return project;
             }
             catch (Exception e) when (e is JsonException or ArgumentException or InvalidCastException or OverflowException)

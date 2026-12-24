@@ -211,7 +211,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 var filter = setting.Name switch
                 {
                     "ImagePath" => new FilePickerFileType("Images") { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp", "*.gif"] },
-                    "VideoPath" => new FilePickerFileType("Videos (H.264)") { Patterns = ["*.mp4", "*.mkv", "*.mov", "*.m4v"] },
+                    "VideoPath" => FileTypes.Videos,
                     _ => new FilePickerFileType("Fonts") { Patterns = ["*.ttf", "*.otf", "*.ttc"] },
                 };
                 var files = await TopLevel.GetTopLevel(this)!.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { FileTypeFilter = [filter] });
