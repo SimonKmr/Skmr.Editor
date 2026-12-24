@@ -19,9 +19,11 @@ The menu at the left side switches between the areas of the editor. A click on t
 A new area needs an entry in `Area` and in the list in `MainView`. Each part of the editor has its own view model, `MainViewModel` only connects them.
 
 ## Videos
-The element `Video` shows H.264 from MP4, MOV and Matroska files, with 8 bits and 4:2:0 as almost all recordings use it. The files are read by the engine, FFmpeg is not needed. Sound is not supported yet.
+The element `Video` shows H.264 from MP4, MOV and Matroska files, with 8 bits and 4:2:0 as almost all recordings use it. The files are read by the engine, FFmpeg is not needed.
 
 `VideoStart` is the time in the video, in seconds, at which the layer begins. Trimming the beginning of the layer changes it, so that the picture stays at the same place in the timeline. The frame rates of video and composition can be different.
+
+The sound of a video has to be AAC, only the first audio track is used. `Volume` is a percentage and can be animated, hidden layers are silent. The preview plays the sound with the default device of Windows and synchronizes the picture to it. The export mixes all layers to stereo AAC. A video whose sound is in another format can be exported after setting its `Volume` to 0.
 
 The preview loads videos in the background and shows the previous picture until the new one is ready. The export waits for every frame.
 
