@@ -11,8 +11,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Element
     {
         private readonly Action refresh;
 
-        /// <param name="isCompact">Leaves out the separate numbers of colors</param>
-        public ValueEditor(MainViewModel vm, AnimatedProperty property, bool isCompact)
+        public ValueEditor(MainViewModel vm, AnimatedProperty property)
         {
             Orientation = Avalonia.Layout.Orientation.Horizontal;
             Spacing = 3;
@@ -22,10 +21,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Element
             void SetValue(double[] value) => vm.SetValue(property, value);
 
             var kind = property.Kind;
-            var isColor = kind == ValueKind.Color;
-
             ColorBox? colorBox = null;
-            if (isColor)
+            if (kind == ValueKind.Color)
             {
                 colorBox = new ColorBox();
                 colorBox.ValueChanged += SetValue;
@@ -33,11 +30,11 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Element
                 Children.Add(colorBox);
             }
 
-            NumberBox[] boxes = isColor && isCompact ? [] : kind.Components.Select((name, i) =>
+            NumberBox[] boxes = colorBox is not null ? [] : kind.Components.Select((name, i) =>
             {
                 var box = new NumberBox
                 {
-                    Width = isColor ? 38 : 60,
+                    Width = 60,
                     Minimum = kind.Minimum,
                     Maximum = kind.Maximum,
                     IsInteger = kind.IsInteger,

@@ -49,8 +49,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             {
                 switch (property)
                 {
-                    case AnimatedProperty animated: AddAnimated(animated); break;
-                    case ListProperty list: AddList(list); break;
+                    case AnimatedProperty animated: AddAnimated(shown, animated); break;
+                    case ListProperty list: AddList(shown, list); break;
                     case SettingProperty setting: AddRow(setting.Name, CreateSetting(setting)); break;
                 }
             }
@@ -65,21 +65,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             Margin = new(8, 10, 8, 4),
         });
 
-        private void AddRow(string name, Control editor)
-        {
-            editor.VerticalAlignment = VerticalAlignment.Center;
-            DockPanel.SetDock(editor, Dock.Right);
-            panel.Children.Add(new DockPanel
-            {
-                Margin = new(8, 2),
-                MinHeight = 22,
-                Children =
-                {
-                    editor,
-                    new TextBlock { Text = name, FontSize = 11, Foreground = Palette.DimText, VerticalAlignment = VerticalAlignment.Center },
-                },
-            });
-        }
+        private void AddRow(string name, Control editor) => panel.Children.Add(new PropertyRow(name, editor) { Margin = new(4, 0) });
 
         private void AddProject()
         {
@@ -106,22 +92,16 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             AddRow("Length in frames", length);
         }
 
-        private void AddAnimated(AnimatedProperty property)
+        private void AddAnimated(Layer layer, AnimatedProperty property)
         {
-            var stopwatch = Palette.CreateButton("◷", "Animate this property", () => vm.ToggleAnimation(property));
-            var editor = new ValueEditor(vm, property, isCompact: false);
-            AddRow(property.Name, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { editor, stopwatch } });
-            refreshActions.Add(() =>
-            {
-                stopwatch.Foreground = property.IsAnimated ? Palette.Accent : Palette.DimText;
-                editor.Refresh();
-            });
-            refreshActions[^1]();
+            var row = new AnimatedPropertyRow(vm, layer, property) { Margin = new(4, 0) };
+            panel.Children.Add(row);
+            refreshActions.Add(row.Refresh);
         }
 
-        private void AddList(ListProperty list)
+        private void AddList(Layer layer, ListProperty list)
         {
-            foreach (var item in list.Items) AddAnimated(item);
+            foreach (var item in list.Items) AddAnimated(layer, item);
 
             void Resize(int count)
             {

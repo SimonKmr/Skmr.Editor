@@ -29,7 +29,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
             refreshActions.Clear();
             foreach (var (layer, property) in vm.GetRows())
             {
-                var row = property is null ? CreateLayer(layer) : CreateProperty(layer, property);
+                DockPanel row = property is null ? CreateLayer(layer) : CreateProperty(layer, property);
                 Children.Add(new Border
                 {
                     Height = Track.RowHeight,
@@ -100,54 +100,11 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
             box.SelectAll();
         }
 
-        private DockPanel CreateProperty(Layer layer, AnimatedProperty property)
+        private AnimatedPropertyRow CreateProperty(Layer layer, AnimatedProperty property)
         {
-            var stopwatch = Palette.CreateButton("◷", "Animate this property", () => vm.ToggleAnimation(property));
-            stopwatch.Margin = new Thickness(26, 0, 0, 0);
-
-            var previous = Palette.CreateButton("◂", "Previous keyframe", () => vm.GoToNextKeyframe(property, false));
-            var toggle = Palette.CreateButton("◆", "Add or remove a keyframe", () => vm.ToggleKeyframe(property, vm.CurrentFrame));
-            var next = Palette.CreateButton("▸", "Next keyframe", () => vm.GoToNextKeyframe(property, true));
-            var navigation = new StackPanel { Orientation = Orientation.Horizontal, Children = { previous, toggle, next } };
-            DockPanel.SetDock(navigation, Dock.Right);
-
-            var editor = new ValueEditor(vm, property, isCompact: true) { Margin = new(4, 0) };
-            DockPanel.SetDock(editor, Dock.Right);
-
-            var panel = new DockPanel
-            {
-                Background = Brushes.Transparent,
-                Children =
-                {
-                    stopwatch,
-                    navigation,
-                    editor,
-                    new TextBlock
-                    {
-                        Text = property.Name,
-                        FontSize = 11,
-                        Foreground = Palette.DimText,
-                        VerticalAlignment = VerticalAlignment.Center,
-                        TextTrimming = TextTrimming.CharacterEllipsis,
-                    },
-                },
-            };
-            panel.PointerPressed += (_, _) =>
-            {
-                vm.SelectLayer(layer);
-                if (property.IsAnimated) vm.SelectKeyframes(property.Keyframes);
-            };
-
-            refreshActions.Add(() =>
-            {
-                stopwatch.Foreground = property.IsAnimated ? Palette.Accent : Palette.DimText;
-                toggle.Foreground = property.GetKeyframe(vm.CurrentFrame) is not null ? Palette.Accent : Palette.DimText;
-                // Keeps the place, so that the values stay aligned
-                navigation.Opacity = property.IsAnimated ? 1 : 0;
-                navigation.IsHitTestVisible = property.IsAnimated;
-                editor.Refresh();
-            });
-            return panel;
+            var row = new AnimatedPropertyRow(vm, layer, property) { Margin = new(24, 0, 0, 0) };
+            refreshActions.Add(row.Refresh);
+            return row;
         }
     }
 }
