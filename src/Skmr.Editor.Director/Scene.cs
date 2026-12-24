@@ -1,4 +1,4 @@
-﻿namespace Skmr.Editor.Analyzer.Evaluation
+﻿namespace Skmr.Editor.Director
 {
     /// <summary>An interesting part of a video</summary>
     /// <param name="Score">The highest score within the scene</param>

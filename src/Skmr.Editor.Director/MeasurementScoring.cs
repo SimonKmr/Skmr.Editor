@@ -1,4 +1,6 @@
-﻿namespace Skmr.Editor.Analyzer.Evaluation
+﻿using Skmr.Editor.Data.Analysis;
+
+namespace Skmr.Editor.Director
 {
     /// <summary>
     /// The score is 1 if the value is within the limits, otherwise 0. For example little motion for calm

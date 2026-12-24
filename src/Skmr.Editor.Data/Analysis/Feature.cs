@@ -1,6 +1,6 @@
 ﻿using System.Drawing;
 
-namespace Skmr.Editor.Analyzer.ComputerVision
+namespace Skmr.Editor.Data.Analysis
 {
     public class Feature
     {

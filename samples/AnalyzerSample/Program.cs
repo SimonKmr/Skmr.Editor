@@ -1,5 +1,7 @@
 ﻿using Skmr.Editor.Analyzer.ComputerVision;
 using Skmr.Editor.Analyzer.Evaluation;
+using Skmr.Editor.Data.Analysis;
+using Skmr.Editor.Director;
 using Skmr.Editor.Engine.Video;
 using System.Globalization;
 
@@ -26,15 +28,15 @@ if (!File.Exists(analysisPath))
 }
 var analysis = VideoAnalysis.Load(analysisPath);
 
-var director = args[1] switch
+var finder = args[1] switch
 {
-    "healthbars" => new Director(new FeatureCountScoring("Healthbar")) { MinimumScore = limit ?? 1 },
-    "calm" => new Director(new MeasurementScoring(Motion.MeasurementName) { Maximum = limit ?? 0.5f }) { MaximumGap = TimeSpan.Zero, Margin = TimeSpan.Zero },
-    "hectic" => new Director(new MeasurementScoring(Motion.MeasurementName) { Minimum = limit ?? 5 }),
+    "healthbars" => new SceneFinder(new FeatureCountScoring("Healthbar")) { MinimumScore = limit ?? 1 },
+    "calm" => new SceneFinder(new MeasurementScoring(Motion.MeasurementName) { Maximum = limit ?? 0.5f }) { MaximumGap = TimeSpan.Zero, Margin = TimeSpan.Zero },
+    "hectic" => new SceneFinder(new MeasurementScoring(Motion.MeasurementName) { Minimum = limit ?? 5 }),
     _ => throw new ArgumentException($"Unknown search '{args[1]}'"),
 };
 
-var scenes = director.FindScenes(analysis);
+var scenes = finder.FindScenes(analysis);
 foreach (var scene in scenes)
 {
     Console.WriteLine($@"{scene.Start:hh\:mm\:ss\.f} - {scene.End:hh\:mm\:ss\.f}, score {scene.Score}");

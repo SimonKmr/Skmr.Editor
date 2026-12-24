@@ -1,5 +1,6 @@
 ﻿using Skmr.Editor.Analyzer.ComputerVision;
 using Skmr.Editor.Data;
+using Skmr.Editor.Data.Analysis;
 using Skmr.Editor.Data.Colors;
 using Skmr.Editor.Engine.Video;
 

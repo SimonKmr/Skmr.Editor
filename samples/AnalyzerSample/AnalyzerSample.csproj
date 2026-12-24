@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Skmr.Editor.Analyzer\Skmr.Editor.Analyzer.csproj" />
+    <ProjectReference Include="..\..\src\Skmr.Editor.Director\Skmr.Editor.Director.csproj" />
   </ItemGroup>
 
 </Project>

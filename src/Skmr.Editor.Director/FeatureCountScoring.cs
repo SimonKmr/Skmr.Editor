@@ -1,4 +1,6 @@
-﻿namespace Skmr.Editor.Analyzer.Evaluation
+﻿using Skmr.Editor.Data.Analysis;
+
+namespace Skmr.Editor.Director
 {
     /// <summary>The score is the number of features with this name.</summary>
     public class FeatureCountScoring(string name = "Healthbar") : IScoreing
