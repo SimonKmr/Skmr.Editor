@@ -1,6 +1,5 @@
 ﻿using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Layout;
 using Skmr.Editor.MotionGraphics.UI.Models;
 using Skmr.Editor.MotionGraphics.UI.ViewModels;
 
@@ -11,23 +10,18 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
     {
         public ElementListControl(MainViewModel vm)
         {
-            var panel = new StackPanel
-            {
-                Children = { Palette.CreateTitle("Add element") },
-            };
+            var buttons = new WrapPanel { Margin = new Thickness(8, 0, 3, 3) };
 
             foreach (var name in ElementFactory.Names)
             {
                 var button = Palette.CreateButton(name, null, () => vm.AddElement(name));
                 button.Background = Palette.Item;
-                button.Margin = new Thickness(8, 0, 8, 5);
-                button.HorizontalAlignment = HorizontalAlignment.Stretch;
-                button.HorizontalContentAlignment = HorizontalAlignment.Left;
-                panel.Children.Add(button);
+                button.Margin = new Thickness(0, 0, 5, 5);
+                buttons.Children.Add(button);
             }
 
             Background = Palette.Background;
-            Content = new ScrollViewer { Content = panel };
+            Content = new StackPanel { Children = { Palette.CreateTitle("Add element"), buttons } };
         }
     }
 }

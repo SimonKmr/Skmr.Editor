@@ -3,7 +3,7 @@
 namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 {
     /// <summary>The parts of the editor that can be opened with the menu at the left side</summary>
-    public enum Area { Elements, Properties, Composition, Export }
+    public enum Area { MotionGraphics, Export }
 
     /// <summary>
     /// Connects the parts of the editor. Each of them has its own view model, this one only knows which area is open.
@@ -18,7 +18,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public ExportViewModel Export { get; }
 
         /// <summary>null when the area is closed to have more space for the preview</summary>
-        public Area? OpenArea { get; private set; } = Area.Elements;
+        public Area? OpenArea { get; private set; } = Area.MotionGraphics;
 
         public event Action? OpenAreaChanged;
 
@@ -46,7 +46,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public void AddElement(string type)
         {
             Layers.Add(type);
-            Open(Area.Properties);
+            Open(Area.MotionGraphics);
         }
     }
 }
