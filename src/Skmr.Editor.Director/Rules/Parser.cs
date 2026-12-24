@@ -87,13 +87,6 @@ namespace Skmr.Editor.Director.Rules
 
         private VariableSyntax ReadVariable()
         {
-            string? label = null;
-            if (Accept("("))
-            {
-                if (Current.Kind != TokenKind.Text) throw Unexpected("a text in \"\"");
-                label = Next().Text;
-                Expect(")");
-            }
             var name = ReadNewName();
             Expect(":");
             if (Current.Kind != TokenKind.Name) throw Unexpected("a type");
@@ -104,14 +97,23 @@ namespace Skmr.Editor.Director.Rules
             var value = ReadLiteral();
             int end = tokens[index - 1].End;
 
+            string? label = null;
             LiteralSyntax? minimum = null, maximum = null;
-            if (Accept("in"))
+            ReadBlock(option =>
             {
-                minimum = ReadLiteral();
-                Expect("..");
-                maximum = ReadLiteral();
-            }
-            ExpectEndOfLine();
+                switch (option.Text)
+                {
+                    case "label":
+                        if (Current.Kind != TokenKind.Text) throw Unexpected("a text in \"\"");
+                        label = Next().Text;
+                        break;
+                    case "range":
+                        minimum = ReadLiteral();
+                        Expect("..");
+                        maximum = ReadLiteral();
+                        break;
+                }
+            }, "label", "range");
             return new VariableSyntax(name, label, type, value, minimum, maximum, start, end);
         }
 
@@ -149,23 +151,34 @@ namespace Skmr.Editor.Director.Rules
             CheckNoFilter();
 
             ExpressionSyntax? visible = null;
+            ReadBlock(_ =>
+            {
+                visible = ReadExpression();
+                CheckNoFilter();
+            }, "visible");
+            return new SceneSyntax(name, value, visible);
+        }
+
+        /// <summary>Reads the options in { }, the whole block can be left out</summary>
+        /// <param name="readValue">Called for every option after its =</param>
+        private void ReadBlock(Action<Token> readValue, params string[] options)
+        {
             if (Current.Kind == TokenKind.NewLine && tokens[index + 1].Is("{")) index++;
             if (Accept("{"))
             {
+                var known = new HashSet<string>();
                 while (!SkipNewLines().Is("}"))
                 {
-                    var option = Current;
-                    if (!Accept("visible")) throw Unexpected("visible or '}'");
-                    if (visible is not null) throw new RuleException(option.Position, "'visible' is there twice");
+                    if (!options.Any(Current.Is)) throw Unexpected($"{string.Join(", ", options)} or '}}'");
+                    var option = Next();
+                    if (!known.Add(option.Text)) throw new RuleException(option.Position, $"'{option.Text}' is there twice");
                     Expect("=");
-                    visible = ReadExpression();
-                    CheckNoFilter();
+                    readValue(option);
                     ExpectEndOfLine();
                 }
                 Expect("}");
             }
             ExpectEndOfLine();
-            return new SceneSyntax(name, value, visible);
         }
 
         private void CheckNoFilter()

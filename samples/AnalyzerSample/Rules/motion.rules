@@ -1,6 +1,13 @@
 // Calm and hectic shots, for example of a vacation. Motion is the difference between two pictures in percent.
-var("Calm up to")   calm_limit: f32 = 0.5 in 0.1..3
-var("Hectic from")  hectic_limit: f32 = 5 in 2..20
+var calm_limit: f32 = 0.5 {
+    label = "Calm up to"
+    range = 0.1..3
+}
+
+var hectic_limit: f32 = 5 {
+    label = "Hectic from"
+    range = 2..20
+}
 
 track calm = Track::Motion <= calm_limit
     |> Filter::MinDuration(1s)

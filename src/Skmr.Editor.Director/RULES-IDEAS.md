@@ -4,6 +4,7 @@
 
 | Here | Today |
 |---|---|
+| `var("Label") limit: f32 = 0.5 in 0.1..5` | `var limit: f32 = 0.5 { }` with `label` and `range` in the block |
 | `scene fight when attention >= limit { ... }` | `scene fight = attention { }`, the limit is the filter `AtLeast` of the track |
 | `min_duration`, `margin` in the block | filters of a track, `MinDuration` and `Margin` |
 | `gap` | no fixed length, `MovingAverage` or `Margin` close gaps, `join` could follow |
