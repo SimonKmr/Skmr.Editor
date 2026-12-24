@@ -1,6 +1,10 @@
 ﻿// See https://aka.ms/new-console-template for more information
 using Skmr.Editor.Data;
 using Skmr.Editor.Data.Colors;
+using Skmr.Editor.Engine.Codecs.Encoders;
+using Skmr.Editor.Engine.Containers.Formats;
+using Skmr.Editor.Engine.Containers.Mp4;
+using Skmr.Editor.Engine.Renderer;
 using Skmr.Editor.MotionGraphics;
 using Skmr.Editor.MotionGraphics.Attributes;
 using Skmr.Editor.MotionGraphics.Elements;
@@ -383,30 +387,25 @@ seq.Add(fncLogo);
 seq.Add(line);
 
 var frames = 240;
+var fps = 60;
+var outputPath = Path.GetFullPath("MotionGraphicsSample.mp4");
+
+seq.EndFrame = frames;
 
 DateTime startTotal = DateTime.Now;
-seq.EndFrame = frames;
-var test = seq.GetFrame(10);
 
-return;
-
-//seq.FrameRendered = (i, bytes) =>
-//{
-//    DateTime start = DateTime.Now;
-//    using (var outImg = System.IO.File.Open(@$"result/{i:D5}.png", FileMode.Create))
-//    {
-//        outImg.Write(bytes);
-//    }
-//    DateTime stop = DateTime.Now;
-//};
-
-//seq.Render();
-
+using (var encoder = new OpenH264Enc(resolution.w, resolution.h, fps))
+using (var video = new Mp4Writer(File.Create(outputPath), resolution.w, resolution.h, fps, video: new H264Format()))
+{
+    // The encoder needs RGB, transparent areas become black
+    var renderer = new Renderer(new RgbaToRgbAdapter(seq), encoder);
+    renderer.EndFrame = frames;
+    renderer.FrameRendered = (i, bytes) => video.WriteFrame(i, bytes);
+    renderer.Render();
+}
 
 var totalTime = DateTime.Now - startTotal;
 Console.WriteLine(
     $"avr. frame time {totalTime.TotalMilliseconds / frames} ms per frame\n" +
-    $"total time: {totalTime.ToString("mm':'ss")} ");
-
-return;
-
+    $"total time: {totalTime.ToString("mm':'ss")}\n" +
+    $"saved to {outputPath}");
