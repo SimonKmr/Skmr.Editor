@@ -13,7 +13,8 @@ The menu at the left side switches between the areas of the editor. A click on t
 
 | Area | Content | Shortcut |
 |---|---|---|
-| Workspaces | The kind of video the project is made for. It is saved with the project and can be changed at any time, so far it does not change the other areas | `Ctrl` + `0` |
+| Workspaces | The kind of video the project is made for. It is saved with the project and can be changed at any time, it decides which areas are available | `Ctrl` + `0` |
+| Script | The text of the video as Markdown, next to it the formatted text. Only in the workspace `Video essay` | `Ctrl` + `4` |
 | Videos | The recordings of the project and what the analyzer found in them. Replaces preview and timeline while it is open | `Ctrl` + `1` |
 | Motion Graphics | Size, frame rate and length of the composition, adding elements, and everything about the selected layer | `Ctrl` + `2` |
 | Export | Saves the composition as a video, editing remains possible meanwhile | `Ctrl` + `3` |
@@ -21,6 +22,17 @@ The menu at the left side switches between the areas of the editor. A click on t
 A new area needs an entry in `Area` and in the list in `MainView`. Each part of the editor has its own view model, `MainViewModel` only connects them.
 
 ![Workspaces](Images/Workspaces.png)
+
+## Script
+![Script](Images/Script.png)
+
+| Action | Input |
+|---|---|
+| Bold, italic | `Ctrl` + `B`, `Ctrl` + `I` |
+| Indent lines | `Tab`, `Shift` + `Tab` |
+| End a list | `Enter` in an empty item |
+
+The text is saved in the project. The editor has its own undo steps while it is used, afterwards the whole edit is a single step of the project.
 
 ## Recordings
 ![Recordings](Images/Videos.png)
