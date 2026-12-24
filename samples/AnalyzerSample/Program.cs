@@ -1,23 +1,19 @@
 ﻿using Skmr.Editor.Analyzer.ComputerVision;
 using Skmr.Editor.Analyzer.Evaluation;
 using Skmr.Editor.Data.Analysis;
-using Skmr.Editor.Director;
+using Skmr.Editor.Director.Rules;
 using Skmr.Editor.Engine.Video;
-using System.Globalization;
 
 if (args.Length < 2)
 {
     Console.WriteLine("""
-        AnalyzerSample <video> healthbars [minimum number, 1]
-        AnalyzerSample <video> calm [maximum motion in percent, 0.5]
-        AnalyzerSample <video> hectic [minimum motion in percent, 5]
+        AnalyzerSample <video> <rules> [variable=value ...]
+        For example: AnalyzerSample video.mp4 Rules/fight.rules limit=0.8 smoothing=20s
         """);
     return;
 }
 
 var path = args[0];
-float? limit = args.Length > 2 ? float.Parse(args[2], CultureInfo.InvariantCulture) : null;
-
 // The slow part is only done once per video, delete the file to repeat it
 var analysisPath = path + ".analysis.json";
 if (!File.Exists(analysisPath))
@@ -28,19 +24,28 @@ if (!File.Exists(analysisPath))
 }
 var analysis = VideoAnalysis.Load(analysisPath);
 
-var finder = args[1] switch
+var rules = RuleFile.Parse(File.ReadAllText(args[1]), analysis.Data);
+foreach (var change in args.Skip(2))
 {
-    "healthbars" => new SceneFinder(new FeatureCountScoring("Healthbar")) { MinimumScore = limit ?? 1 },
-    "calm" => new SceneFinder(new MeasurementScoring(Motion.MeasurementName) { Maximum = limit ?? 0.5f }) { MaximumGap = TimeSpan.Zero, Margin = TimeSpan.Zero },
-    "hectic" => new SceneFinder(new MeasurementScoring(Motion.MeasurementName) { Minimum = limit ?? 5 }),
-    _ => throw new ArgumentException($"Unknown search '{args[1]}'"),
-};
-
-var scenes = finder.FindScenes(analysis);
-foreach (var scene in scenes)
+    if (rules.Problems.Count > 0) break;
+    if (change.Split('=', 2) is not [var name, var value] || rules.Variables.All(x => x.Name != name))
+    {
+        Console.WriteLine($"'{change}' has to be variable=value, there are: {string.Join(", ", rules.Variables.Select(x => x.Name))}");
+        return;
+    }
+    rules = rules.Change(name, value);
+}
+if (rules.Problems.Count > 0)
 {
-    Console.WriteLine($@"{scene.Start:hh\:mm\:ss\.f} - {scene.End:hh\:mm\:ss\.f}, score {scene.Score}");
+    foreach (var problem in rules.Problems) Console.WriteLine($"{args[1]}:{problem}");
+    return;
 }
 
-var total = TimeSpan.FromSeconds(scenes.Sum(x => x.Duration.TotalSeconds));
-Console.WriteLine($@"{scenes.Count} scenes, {total:hh\:mm\:ss} of {analysis.Duration:hh\:mm\:ss}");
+var result = rules.Direct(analysis);
+foreach (var scene in result.Scenes)
+{
+    Console.WriteLine($@"{scene.Range.Start:hh\:mm\:ss\.f} - {scene.Range.End:hh\:mm\:ss\.f} {scene.Name}{(scene.IsKept ? "" : ", only marked")}");
+}
+
+var total = TimeSpan.FromSeconds(result.Clips.Sum(x => x.Duration.TotalSeconds));
+Console.WriteLine($@"{result.Clips.Count} clips, {total:hh\:mm\:ss} of {analysis.Duration:hh\:mm\:ss}");

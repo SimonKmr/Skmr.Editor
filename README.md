@@ -32,8 +32,8 @@ The director decides how a video is put together. It only knows the result of th
 
 | Step | Part | Extend it with |
 |---|---|---|
-| Rate every picture | `FeatureCountScoring`, `MeasurementScoring` | `IScoreing` |
-| Combine the interesting pictures to scenes | `SceneFinder`, returns a list of `Scene` | |
+| Describe which pictures are interesting | `RuleFile`, a small [rule language](src/Skmr.Editor.Director/RULES.md) | rule files, `ITrackFilter` for new filters |
+| Combine the pictures to scenes | `SceneFinder`, returns parts of the video | |
 
 `samples/AnalyzerSample` shows how both work together.
 

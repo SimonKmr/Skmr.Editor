@@ -9,6 +9,8 @@ namespace Skmr.Editor.Analyzer.ComputerVision
 {
     public class LostArk : IVision
     {
+        public IReadOnlyList<string> FeatureNames => ["Healthbar"];
+
         // The mask and the size of the health bars belong to this resolution
         private const int ReferenceWidth = 1920;
         private const int ReferenceHeight = 1080;

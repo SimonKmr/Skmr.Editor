@@ -1,0 +1,12 @@
+// Fights in Lost Ark. The more health bars are visible, the longer the moment stays.
+var("Attention at least")   limit: f32 = 0.5 in 0.1..5
+var("Smoothing")            smoothing: Duration = 30s in 0s..60s
+var("Skip still pictures")  skip_still: bool = true
+
+track attention = count(Feature::Healthbar) |> Filter::MovingAverage(smoothing)
+track still = Track::Motion < 0.1
+
+scene fight when attention >= limit && !(skip_still && still) {
+    min_duration = 3s
+    keep
+}

@@ -9,6 +9,8 @@ namespace Skmr.Editor.Analyzer.ComputerVision
 {
     public class LeagueOfLegends : IVision
     {
+        public IReadOnlyList<string> FeatureNames => ["Healthbar"];
+
         public static Feature[] GetHealthbars(Bitmap image)
         {
             List<Feature> positions = new List<Feature>();
