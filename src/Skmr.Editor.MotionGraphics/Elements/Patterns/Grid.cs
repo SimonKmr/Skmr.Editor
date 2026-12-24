@@ -27,7 +27,10 @@ namespace Skmr.Editor.MotionGraphics.Elements.Patterns
 
         public void DrawOn(int frame, SKCanvas canvas)
         {
-            var paint = new SKPaint();
+            // Would never end with a tile size of 0
+            if (TileSize.GetFrame(frame).value <= 0) return;
+
+            using var paint = new SKPaint();
             paint.Color = new SKColor(Color.GetFrame(frame).r, Color.GetFrame(frame).g, Color.GetFrame(frame).b, Color.GetFrame(frame).a);
             paint.StrokeWidth = StrokeWidth.GetFrame(frame).value;
 

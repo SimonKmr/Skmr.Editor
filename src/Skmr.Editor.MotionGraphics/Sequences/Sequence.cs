@@ -26,17 +26,7 @@ namespace Skmr.Editor.MotionGraphics.Sequences
             var info = new SKImageInfo(this.Width, this.Height);
             using var surface = SKSurface.Create(info);
             using var canvas = surface.Canvas;
-            canvas.Clear();
-
-            //Draws the elements on the canvas
-            foreach (var element in _elements)
-            {
-                DateTime s = DateTime.Now;
-                element.DrawOn(frame, canvas);
-                var t = DateTime.Now - s;
-                var sec = t.TotalSeconds;
-                //Console.WriteLine($"{frame};{element.GetType().Name};{sec}");
-            }
+            DrawOn(frame, canvas);
 
             using var image = surface.Snapshot();
 
@@ -44,6 +34,19 @@ namespace Skmr.Editor.MotionGraphics.Sequences
                 .Select(x => new RGBA(x.Red, x.Green, x.Blue, x.Alpha)).ToArray();
 
             return new Frame<RGBA>(Width, Height, bitmap);
+        }
+
+        /// <summary>
+        /// Draws the frame directly on an existing canvas, which avoids copying the pixels like <see cref="GetFrame"/>.
+        /// </summary>
+        public void DrawOn(int frame, SKCanvas canvas)
+        {
+            canvas.Clear();
+
+            foreach (var element in _elements)
+            {
+                element.DrawOn(frame, canvas);
+            }
         }
 
         #region List Interface

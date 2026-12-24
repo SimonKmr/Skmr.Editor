@@ -17,20 +17,36 @@ namespace Skmr.Editor.MotionGraphics.Elements
         [JsonProperty] public HorizontalAlignment HorizontalAlignment { get; set; } = HorizontalAlignment.Right;
         [JsonProperty] public VerticalAlignment VerticalAlignment { get; set; } = VerticalAlignment.Bottom;
 
+        private SKBitmap? bitmap;
+        private string? bitmapPath;
+
         public Image()
         {
             Alpha = new InterpolatedAttribute<AByte>();
             Position = new InterpolatedAttribute<Vec2D>();
         }
 
+        // The file is only read again when the path changes
+        private SKBitmap? GetBitmap()
+        {
+            if (bitmapPath != ImagePath)
+            {
+                bitmap = File.Exists(ImagePath) ? SKBitmap.Decode(ImagePath) : null;
+                bitmapPath = ImagePath;
+            }
+
+            return bitmap;
+        }
+
         public void DrawOn(int frame, SKCanvas canvas)
         {
-            var image = SKImage.FromEncodedData(ImagePath);
-            var bm = SKBitmap.FromImage(image);
-            var paint = new SKPaint();
-
             var alpha = Alpha.GetFrame(frame).value;
             if (alpha == 0) return;
+
+            var image = GetBitmap();
+            if (image is null) return;
+
+            using var paint = new SKPaint();
 
             Vec2D pos = Position.GetFrame(frame);
 
@@ -57,7 +73,7 @@ namespace Skmr.Editor.MotionGraphics.Elements
             paint.IsStroke = true;
             if (alpha != 255) paint.Color = new SKColor(0xFF, 0xFF, 0xFF, alpha);
 
-            canvas.DrawBitmap(bm, pos.x, pos.y, paint);
+            canvas.DrawBitmap(image, pos.x, pos.y, paint);
         }
     }
 }

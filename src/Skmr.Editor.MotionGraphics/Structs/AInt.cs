@@ -12,7 +12,7 @@ namespace Skmr.Editor.MotionGraphics.Structs
     {
         public int value;
 
-        public AInt(byte value)
+        public AInt(int value)
         {
             this.value = value;
         }
@@ -35,7 +35,7 @@ namespace Skmr.Editor.MotionGraphics.Structs
 
         public static AInt operator +(AInt left, Difference<AInt> right)
         {
-            return new AInt((byte)(left.value + right.Values[0]));
+            return new AInt((int)(left.value + right.Values[0]));
         }
 
         public static AInt GetDefault()

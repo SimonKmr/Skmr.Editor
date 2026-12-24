@@ -28,6 +28,7 @@ namespace Skmr.Editor.MotionGraphics.Elements.Patterns
         public void DrawOn(int frame, SKCanvas canvas)
         {
             var spaceing = Spaceing.GetFrame(frame).value;
+            if (spaceing <= 0) return; // would never end
             var resolution = Resolution.GetFrame(frame);
 
             float xOffset = (resolution.x % spaceing) / 2;
