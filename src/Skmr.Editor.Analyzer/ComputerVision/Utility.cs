@@ -22,7 +22,7 @@ namespace Skmr.Editor.Analyzer.ComputerVision
             CvInvoke.FindContours(imgColor, contours, hirarchy, Emgu.CV.CvEnum.RetrType.External, Emgu.CV.CvEnum.ChainApproxMethod.ChainApproxSimple);
             for (int i = 0; i < contours.Size; i++)
             {
-                if (contours[i].Size > 4 && contours[i].Size < 40)
+                if (contours[i].Size >= 4 && contours[i].Size < 40)
                 {
                     var p = Feature.Create("Healthbar", contours[i].ToArray());
                     if (p.Length > 10 && p.Height > 5)
@@ -33,10 +33,21 @@ namespace Skmr.Editor.Analyzer.ComputerVision
             }
         }
 
-        public static byte[,,] ToBgrMap(this Frame<Data.Colors.RGB> image1)
+        /// <returns>Rows, columns and the channels blue, green, red</returns>
+        public static byte[,,] ToBgrMap(this Frame<Data.Colors.RGB> image)
         {
-
-            throw new NotImplementedException();
+            var result = new byte[image.Height, image.Width, 3];
+            var pixels = image.GetSpan();
+            for (int y = 0, i = 0; y < image.Height; y++)
+            {
+                for (int x = 0; x < image.Width; x++, i++)
+                {
+                    result[y, x, 0] = pixels[i].b;
+                    result[y, x, 1] = pixels[i].g;
+                    result[y, x, 2] = pixels[i].r;
+                }
+            }
+            return result;
         }
     }
 }
