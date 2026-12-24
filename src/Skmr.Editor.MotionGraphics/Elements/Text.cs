@@ -21,6 +21,8 @@ namespace Skmr.Editor.MotionGraphics.Elements
         /// <summary>A font that is not installed, replaces the other settings of the font</summary>
         [JsonProperty] public string FontFile { get; set; } = String.Empty;
         [JsonProperty] public float TextSize { get; set; } = 64.0f;
+        /// <summary>A longer text becomes smaller, 0 for no limit</summary>
+        [JsonProperty] public float MaximumWidth { get; set; } = 0;
         [JsonProperty] public bool IsStroke { get; set; } = false;
         [JsonProperty] public HorizontalAlignment HorizontalAlignment { get; set; } = HorizontalAlignment.Center;
         [JsonProperty] public VerticalAlignment VerticalAlignment { get; set; } = VerticalAlignment.Center;
@@ -93,6 +95,11 @@ namespace Skmr.Editor.MotionGraphics.Elements
                 paint.Typeface = GetTypeface();
 
                 paint.TextSize = TextSize;
+                if (MaximumWidth > 0)
+                {
+                    var width = paint.MeasureText(SourceText);
+                    if (width > MaximumWidth) paint.TextSize *= MaximumWidth / width;
+                }
                 paint.IsAntialias = true;
                 paint.IsStroke = IsStroke;
                 paint.TextAlign = ToSKTextAlign(HorizontalAlignment);

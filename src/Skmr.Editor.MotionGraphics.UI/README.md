@@ -14,7 +14,7 @@ The menu at the left side switches between the areas of the editor. A click on t
 | Area | Content | Shortcut |
 |---|---|---|
 | Workspaces | The kind of video the project is made for. It is saved with the project and can be changed at any time, it decides which areas are available | `Ctrl` + `0` |
-| Script | The text of the video as Markdown, next to it the formatted text. Only in the workspace `Video essay` | `Ctrl` + `4` |
+| Import | A script with its pictures, and the motion graphics that are made from it. Only in the workspace `Video essay` | `Ctrl` + `4` |
 | Videos | The recordings of the project and what the analyzer found in them. Replaces preview and timeline while it is open | `Ctrl` + `1` |
 | Motion Graphics | Size, frame rate and length of the composition, adding elements, and everything about the selected layer | `Ctrl` + `2` |
 | Export | Saves the composition as a video, editing remains possible meanwhile | `Ctrl` + `3` |
@@ -23,16 +23,26 @@ A new area needs an entry in `Area` and in the list in `MainView`. Each part of 
 
 ![Workspaces](Images/Workspaces.png)
 
-## Script
-![Script](Images/Script.png)
+## Import
+![Import](Images/Import.png)
 
-| Action | Input |
+Scripts are written in Markdown, in any program. `Open folder…` shows a folder with scripts and pictures, for example a vault of Obsidian. The files in it are never changed. A script is divided into blocks:
+
+| In the script | Becomes |
 |---|---|
-| Bold, italic | `Ctrl` + `B`, `Ctrl` + `I` |
-| Indent lines | `Tab`, `Shift` + `Tab` |
-| End a list | `Enter` in an empty item |
+| `# Title` | `Title card` |
+| `## Heading` | `Section card` |
+| Text between empty lines | A passage, which will be recorded as a whole |
+| `![[Picture.png]]` or `![](Picture.png)` | `Picture` |
 
-The text is saved in the project. The editor has its own undo steps while it is used, afterwards the whole edit is a single step of the project.
+What a kind of block becomes can be changed while nothing is selected, and for a single block after it was selected. Videos, sounds and missing files are listed as well.
+
+`Edit text` is for small changes. They are saved in the project, not in the file.
+
+### Templates
+![Template](Images/Template.png)
+
+A template is a composition in which `{text}` and `{picture}` are replaced by the block. `Edit template` opens it in the area Motion Graphics, with the content of the selected block. The changes apply to all blocks that use the template. `Edit only this one` makes a copy for the block, which is independent afterwards.
 
 ## Recordings
 ![Recordings](Images/Videos.png)

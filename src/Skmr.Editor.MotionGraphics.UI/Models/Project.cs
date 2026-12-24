@@ -26,25 +26,67 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
 
         public Workspace Workspace { get; set; } = Workspace.General;
 
-        /// <summary>In frames</summary>
-        public int Length { get; set; } = 300;
+        /// <summary>The video, which is exported</summary>
+        public Composition Main { get; } = new("Video");
 
-        /// <summary>The first layer is in front</summary>
-        public List<Layer> Layers { get; } = [];
+        /// <summary>Compositions with placeholders, from which the graphics of the script are made</summary>
+        public List<Composition> Templates { get; } = [];
+
+        /// <summary>The composition that is edited, it is not saved which one it is</summary>
+        public Composition Current { get; private set; }
+
+        /// <summary>What the placeholders show while a template is edited</summary>
+        public TemplateContent? Content { get; private set; }
+
+        /// <summary>Of the current composition, in frames</summary>
+        public int Length { get => Current.Length; set => Current.Length = value; }
+
+        /// <summary>Of the current composition, the first one is in front</summary>
+        public List<Layer> Layers => Current.Layers;
 
         /// <summary>What is said in the video, as Markdown</summary>
         public string Script { get; set; } = "";
 
+        /// <summary>Paths of the files that are shown in the script, by their link in the text</summary>
+        public Dictionary<string, string> ScriptFiles { get; } = [];
+
+        /// <summary>The folder from which the script was imported</summary>
+        public string? ScriptFolder { get; set; }
+
+        /// <summary>Name of the template for each kind of block, empty for none</summary>
+        public Dictionary<string, string> BlockTemplates { get; } = [];
+
+        /// <summary>Name of the template for single blocks that do not use the one of their kind</summary>
+        public Dictionary<string, string> ItemTemplates { get; } = [];
+
         /// <summary>Paths of the recordings that belong to the project</summary>
         public List<string> Videos { get; } = [];
 
+        public Project()
+        {
+            Current = Main;
+            Templates.AddRange(DefaultTemplates.Create(this));
+        }
+
+        /// <param name="content">Only for templates</param>
+        public void Open(Composition composition, TemplateContent? content)
+        {
+            Current = composition;
+            Content = content;
+        }
+
+        public Composition? FindTemplate(string name) => Templates.FirstOrDefault(x => x.Name == name);
+
         public Layer CreateLayer(string type) => new(type, ElementFactory.Create(type, Width, Height)) { End = Length };
 
-        public Sequence CreateSequence()
+        public Sequence CreateSequence() => CreateSequence(Current, Content);
+
+        public Sequence CreateSequence(Composition composition, TemplateContent? content)
         {
-            var sequence = new Sequence(Width, Height) { EndFrame = Length };
-            foreach (var layer in Enumerable.Reverse(Layers))
+            var sequence = new Sequence(Width, Height) { EndFrame = composition.Length };
+            foreach (var source in Enumerable.Reverse(composition.Layers))
             {
+                var layer = content?.Fill(this, source) ?? source;
                 if (layer.Element is Video video)
                 {
                     video.FirstFrame = layer.Start;
@@ -62,13 +104,32 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
             ["version"] = Version,
             ["workspace"] = Workspace.ToString(),
             ["script"] = Script,
+            ["scriptFiles"] = JObject.FromObject(ScriptFiles),
+            ["scriptFolder"] = ScriptFolder,
+            ["blockTemplates"] = JObject.FromObject(BlockTemplates),
+            ["itemTemplates"] = JObject.FromObject(ItemTemplates),
+            ["templates"] = new JArray(Templates.Select(SaveComposition)),
             ["width"] = Width,
             ["height"] = Height,
             ["fps"] = Fps,
-            ["length"] = Length,
-            ["layers"] = new JArray(Layers.Select(SaveLayer)),
+            ["length"] = Main.Length,
+            ["layers"] = new JArray(Main.Layers.Select(SaveLayer)),
             ["videos"] = new JArray(Videos),
         }.ToString();
+
+        public static JObject SaveComposition(Composition composition) => new()
+        {
+            ["name"] = composition.Name,
+            ["length"] = composition.Length,
+            ["layers"] = new JArray(composition.Layers.Select(SaveLayer)),
+        };
+
+        public Composition LoadComposition(JToken json, string? name = null)
+        {
+            var result = new Composition(name ?? Get<string>(json, "name")) { Length = Math.Clamp(Get<int>(json, "length"), 1, MaximumLength) };
+            foreach (var layer in Get<JArray>(json, "layers")) result.Layers.Add(LoadLayer(layer));
+            return result;
+        }
 
         public static JObject SaveLayer(Layer layer) => new()
         {
@@ -99,7 +160,17 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
                 foreach (var layer in Get<JArray>(json, "layers")) project.Layers.Add(project.LoadLayer(layer));
                 // Older projects do not contain a workspace, newer ones can contain one that does not exist here
                 if (Enum.TryParse<Workspace>((string?)json["workspace"], out var workspace) && Enum.IsDefined(workspace)) project.Workspace = workspace;
+                // Older projects do not contain templates
+                project.Templates.Clear();
+                if (json["templates"] is JArray templates) project.Templates.AddRange(templates.Select(x => project.LoadComposition(x)));
+                else project.Templates.AddRange(DefaultTemplates.Create(project));
+
+                // Older projects do not contain a script
                 project.Script = (string?)json["script"] ?? "";
+                project.ScriptFolder = (string?)json["scriptFolder"];
+                LoadNames(json["scriptFiles"], project.ScriptFiles);
+                LoadNames(json["blockTemplates"], project.BlockTemplates);
+                LoadNames(json["itemTemplates"], project.ItemTemplates);
                 // Older projects do not contain videos
                 if (json["videos"] is not null) project.Videos.AddRange(Get<string[]>(json, "videos"));
                 return project;
@@ -165,6 +236,11 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
                     setting.Value = json.ToObject(setting.Type, serializer);
                     break;
             }
+        }
+
+        private static void LoadNames(JToken? json, Dictionary<string, string> target)
+        {
+            foreach (var (key, value) in json?.ToObject<Dictionary<string, string>>() ?? []) target[key] = value;
         }
 
         private static T Get<T>(JToken json, string name)

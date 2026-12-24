@@ -2,7 +2,7 @@
 using Skmr.Editor.Data.Analysis;
 using Skmr.Editor.Data.Colors;
 
-namespace Skmr.Editor.Analyzer.ComputerVision
+namespace Skmr.Editor.Analyzer.Video
 {
     public interface IVision
     {

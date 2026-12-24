@@ -43,6 +43,9 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         /// <summary>Another project was opened</summary>
         public event Action? Opened;
 
+        /// <summary>Another composition is edited, also after another project was opened</summary>
+        public event Action? CompositionOpened;
+
         /// <summary>
         /// Undo or redo loaded the project again. The parameter is the project from before, whose
         /// layers and keyframes do not exist anymore.
@@ -66,6 +69,18 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             undoSteps.Clear();
             redoSteps.Clear();
             Opened?.Invoke();
+            CompositionOpened?.Invoke();
+            Notify(Change.All);
+        }
+
+        /// <summary>Edits the video or a template.</summary>
+        /// <param name="content">What the placeholders of a template show</param>
+        public void OpenComposition(Composition composition, TemplateContent? content = null)
+        {
+            if (composition == Project.Current && content == Project.Content) return;
+            Commit();
+            Project.Open(composition, content);
+            CompositionOpened?.Invoke();
             Notify(Change.All);
         }
 
@@ -79,6 +94,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public void SetFormat(int width, int height, int fps, int length)
         {
             var oldLength = Project.Length;
+            var oldTemplates = DefaultTemplates.Create(Project);
             Project.Width = Math.Clamp(width, 1, Project.MaximumSize);
             Project.Height = Math.Clamp(height, 1, Project.MaximumSize);
             Project.Fps = Math.Clamp(fps, 1, 1000);
@@ -86,6 +102,15 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 
             // Layers that were visible until the end stay so
             foreach (var layer in Project.Layers.Where(x => x.End == oldLength && x.Start < Project.Length)) layer.End = Project.Length;
+
+            // Templates that were not changed fit to the new format, the edited one stays
+            foreach (var template in DefaultTemplates.Create(Project))
+            {
+                var index = Project.Templates.FindIndex(x => x.Name == template.Name);
+                if (index < 0 || Project.Templates[index] == Project.Current) continue;
+                var old = Project.SaveComposition(oldTemplates.First(x => x.Name == template.Name));
+                if (Project.SaveComposition(Project.Templates[index]).ToString() == old.ToString()) Project.Templates[index] = template;
+            }
 
             Commit();
             Notify(Change.All);
@@ -130,7 +155,12 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         {
             var old = Project;
             Project = Project.Load(committed);
+
+            // The template stays open, unless it does not exist anymore
+            var template = old.Current == old.Main ? null : Project.FindTemplate(old.Current.Name);
+            if (template is not null) Project.Open(template, old.Content);
             Restored?.Invoke(old);
+            if (template is null && old.Current != old.Main) CompositionOpened?.Invoke();
             Notify(Change.All);
         }
 

@@ -25,7 +25,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             this.layers = layers;
             this.timeline = timeline;
 
-            document.Opened += selected.Clear;
+            document.CompositionOpened += selected.Clear;
             document.Restored += _ => selected.Clear();
             layers.ListChanged += selected.Clear;
         }

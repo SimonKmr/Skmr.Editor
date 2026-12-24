@@ -39,6 +39,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
             [nameof(Image)] = (w, h) => new Image
             {
                 Position = Vector(w / 2f, h / 2f),
+                Size = Vector(0, 0),
+                Scale = new StaticAttribute<AFloat>(new AFloat(100)),
                 Alpha = new StaticAttribute<AByte>(new AByte(255)),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,

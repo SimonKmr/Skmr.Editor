@@ -21,7 +21,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public LayersViewModel(DocumentViewModel document)
         {
             this.document = document;
-            document.Opened += () => Selected = document.Project.Layers.FirstOrDefault();
+            document.CompositionOpened += () => Selected = document.Project.Layers.FirstOrDefault();
             document.Restored += OnRestored;
         }
 
@@ -63,6 +63,9 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 
         private string GetFreeName(string name)
         {
+            // A number at the end only belongs to the copies if there is such a layer
+            if (document.Project.Layers.All(x => x.Name != name)) return name;
+
             var parts = name.Split(' ');
             if (parts.Length > 1 && int.TryParse(parts[^1], out _)) name = string.Join(' ', parts[..^1]);
 
