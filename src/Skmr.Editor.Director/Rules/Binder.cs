@@ -9,7 +9,7 @@ namespace Skmr.Editor.Director.Rules
         // Also those that are only planned, so that files do not have to be changed later
         private static readonly HashSet<string> reservedWords =
         [
-            "var", "track", "scene", "in", "true", "false", "count",
+            "var", "track", "scene", "in", "true", "false", "count", "visible",
             "let", "filter", "film", "per", "mark", "drop", "show", "at", "for", "if", "else", "live",
             "order", "time", "start", "end", "duration", "number", "highest", "lowest", "average", "first", "share",
         ];
@@ -28,6 +28,10 @@ namespace Skmr.Editor.Director.Rules
 
         private readonly Dictionary<string, Expression> names = [];
         private readonly HashSet<string> namesWithProblem = [];
+
+        // Only known in the block of a scene
+        private const string SceneValue = "Scene::Value";
+        private Expression? sceneValue;
 
         public List<Variable> Variables { get; } = [];
         public List<SceneRule> Scenes { get; } = [];
@@ -126,9 +130,21 @@ namespace Skmr.Editor.Director.Rules
         private SceneRule BindScene(SceneSyntax syntax)
         {
             var value = Bind(syntax.Value);
-            return Operations.ToTrack(value) is { } track
-                ? new SceneRule(syntax.Name.Text, track)
-                : throw new RuleException(syntax.Value.Position, $"A scene needs a number or bool, but this is {value.TypeName}");
+            if (Operations.ToTrack(value) is not { } track) throw new RuleException(syntax.Value.Position, $"A scene needs a number or bool, but this is {value.TypeName}");
+            if (syntax.Visible is null) return new SceneRule(syntax.Name.Text, Operations.IsPositive(track));
+
+            sceneValue = new TrackExpression<float>(track);
+            try
+            {
+                var visible = Bind(syntax.Visible);
+                return visible is Expression<bool> condition
+                    ? new SceneRule(syntax.Name.Text, condition)
+                    : throw new RuleException(syntax.Visible.Position, $"visible needs a condition such as {SceneValue} > 0.5, but this is {visible.TypeName}");
+            }
+            finally
+            {
+                sceneValue = null;
+            }
         }
 
         private Expression Bind(ExpressionSyntax syntax) => syntax switch
@@ -145,11 +161,12 @@ namespace Skmr.Editor.Director.Rules
         private Expression BindName(NameSyntax syntax)
         {
             if (names.TryGetValue(syntax.Name, out var known)) return known;
+            if (syntax.Name == SceneValue) return sceneValue ?? throw new RuleException(syntax.Position, $"{SceneValue} is only known in the block of a scene");
             if (namesWithProblem.Contains(syntax.Name)) throw new UnknownBecauseOfOtherProblemException();
 
             if (data.FirstOrDefault(x => GetName(x) == syntax.Name) is not { } info)
             {
-                throw new RuleException(syntax.Position, $"Unknown name '{syntax.Name}'{Suggestion.For(syntax.Name, names.Keys.Concat(data.Select(GetName)))}");
+                throw new RuleException(syntax.Position, $"Unknown name '{syntax.Name}'{Suggestion.For(syntax.Name, names.Keys.Concat(data.Select(GetName)).Concat(sceneValue is null ? [] : [SceneValue]))}");
             }
             if (info.Kind == DataKind.Feature) throw new RuleException(syntax.Position, $"'{syntax.Name}' is something found in the picture, use count({syntax.Name})");
             return new DataExpression<float>(x => x.Measurements.TryGetValue(info.Name, out var value) ? value : null);

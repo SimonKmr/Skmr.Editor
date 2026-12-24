@@ -146,17 +146,31 @@ namespace Skmr.Editor.Director.Rules
             var name = ReadNewName();
             Expect("=");
             var value = ReadExpression();
-            if (Current.Is("|>")) throw new RuleException(Current.Position, "Filters belong to a track, a scene only combines tracks");
+            CheckNoFilter();
 
-            // Nothing can be written into the block yet, graphics will follow
+            ExpressionSyntax? visible = null;
             if (Current.Kind == TokenKind.NewLine && tokens[index + 1].Is("{")) index++;
             if (Accept("{"))
             {
-                SkipNewLines();
+                while (!SkipNewLines().Is("}"))
+                {
+                    var option = Current;
+                    if (!Accept("visible")) throw Unexpected("visible or '}'");
+                    if (visible is not null) throw new RuleException(option.Position, "'visible' is there twice");
+                    Expect("=");
+                    visible = ReadExpression();
+                    CheckNoFilter();
+                    ExpectEndOfLine();
+                }
                 Expect("}");
             }
             ExpectEndOfLine();
-            return new SceneSyntax(name, value);
+            return new SceneSyntax(name, value, visible);
+        }
+
+        private void CheckNoFilter()
+        {
+            if (Current.Is("|>")) throw new RuleException(Current.Position, "Filters belong to a track, a scene only combines tracks");
         }
 
         // From the weakest to the strongest operator
