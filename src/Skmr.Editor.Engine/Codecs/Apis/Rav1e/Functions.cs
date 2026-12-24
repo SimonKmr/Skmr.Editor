@@ -61,11 +61,11 @@ namespace Skmr.Editor.Engine.Codecs.Apis.Rav1e
 
 
         [DllImport(DllPath)]
-        public static extern int rav1e_config_set_pixel_format(IntPtr cfg, byte bit_depth);
+        public static extern int rav1e_config_set_pixel_format(IntPtr cfg, byte bit_depth, ChromaSampling subsampling, ChromaSamplePosition chroma_pos, PixelRange pixel_range);
 
 
         [DllImport(DllPath)]
-        public static extern int rav1e_config_set_color_description(IntPtr cfg, int data);
+        public static extern int rav1e_config_set_color_description(IntPtr cfg, MatrixCoefficients matrix, ColorPrimaries primaries, TransferCharacteristics transfer);
 
 
         [DllImport(DllPath)]

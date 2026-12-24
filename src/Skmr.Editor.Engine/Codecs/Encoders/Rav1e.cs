@@ -48,6 +48,23 @@ namespace Skmr.Editor.Engine.Codecs.Encoders
 
             Functions.rav1e_config_set_time_base(config, time_base);
 
+            //Describes the output of ToYCbCr, otherwise players assume limited range and show wrong colors
+            var statusCodePixelFormat = Functions.rav1e_config_set_pixel_format(
+                config, 8, ChromaSampling.Cs420, ChromaSamplePosition.Unknown, PixelRange.Full);
+
+            if (statusCodePixelFormat != 0)
+            {
+                throw new Exception("Error while setting the pixel format");
+            }
+
+            var statusCodeColorDescription = Functions.rav1e_config_set_color_description(
+                config, MatrixCoefficients.BT601, ColorPrimaries.BT709, TransferCharacteristics.SRGB);
+
+            if (statusCodeColorDescription != 0)
+            {
+                throw new Exception("Error while setting the color description");
+            }
+
             //Creates a context out of the config
             context = Functions.rav1e_context_new(config);
         }

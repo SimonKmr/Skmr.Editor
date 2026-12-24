@@ -214,9 +214,9 @@ public static class Converter
         double Cr = 0.500 * R - 0.419 * G - 0.081 * B;
 
         return new YCbCr(
-            (byte)(Y * 255),
-            (byte)((Cb + 0.5) * 255),
-            (byte)((Cr + 0.5) * 255)
+            ClampToByte(Y * 255),
+            ClampToByte(Cb * 255 + 128),
+            ClampToByte(Cr * 255 + 128)
         );
     }
     
