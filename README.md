@@ -18,6 +18,10 @@ The goal is to automate decisionmaking for cutting videos.
 
 ## MotionGraphics
 
+### UI
+
+A graphical editor for motion graphics with a preview, a timeline and video export. More about it in its [README](src/Skmr.Editor.MotionGraphics.UI/README.md).
+
 ## Images
 
 Images are Functions that can be used to alter images aswell as generate new images.

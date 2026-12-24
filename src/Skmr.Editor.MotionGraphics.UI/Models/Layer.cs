@@ -1,0 +1,80 @@
+﻿using SkiaSharp;
+using Skmr.Editor.Data.Colors;
+using Skmr.Editor.MotionGraphics.Elements;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Skmr.Editor.MotionGraphics.UI.Models
+{
+    /// <summary>
+    /// An element together with the time range in which it is visible.
+    /// </summary>
+    public class Layer : IElement
+    {
+        public string Type { get; }
+        public string Name { get; set; }
+        public IElement Element { get; }
+        public IReadOnlyList<PropertyModel> Properties { get; }
+
+        public bool IsVisible { get; set; } = true;
+
+        /// <summary>First visible frame</summary>
+        public int Start { get; set; }
+
+        /// <summary>First frame that is not visible anymore</summary>
+        public int End { get; set; }
+
+        /// <summary>Whether the timeline shows the properties</summary>
+        public bool IsExpanded { get; set; } = true;
+
+        public Layer(string type, IElement element)
+        {
+            Type = type;
+            Name = type;
+            Element = element;
+            Properties = CreateProperties(element).ToArray();
+        }
+
+        public IEnumerable<AnimatedProperty> AnimatedProperties => Properties.SelectMany(x => x switch
+        {
+            AnimatedProperty property => [property],
+            ListProperty list => list.Items,
+            _ => Enumerable.Empty<AnimatedProperty>(),
+        });
+
+        public void DrawOn(int frame, SKCanvas canvas)
+        {
+            if (IsVisible && frame >= Start && frame < End) Element.DrawOn(frame, canvas);
+        }
+
+        private static IEnumerable<PropertyModel> CreateProperties(IElement element)
+        {
+            foreach (var info in element.GetType().GetProperties())
+            {
+                if (!info.CanRead || !info.CanWrite) continue;
+
+                var type = info.PropertyType;
+                if (ValueKind.FromAttributeType(type) is ValueKind kind)
+                {
+                    var value = kind.GetValue(info.GetValue(element)!, 0);
+                    yield return new AnimatedProperty(info.Name, kind, value, x => info.SetValue(element, x));
+                }
+                else if (type.IsArray && ValueKind.FromAttributeType(type.GetElementType()!) is ValueKind itemKind)
+                {
+                    yield return new ListProperty(element, info, itemKind);
+                }
+                else if (IsSetting(type))
+                {
+                    yield return new SettingProperty(element, info);
+                }
+            }
+        }
+
+        private static bool IsSetting(Type type)
+        {
+            type = Nullable.GetUnderlyingType(type) ?? type;
+            return type.IsEnum || type == typeof(string) || type == typeof(bool) || type == typeof(float) || type == typeof(RGBA);
+        }
+    }
+}
