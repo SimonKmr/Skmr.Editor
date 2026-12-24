@@ -22,7 +22,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         private TimeSpan shownTime;
         private int playStart;
         // Of the compositions that were opened before, by their name
-        private readonly Dictionary<string, int> frames = [];
+        private readonly Dictionary<string, (int Frame, int Length)> frames = [];
         private Composition? shown;
         private int playFps;
         private int playLength;
@@ -49,14 +49,20 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
                 frames.Clear();
                 shown = null;
             };
+            document.LayersReplaced += (_, oldLength) => CurrentFrame = Scale(CurrentFrame, oldLength);
+            document.Restored += old =>
+            {
+                // Otherwise the event for another composition follows
+                if ((old.Current == old.Main) == (document.Project.Current == document.Project.Main)) shown = document.Project.Current;
+            };
             document.CompositionOpened += () =>
             {
                 if (IsPlaying) TogglePlaying();
                 var project = document.Project;
-                if (shown is not null) frames[shown.Name] = CurrentFrame;
+                if (shown is not null) frames[shown.Name] = (CurrentFrame, shown.Length);
                 shown = project.Current;
                 // Most graphics are not visible at their beginning
-                CurrentFrame = Math.Min(frames.GetValueOrDefault(shown.Name, shown == project.Main ? 0 : project.Length / 2), project.Length - 1);
+                CurrentFrame = frames.TryGetValue(shown.Name, out var old) ? Scale(old.Frame, old.Length) : shown == project.Main ? 0 : project.Length / 2;
             };
             document.Changed += OnChanged;
         }
@@ -66,6 +72,13 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             frame = Math.Clamp(frame, 0, document.Project.Length - 1);
             if (IsPlaying) Play(frame);
             else Show(frame);
+        }
+
+        // The same moment when the length changed, for example with the frame rate
+        private int Scale(int frame, int oldLength)
+        {
+            var length = document.Project.Length;
+            return Math.Clamp((int)((long)frame * length / oldLength), 0, length - 1);
         }
 
         public void TogglePlaying()

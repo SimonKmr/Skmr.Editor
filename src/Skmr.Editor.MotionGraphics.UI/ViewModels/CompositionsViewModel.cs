@@ -67,7 +67,12 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             if (changed.Length == 1) Open(changed[0]);
         }
 
-        public void Create() => Add(new Composition(Project.GetFreeName(DefaultName)) { Length = Math.Min(Project.Fps * DefaultSeconds, Project.MaximumLength) });
+        public void Create()
+        {
+            // It can be the frame rate
+            document.CompleteInput();
+            Add(new Composition(Project.GetFreeName(DefaultName)) { Length = Math.Min(Project.Fps * DefaultSeconds, Project.MaximumLength) });
+        }
 
         public void Duplicate()
         {
@@ -77,7 +82,6 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 
         private void Add(Composition composition)
         {
-            document.CompleteInput();
             Project.Templates.Add(composition);
             document.Commit();
             Open(composition);

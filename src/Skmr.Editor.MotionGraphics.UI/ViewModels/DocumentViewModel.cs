@@ -50,6 +50,12 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public event Action? CompositionOpened;
 
         /// <summary>
+        /// The edited template was made again for another format. It has as many layers as before, the
+        /// parameters are the old layers and the old length.
+        /// </summary>
+        public event Action<IReadOnlyList<Layer>, int>? LayersReplaced;
+
+        /// <summary>
         /// Undo or redo loaded the project again. The parameter is the project from before, whose
         /// layers and keyframes do not exist anymore.
         /// </summary>
@@ -125,20 +131,21 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             foreach (var layer in Project.Layers.Where(x => x.End == oldLength && x.Start < Project.Length)) layer.End = Project.Length;
 
             // They fit to the new format, unless it is the length of the edited one that was changed
-            var isCurrentReplaced = false;
+            Layer[]? oldLayers = null;
             foreach (var (template, index) in unchanged)
             {
                 if (template == Project.Current && isLengthChanged) continue;
                 var fitting = DefaultTemplates.Create(Project)[index];
+                for (int i = 0; i < fitting.Layers.Count; i++) fitting.Layers[i].IsExpanded = template.Layers[i].IsExpanded;
+                if (template == Project.Current) oldLayers = [.. template.Layers];
                 template.Length = fitting.Length;
                 template.Layers.Clear();
                 template.Layers.AddRange(fitting.Layers);
-                isCurrentReplaced |= template == Project.Current;
             }
 
             Commit();
-            if (isCurrentReplaced) NotifyOpened();
-            else Notify(Change.All);
+            if (oldLayers is not null) LayersReplaced?.Invoke(oldLayers, oldLength);
+            Notify(Change.All);
         }
 
         /// <returns>Everything except of the name</returns>
