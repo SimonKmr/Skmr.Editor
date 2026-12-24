@@ -75,6 +75,14 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
             Content = content;
         }
 
+        /// <returns>The name itself, or with a number if there already is such a composition</returns>
+        public string GetFreeName(string name)
+        {
+            var result = name;
+            for (int i = 2; result == Main.Name || FindTemplate(result) is not null; i++) result = $"{name} {i}";
+            return result;
+        }
+
         public Composition? FindTemplate(string name) => Templates.FirstOrDefault(x => x.Name == name);
 
         public Layer CreateLayer(string type) => new(type, ElementFactory.Create(type, Width, Height)) { End = Length };

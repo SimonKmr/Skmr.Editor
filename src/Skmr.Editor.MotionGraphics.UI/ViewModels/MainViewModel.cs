@@ -16,6 +16,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public FilesViewModel Files { get; }
         public ScriptViewModel Script { get; }
         public ScriptBlocksViewModel Blocks { get; }
+        public CompositionsViewModel Compositions { get; }
         public VideosViewModel Videos { get; }
         public SoundsViewModel Sounds { get; }
         public PlaybackViewModel Playback { get; }
@@ -39,6 +40,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             Files = new(Document);
             Script = new(Document);
             Blocks = new(Document, Files);
+            Compositions = new(Document, Blocks);
             Videos = new(Files);
             Sounds = new(Files);
             Playback = new(Document);
@@ -53,8 +55,9 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             if (OpenArea == area) return;
             OpenArea = area;
 
-            // Templates are only edited in the area for motion graphics, everywhere else the project means the video
-            if (area is not (Area.MotionGraphics or null)) Document.OpenComposition(Document.Project.Main);
+            // Only the area for motion graphics shows them, everywhere else the project means the video
+            if (area == Area.MotionGraphics) Compositions.Continue();
+            else if (area is not null) Compositions.Interrupt();
             if (!IsCompositionVisible && Playback.IsPlaying) Playback.TogglePlaying();
             Sounds.Stop();
             OpenAreaChanged?.Invoke();
@@ -66,15 +69,15 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         /// <summary>Edits a template. It is shown with the content of a block, but the changes apply to all blocks that use it.</summary>
         public void EditTemplate(Composition template, TemplateContent content)
         {
-            Document.OpenComposition(template, content);
+            Compositions.Open(template, content);
             Open(Area.MotionGraphics);
         }
 
         /// <summary>Adds an element and shows its properties.</summary>
         public void AddElement(string type)
         {
-            Layers.Add(type);
             Open(Area.MotionGraphics);
+            Layers.Add(type);
         }
     }
 }

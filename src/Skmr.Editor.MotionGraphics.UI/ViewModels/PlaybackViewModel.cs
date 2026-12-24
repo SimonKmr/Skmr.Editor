@@ -1,6 +1,8 @@
 ﻿using Avalonia.Threading;
+using Skmr.Editor.MotionGraphics.UI.Models;
 using Skmr.Editor.MotionGraphics.UI.Sound;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 
 namespace Skmr.Editor.MotionGraphics.UI.ViewModels
@@ -19,6 +21,9 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         private TimeSpan clockOffset;
         private TimeSpan shownTime;
         private int playStart;
+        // Of the compositions that were opened before, by their name
+        private readonly Dictionary<string, int> frames = [];
+        private Composition? shown;
         private int playFps;
         private int playLength;
 
@@ -34,14 +39,24 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public PlaybackViewModel(DocumentViewModel document)
         {
             this.document = document;
+            shown = document.Project.Current;
             timer = new DispatcherTimer(TimeSpan.FromMilliseconds(10), DispatcherPriority.Input, (_, _) => Advance());
             timer.Stop();
             sound.ErrorChanged += () => SoundErrorChanged?.Invoke();
 
+            document.Opened += () =>
+            {
+                frames.Clear();
+                shown = null;
+            };
             document.CompositionOpened += () =>
             {
                 if (IsPlaying) TogglePlaying();
-                CurrentFrame = 0;
+                var project = document.Project;
+                if (shown is not null) frames[shown.Name] = CurrentFrame;
+                shown = project.Current;
+                // Most graphics are not visible at their beginning
+                CurrentFrame = Math.Min(frames.GetValueOrDefault(shown.Name, shown == project.Main ? 0 : project.Length / 2), project.Length - 1);
             };
             document.Changed += OnChanged;
         }

@@ -80,6 +80,12 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             if (composition == Project.Current && content == Project.Content) return;
             Commit();
             Project.Open(composition, content);
+            NotifyOpened();
+        }
+
+        /// <summary>Another composition is opened in the project.</summary>
+        public void NotifyOpened()
+        {
             CompositionOpened?.Invoke();
             Notify(Change.All);
         }
@@ -158,6 +164,8 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 
             // The template stays open, unless it does not exist anymore
             var template = old.Current == old.Main ? null : Project.FindTemplate(old.Current.Name);
+            // Only its name was changed back
+            if (template is null && old.Current != old.Main && old.Templates.Count == Project.Templates.Count) template = Project.Templates[old.Templates.IndexOf(old.Current)];
             if (template is not null) Project.Open(template, old.Content);
             Restored?.Invoke(old);
             if (template is null && old.Current != old.Main) CompositionOpened?.Invoke();
