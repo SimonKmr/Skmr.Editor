@@ -1,0 +1,45 @@
+﻿using Avalonia.Controls;
+using Avalonia.Media;
+using Avalonia.Media.Immutable;
+using System;
+
+namespace Skmr.Editor.MotionGraphics.UI.Views
+{
+    internal static class Palette
+    {
+        public static IBrush Border { get; } = Create(0x20, 0x20, 0x20);
+        public static IBrush Background { get; } = Create(0x10, 0x10, 0x10);
+        public static IBrush Track { get; } = Create(0x05, 0x05, 0x05);
+        public static IBrush Item { get; } = Create(0x20, 0x20, 0x20);
+        public static IBrush Selected { get; } = Create(0x2C, 0x34, 0x4C);
+        public static IBrush Text { get; } = Create(0xE0, 0xE0, 0xE0);
+        public static IBrush DimText { get; } = Create(0x90, 0x90, 0x90);
+        public static IBrush Accent { get; } = Create(0x78, 0x96, 0xF0);
+        public static IBrush Keyframe { get; } = Create(0xA0, 0xA0, 0xB0);
+        public static IBrush Layer { get; } = Create(0x3C, 0x48, 0x70);
+        public static IBrush Error { get; } = Create(0xF0, 0x80, 0x80);
+
+        public static IBrush WithAlpha(byte alpha) => new ImmutableSolidColorBrush(new Color(alpha, 255, 255, 255));
+
+        private static IBrush Create(byte r, byte g, byte b) => new ImmutableSolidColorBrush(new Color(255, r, g, b));
+
+        /// <summary>Buttons do not take the focus, otherwise the space key would press them instead of playing.</summary>
+        public static Button CreateButton(string text, string? toolTip, Action click)
+        {
+            var button = new Button
+            {
+                Content = text,
+                FontSize = 12,
+                Padding = new(6, 2),
+                MinWidth = 22,
+                Focusable = false,
+                Background = Brushes.Transparent,
+                HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center,
+                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+            };
+            if (toolTip is not null) ToolTip.SetTip(button, toolTip);
+            button.Click += (_, _) => click();
+            return button;
+        }
+    }
+}

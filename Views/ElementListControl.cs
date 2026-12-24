@@ -1,53 +1,33 @@
-﻿using Avalonia.Controls;
-using Avalonia.Markup.Declarative;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Reflection;
-using System.Text;
-using System.Threading.Tasks;
-using Skmr.Editor.MotionGraphics.Elements;
-using Avalonia.Media;
-using Avalonia;
+﻿using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Skmr.Editor.MotionGraphics.UI.Models;
+using Skmr.Editor.MotionGraphics.UI.ViewModels;
 
 namespace Skmr.Editor.MotionGraphics.UI.Views
 {
-    internal class ElementListControl : ComponentBase
+    /// <summary>Adds elements to the composition.</summary>
+    internal class ElementListControl : UserControl
     {
-        protected override object Build()
+        public ElementListControl(MainViewModel vm)
         {
-            var ns = "Skmr.Editor.MotionGraphics.Elements";
-            var assembly = typeof(IElement);
-            var types = Assembly.GetAssembly(assembly).GetTypes()
-                .Where( t => t.IsClass && t.GetInterfaces()
-                .Contains(typeof(IElement)))
-                .ToArray();
-
-            var stackPanel = new StackPanel();
-
-            foreach(var t in types)
+            var panel = new StackPanel
             {
-                stackPanel.Children.Add(new Label()
-                {
-                    FontSize = 12,
-                    Content = t.Name,
-                    Margin = new Thickness(5,5,5,0),
-                    Background = new SolidColorBrush()
-                    {
-                        Color = new Color(255, 0x20, 0x20, 0x20)
-                    },
-                    CornerRadius = new CornerRadius(2),
-                });
+                Children = { new Label { Content = "Add element", FontSize = 12, Foreground = Palette.DimText } },
+            };
+
+            foreach (var name in ElementFactory.Names)
+            {
+                var button = Palette.CreateButton(name, null, () => vm.AddLayer(name));
+                button.Background = Palette.Item;
+                button.Margin = new Thickness(5, 0, 5, 5);
+                button.HorizontalAlignment = HorizontalAlignment.Stretch;
+                button.HorizontalContentAlignment = HorizontalAlignment.Left;
+                panel.Children.Add(button);
             }
 
-            return new ScrollViewer()
-            {
-                Background = new SolidColorBrush()
-                {
-                    Color = new Color(255, 0x10, 0x10, 0x10)
-                },
-                Content = stackPanel,
-            };
+            Background = Palette.Background;
+            Content = new ScrollViewer { Content = panel };
         }
     }
 }

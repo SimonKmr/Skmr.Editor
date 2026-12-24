@@ -1,9 +1,11 @@
-﻿using System;
-using Avalonia;
-using Avalonia.Controls.ApplicationLifetimes;
+﻿using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
+using Skmr.Editor.MotionGraphics.UI.ViewModels;
 using Skmr.Editor.MotionGraphics.UI.Views;
+using System;
 
 namespace Skmr.Editor.MotionGraphics.UI
 {
@@ -15,49 +17,32 @@ namespace Skmr.Editor.MotionGraphics.UI
         [STAThread]
         public static void Main(string[] args)
         {
-            var lifetime = new ClassicDesktopStyleApplicationLifetime { Args = args, ShutdownMode = ShutdownMode.OnLastWindowClose };
+            var lifetime = new ClassicDesktopStyleApplicationLifetime { Args = args, ShutdownMode = ShutdownMode.OnMainWindowClose };
 
-            var appBuilder = AppBuilder.Configure<Application>()
+            AppBuilder.Configure<Application>()
                 .UsePlatformDetect()
-                .AfterSetup(b => b.Instance?.Styles.Add(new FluentTheme()))
+                .WithInterFont()
+                .AfterSetup(b => Setup(b.Instance!))
                 .SetupWithLifetime(lifetime);
 
-            //var menu = new NativeMenu()
-            //{
-            //    Items = 
-            //    { 
-            //        new NativeMenuItem()
-            //        {
-            //            Header = "File",
-            //            Menu = {
-            //                new NativeMenuItem()
-            //                {
-            //                    Header = "New",
-            //                },
-            //                new NativeMenuItem()
-            //                {
-            //                    Header = "Save",
-            //                },
-            //                new NativeMenuItem()
-            //                {
-            //                    Header = "Load",
-            //                }
-            //            }
-            //        } 
-            //    }
-            //};
-
-            var mainViewModel = new ViewModels.MainViewModel();
-
-            lifetime.MainWindow = new Window()
-            {
-                Title = "Motion Graphics",
-                Content = new MainView(mainViewModel),
-
-            };
-
-
+            lifetime.MainWindow = CreateWindow(new MainViewModel());
             lifetime.Start(args);
-        }  
+        }
+
+        public static void Setup(Application application)
+        {
+            application.Styles.Add(new FluentTheme());
+            application.RequestedThemeVariant = ThemeVariant.Dark;
+        }
+
+        public static Window CreateWindow(MainViewModel viewModel) => new()
+        {
+            Title = "Motion Graphics",
+            Width = 1600,
+            Height = 900,
+            MinWidth = 1000,
+            MinHeight = 500,
+            Content = new MainView(viewModel),
+        };
     }
 }

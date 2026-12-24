@@ -10,7 +10,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Folder Include="Models\" />
     <AvaloniaResource Include="Assets\**" />
     <Folder Include="Images\" />
   </ItemGroup>
@@ -26,23 +25,39 @@
       <IncludeAssets Condition="'$(Configuration)' != 'Debug'">None</IncludeAssets>
       <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
     </PackageReference>
-    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.2.1" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
-    <PackageReference Include="SDL3-CS" Version="3.2.14.2" />
   </ItemGroup>
 
-  <ItemGroup>
-    <Reference Include="Skmr.Editor.Data">
-      <HintPath>..\SimonKmr\Skmr.Editor\src\Skmr.Editor.MotionGraphics\bin\Release\net8.0\Skmr.Editor.Data.dll</HintPath>
-    </Reference>
-    <Reference Include="Skmr.Editor.MotionGraphics">
-      <HintPath>..\SimonKmr\Skmr.Editor\src\Skmr.Editor.MotionGraphics\bin\Release\net8.0\Skmr.Editor.MotionGraphics.dll</HintPath>
-    </Reference>
-  </ItemGroup>
+  <!-- Folder of https://github.com/SimonKmr/Skmr.Editor, another one can be set with -p:SkmrEditorPath=... -->
+  <PropertyGroup Condition="'$(SkmrEditorPath)' == ''">
+    <SkmrEditorPath Condition="Exists('..\SimonKmr\Skmr.Editor')">..\SimonKmr\Skmr.Editor</SkmrEditorPath>
+    <SkmrEditorPath Condition="'$(SkmrEditorPath)' == ''">..\Skmr.Editor</SkmrEditorPath>
+  </PropertyGroup>
 
   <ItemGroup>
-    <None Update="SDL3.dll">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </None>
+    <ProjectReference Include="$(SkmrEditorPath)\src\Skmr.Editor.Data\Skmr.Editor.Data.csproj" />
+    <ProjectReference Include="$(SkmrEditorPath)\src\Skmr.Editor.MotionGraphics\Skmr.Editor.MotionGraphics.csproj" />
+  </ItemGroup>
+
+  <!--
+    The engine needs a C++ project and can only be built with Visual Studio, therefore the finished DLL is used.
+    Without it everything except the video export works.
+  -->
+  <PropertyGroup Condition="'$(SkmrEngineDll)' == ''">
+    <SkmrEngineBin>$(SkmrEditorPath)\src\Skmr.Editor.Engine\bin</SkmrEngineBin>
+    <SkmrEngineDll Condition="Exists('$(SkmrEngineBin)\x64\Release\net8.0\Skmr.Editor.Engine.dll')">$(SkmrEngineBin)\x64\Release\net8.0\Skmr.Editor.Engine.dll</SkmrEngineDll>
+    <SkmrEngineDll Condition="'$(SkmrEngineDll)' == ''">$(SkmrEngineBin)\Release\net8.0\Skmr.Editor.Engine.dll</SkmrEngineDll>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="Exists('$(SkmrEngineDll)')">
+    <DefineConstants>$(DefineConstants);ENGINE</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup Condition="Exists('$(SkmrEngineDll)')">
+    <Reference Include="Skmr.Editor.Engine">
+      <HintPath>$(SkmrEngineDll)</HintPath>
+    </Reference>
+    <None Include="$(SkmrEditorPath)\src\Skmr.Editor.Engine\Dlls\openh264-2.3.1-win64.dll" Link="Dlls\openh264-2.3.1-win64.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(SkmrEditorPath)\src\Skmr.Editor.Engine\Dlls\rav1e.dll" Link="Dlls\rav1e.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
