@@ -24,6 +24,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         public int Height { get; set; } = 1080;
         public int Fps { get; set; } = 60;
 
+        public Workspace Workspace { get; set; } = Workspace.General;
+
         /// <summary>In frames</summary>
         public int Length { get; set; } = 300;
 
@@ -55,6 +57,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         public string Save() => new JObject
         {
             ["version"] = Version,
+            ["workspace"] = Workspace.ToString(),
             ["width"] = Width,
             ["height"] = Height,
             ["fps"] = Fps,
@@ -90,6 +93,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
                     Length = Math.Clamp(Get<int>(json, "length"), 1, MaximumLength),
                 };
                 foreach (var layer in Get<JArray>(json, "layers")) project.Layers.Add(project.LoadLayer(layer));
+                // Older projects do not contain a workspace, newer ones can contain one that does not exist here
+                if (Enum.TryParse<Workspace>((string?)json["workspace"], out var workspace) && Enum.IsDefined(workspace)) project.Workspace = workspace;
                 // Older projects do not contain videos
                 if (json["videos"] is not null) project.Videos.AddRange(Get<string[]>(json, "videos"));
                 return project;
