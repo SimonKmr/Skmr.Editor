@@ -45,6 +45,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             };
             // The text can have changed as well
             files.FolderChanged += () => _ = Load();
+            files.OpenedAgain += () => _ = Load();
         }
 
         private async Task Load()

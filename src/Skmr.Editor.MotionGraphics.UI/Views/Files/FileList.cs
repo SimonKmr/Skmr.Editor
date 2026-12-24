@@ -1,10 +1,12 @@
 ﻿using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Shapes;
 using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Markup.Declarative;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using Skmr.Editor.MotionGraphics.UI.Files;
 using Skmr.Editor.MotionGraphics.UI.ViewModels;
 using Skmr.Editor.UI.Components;
@@ -35,6 +37,12 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
         private Node? folder;
         private bool isUpdating;
 
+        /// <summary>The selected row is not the opened file</summary>
+        public bool IsFolderSelected => tree.SelectedItem is Node { File: null };
+
+        /// <summary>The keys belong to the folder in the list, for example to open it</summary>
+        public bool IsFolderFocused => IsFolderSelected && tree.IsKeyboardFocusWithin;
+
         public FileList(FilesViewModel vm, VideosViewModel videos)
         {
             this.vm = vm;
@@ -64,11 +72,19 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
                 },
                 ItemTemplate = new FuncTreeDataTemplate<Node>((node, _) => node is null ? new Panel() : CreateRow(node), node => node.Children),
             };
+            // Long names are shortened instead
+            ScrollViewer.SetHorizontalScrollBarVisibility(tree, ScrollBarVisibility.Disabled);
             // Only the project and the folder itself, not the folders in it
             tree.ContainerPrepared += (_, e) => ((TreeViewItem)e.Container).IsExpanded = true;
             tree.SelectionChanged += (_, _) =>
             {
                 if (!isUpdating && tree.SelectedItem is Node { File: SourceFile file }) vm.Open(file);
+            };
+
+            // Also when it is clicked again
+            tree.Tapped += (_, _) =>
+            {
+                if (tree.SelectedItem is Node { File: { Kind: FileKind.Script } file } && file.Path == vm.Opened?.Path) vm.Open(file);
             };
 
             Background = Palette.Background;
@@ -90,6 +106,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
 
             void Update()
             {
+                KeepFocus();
                 isUpdating = true;
                 UpdateProject();
                 // The project always comes first
@@ -101,7 +118,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
             }
             void UpdateFolder()
             {
+                KeepFocus();
                 isUpdating = true;
+                // Its node does not exist anymore
+                tree.SelectedItem = null;
                 if (folder is not null) roots.Remove(folder);
                 folder = vm.Folder is null ? null : CreateFolder(vm.Folder);
                 if (folder is not null) roots.Add(folder);
@@ -127,8 +147,23 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
             var nodes = vm.ProjectFiles.Select(file => project.Children.FirstOrDefault(x => x.File == file)
                 ?? new Node(file == FilesViewModel.ProjectScript ? "Script" : file.Name, file)).ToArray();
             if (nodes.SequenceEqual(project.Children)) return;
-            project.Children.Clear();
-            foreach (var node in nodes) project.Children.Add(node);
+            foreach (var node in project.Children.Except(nodes).ToArray()) project.Children.Remove(node);
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                if (i < project.Children.Count && project.Children[i] == nodes[i]) continue;
+                project.Children.Remove(nodes[i]);
+                project.Children.Insert(i, nodes[i]);
+            }
+        }
+
+        // Without it the focus would move to the menu when the row with the focus is removed
+        private void KeepFocus()
+        {
+            if (!tree.IsKeyboardFocusWithin) return;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (tree.SelectedItem is object selected && tree.TreeContainerFromItem(selected) is Control row) row.Focus();
+            }, DispatcherPriority.Loaded);
         }
 
         // The same file can be in the project and in the folder, the selected one of them stays selected

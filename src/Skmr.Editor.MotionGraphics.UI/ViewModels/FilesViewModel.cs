@@ -22,8 +22,11 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 
         private readonly DocumentViewModel document;
         private string? loadingFolder;
-        private bool hasScript;
+        private Workspace workspace;
         private bool isReset;
+
+        // Files that are linked in a script can be opened without being in the project or the folder
+        private bool isOpenedListed;
 
         private Project Project => document.Project;
 
@@ -46,6 +49,9 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public event Action? OpenedChanged;
         public event Action? ErrorChanged;
 
+        /// <summary>The shown file was chosen once more, it can have been changed by another program</summary>
+        public event Action? OpenedAgain;
+
         public FilesViewModel(DocumentViewModel document)
         {
             this.document = document;
@@ -65,17 +71,21 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         // Also after undo or when another project was opened
         private void Update()
         {
-            hasScript = Project.Workspace == Workspace.VideoEssay || Project.Script != "";
+            // An empty script stays while it is opened, because it is probably being written
+            var hasScript = Project.Workspace == Workspace.VideoEssay || Project.Script != "" || Opened == ProjectScript && Project.Workspace == workspace;
+            workspace = Project.Workspace;
             var old = ProjectFiles;
-            var files = Project.Files.Select(x => new SourceFile(x, "", FileKinds.Get(x)));
+            // Older projects contain videos with any extension, their page shows whether they can be used
+            var files = Project.Files.Select(x => new SourceFile(x, "", FileKinds.Get(x) is var kind and not FileKind.Other ? kind : FileKind.Video));
             ProjectFiles = (hasScript ? files.Prepend(ProjectScript) : files).ToArray();
 
             var oldOpened = Opened;
-            if (Opened is null || !IsInProject(Opened) && Folder?.Contains(Opened.Path) != true)
+            if (Opened is null || isOpenedListed && !IsListed(Opened))
             {
                 var index = Opened is null ? 0 : Math.Max(0, old.ToList().FindIndex(x => x.Path == Opened.Path));
                 Opened = ProjectFiles.ElementAtOrDefault(Math.Min(index, ProjectFiles.Count - 1));
             }
+            isOpenedListed = Opened is not null && IsListed(Opened);
 
             var isOpenedChanged = isReset || Opened != oldOpened;
             isReset = false;
@@ -85,12 +95,19 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 
         public bool IsInProject(SourceFile file) => ProjectFiles.Any(x => PathComparer.Equals(x.Path, file.Path));
 
-        /// <summary>Shows a file of the project or the folder. The project is not changed by that.</summary>
+        private bool IsListed(SourceFile file) => IsInProject(file) || Folder?.Contains(file.Path) == true;
+
+        /// <summary>Shows a file, a script is read again if it is already shown. The project is not changed by that.</summary>
         public void Open(SourceFile file)
         {
             SetError(null);
-            if (file.Path == Opened?.Path) return;
+            if (file.Path == Opened?.Path)
+            {
+                OpenedAgain?.Invoke();
+                return;
+            }
             Opened = file;
+            isOpenedListed = IsListed(file);
             OpenedChanged?.Invoke();
         }
 

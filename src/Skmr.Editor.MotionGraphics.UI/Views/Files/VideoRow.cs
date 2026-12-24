@@ -49,6 +49,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
             if (vm.Find(path) is not VideoViewModel video || changed is not null && changed != video) return;
             image.Source = video.Thumbnail;
             state.Text = video.Error ?? (video.Info is null ? "Loading" : VideoTexts.GetState(video));
+            // Only the beginning is visible in the narrow list
+            ToolTip.SetTip(state, video.Error ?? video.AnalysisError);
             state.Foreground = video.Error is not null || video.AnalysisError is not null ? Palette.Error : Palette.DimText;
             progress.IsVisible = video.State == AnalysisState.Running;
             progress.Value = video.Progress;

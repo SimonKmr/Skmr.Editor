@@ -97,6 +97,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Sound
             IsStarting = false;
         }
 
+        public void ClearError() => SetError(null);
+
         private AudioMixer CreateMixer(IReadOnlyList<AudioClip> clips, object current)
         {
             var context = System.Threading.SynchronizationContext.Current;

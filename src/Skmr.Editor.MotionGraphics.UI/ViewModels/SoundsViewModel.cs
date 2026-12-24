@@ -64,6 +64,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             files.OpenedChanged += () =>
             {
                 Stop();
+                player.ClearError();
                 cancellation?.Cancel();
                 Selected = files.Opened is { Kind: FileKind.Audio } file ? new SoundViewModel(file.Path) : null;
                 SelectionChanged?.Invoke();

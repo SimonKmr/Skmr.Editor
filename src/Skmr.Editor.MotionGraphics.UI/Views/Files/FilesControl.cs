@@ -15,11 +15,13 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
     internal class FilesControl : UserControl
     {
         private readonly FilesViewModel vm;
+        private readonly FileList list;
         private readonly IFilePage[] pages;
 
         public FilesControl(MainViewModel main)
         {
             vm = main.Files;
+            list = new FileList(vm, main.Videos);
             pages = [new ScriptPage(main), new VideoPage(vm, main.Videos), new AudioPage(vm, main.Sounds), new PicturePage(vm)];
 
             var hint = new TextBlock
@@ -42,7 +44,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
                     new Grid
                     {
                         ColumnDefinitions = new ColumnDefinitions("320,1,*"),
-                        Children = { new FileList(vm, main.Videos).Col(0), content.Col(2) },
+                        Children = { list.Col(0), content.Col(2) },
                     },
                     dropHint,
                 },
@@ -77,7 +79,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
         public Action? GetCommand(Key key, bool isShift)
         {
             if (vm.Opened is not { } file) return null;
-            if (key == Key.Delete && vm.IsInProject(file)) return () => vm.Remove(file);
+            if (list.IsFolderFocused && key is (Key.Left or Key.Right or Key.Home or Key.End)) return null;
+            if (key == Key.Delete) return vm.IsInProject(file) && !list.IsFolderSelected ? () => vm.Remove(file) : null;
             return pages.FirstOrDefault(x => x.Kind == file.Kind)?.GetCommand(key, isShift);
         }
     }

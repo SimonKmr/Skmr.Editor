@@ -30,7 +30,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         private CancellationTokenSource? cancellation;
         private VideoViewModel[] videos = [];
 
-        // Of the folder, only the opened one and the ones that are analyzed
+        // Of the folder, only the opened one, the ones that are analyzed, and results that could not be saved
         private VideoViewModel[] others = [];
 
         public static IReadOnlyList<Game> Games { get; } =
@@ -83,7 +83,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             var selected = files.Opened is { Kind: FileKind.Video } opened
                 ? videos.FirstOrDefault(x => FilesViewModel.PathComparer.Equals(x.Path, opened.Path)) ?? Get(opened) : null;
             others = old.Append(selected).OfType<VideoViewModel>().Distinct().Except(videos)
-                .Where(x => x == selected || x.State != AnalysisState.None && !oldVideos.Contains(x)).ToArray();
+                .Where(x => x == selected || (x.State != AnalysisState.None || x.AnalysisError is not null) && !oldVideos.Contains(x)).ToArray();
 
             var known = videos.Concat(others).ToArray();
             foreach (var video in old.Except(known)) Cancel(video);
