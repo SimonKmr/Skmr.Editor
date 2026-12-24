@@ -19,7 +19,7 @@ scene fight = attention * moving {
 ```
 1. A **var** is a value that can be changed in a UI.
 2. A **track** has one value for every picture. **Filters** are only used here.
-3. A **scene** combines tracks by calculating. **All pictures with a value above 0 belong to it**, connected pictures become one scene.
+3. A **scene** combines tracks by calculating. **All pictures with a value above 0 belong to it** unless it says something else, connected pictures become one scene.
 
 ## Variables
 `var("Label") name: type = value in minimum..maximum`. Without `("Label")` the name is shown. The range includes both ends.
@@ -62,7 +62,13 @@ A new filter is a class that implements `ITrackFilter` and is registered in `Bin
 
 To exclude something completely, multiply with a condition: `attention * (Track::Motion >= 0.1)`. When calculating, `true` is 1 and `false` is 0.
 
-The block in `{ }` is still empty and can be left out. It is meant for what happens with the scene, such as showing motion graphics.
+The block in `{ }` can be left out. With `visible` it decides itself which pictures belong to the scene, instead of all above 0:
+```rust
+scene fight = 0.6 * attention + 0.4 * Track::Motion {
+    visible = Scene::Value > 1.5
+}
+```
+`Scene::Value` is the value of the scene and only known in its block. `visible` can be any condition, also with other tracks: `Scene::Value > limit && moving > 0`. It is asked for every picture, so there is no minimum duration afterwards. Later the block will also contain what happens with the scene, such as showing motion graphics.
 
 ## Calculating
 By strength, from the weakest: `||`, `&&`, `< <= > >= == !=`, `+ -`, `* /`, `- !` in front of a value, `( )`.
@@ -85,7 +91,7 @@ file     = { var | track | scene }                 one statement per line, // st
 var      = "var" [ "(" TEXT ")" ] NAME ":" type "=" value [ "in" value ".." value ]
 type     = "i32" | "f32" | "bool" | "Duration"
 track    = "track" NAME "=" expr { "|>" NAME "(" expr ")" }      |> can also start the next line
-scene    = "scene" NAME "=" expr [ "{" "}" ]
+scene    = "scene" NAME "=" expr [ "{" [ "visible" "=" expr ] "}" ]
 expr     = the operators above, value, NAME, "count" "(" NAME ")"
 value    = [ "-" ] NUMBER [ "ms" | "s" | "min" | "h" ] | "true" | "false"
 ```

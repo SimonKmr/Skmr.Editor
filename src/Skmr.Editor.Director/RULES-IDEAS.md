@@ -12,6 +12,20 @@
 | `drop` | multiply or subtract a track |
 | filters anywhere in an expression, `a <= x <= b` | filters only at the end of a track, two comparisons with `&&` |
 
+Proposal for graphics, not decided: no `show ... at ... for ...`, but values as everywhere else. Without `start` and `duration` a graphic is visible for the whole scene, `visible` works as for scenes:
+```
+scene fight = attention * moving {
+    MotionGraphics::FightTitle {
+        start = Scene::Start
+        duration = 3s
+        title = "Fight {Scene::Number}"
+    }
+    MotionGraphics::Intense {
+        visible = attention > 3
+    }
+}
+```
+
 The block of a scene is meant for what happens with it, such as `show`. The ideas were tried with a throwaway prototype, with made-up data and two analyzed test videos. `NEW` marks what needs data or parts that do not exist yet.
 
 ## Idea

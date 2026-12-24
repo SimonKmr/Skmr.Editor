@@ -1,6 +1,6 @@
 ﻿namespace Skmr.Editor.Director.Rules
 {
-    /// <summary>A picture is selected by a track if its value is above 0. Unknown values select nothing.</summary>
+    /// <summary>For filters: a picture is selected by a track if its value is above 0. Unknown values select nothing.</summary>
     internal static class Selection
     {
         public static bool IsSelected(float? value) => value > 0;

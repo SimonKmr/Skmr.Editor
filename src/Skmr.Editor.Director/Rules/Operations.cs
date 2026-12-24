@@ -18,6 +18,8 @@
         /// <returns>null if it can not be used as a number</returns>
         public static Expression<float>? ToTrack(Expression value) => value is Expression<bool> x ? UnaryExpression<bool, float>.Create(x, y => y ? 1 : 0) : ToFloat(value);
 
+        public static Expression<bool> IsPositive(Expression<float> value) => UnaryExpression<float, bool>.Create(value, x => x > 0);
+
         public static Expression Negate(Position position, Expression value) => value switch
         {
             Expression<int> x => UnaryExpression<int, int>.Create(x, y => ToInteger(-(long)y)),
