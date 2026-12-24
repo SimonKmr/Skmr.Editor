@@ -8,7 +8,7 @@ using Skmr.Editor.MotionGraphics.Structs;
 namespace Skmr.Editor.MotionGraphics.Elements
 {
     /// <summary>
-    /// Shows a video without its sound. <see cref="OpenSource"/> has to be set, because this library does not decode videos itself.
+    /// Shows a video. <see cref="OpenSource"/> has to be set, because this library does not decode videos itself.
     /// </summary>
     [JsonObject(MemberSerialization.OptIn)]
     public class Video : IElement
@@ -27,6 +27,9 @@ namespace Skmr.Editor.MotionGraphics.Elements
         /// <summary>The video is as large as possible within this size, without being distorted</summary>
         [JsonProperty] public IAttribute<Vec2D> Resolution { get; set; }
         [JsonProperty] public IAttribute<AByte> Alpha { get; set; }
+
+        /// <summary>In percent of the original volume. Only stored here, the sound is mixed separately from the pictures.</summary>
+        [JsonProperty] public IAttribute<AFloat> Volume { get; set; }
 
         [JsonProperty] public HorizontalAlignment HorizontalAlignment { get; set; } = HorizontalAlignment.Right;
         [JsonProperty] public VerticalAlignment VerticalAlignment { get; set; } = VerticalAlignment.Bottom;
@@ -54,6 +57,7 @@ namespace Skmr.Editor.MotionGraphics.Elements
             Position = new InterpolatedAttribute<Vec2D>();
             Resolution = new InterpolatedAttribute<Vec2D>();
             Alpha = new InterpolatedAttribute<AByte>();
+            Volume = new StaticAttribute<AFloat>(new AFloat(100));
         }
 
         public void DrawOn(int frame, SKCanvas canvas)

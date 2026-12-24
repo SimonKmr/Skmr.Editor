@@ -3,7 +3,10 @@
     /// <summary>
     /// Position of an encoded frame. The data is loaded with <see cref="Mp4Reader.ReadFrame"/>.
     /// </summary>
-    /// <param name="Timestamp">Time at which the frame is displayed</param>
+    /// <param name="Timestamp">
+    /// Time at which the frame is displayed or played. Negative for frames that are only needed for decoding,
+    /// for example the delay of audio encoders.
+    /// </param>
     public readonly record struct Mp4Frame(TimeSpan Timestamp, bool IsKeyFrame, long Position, int Size);
 
     /// <summary>A track of a file that is read</summary>
@@ -12,11 +15,12 @@
         /// <summary>For example "vide" or "soun"</summary>
         public string Handler { get; internal set; } = "";
         public bool IsVideo => Handler == "vide";
+        public bool IsAudio => Handler == "soun";
 
         /// <summary>Four characters that identify the codec, for example "avc1"</summary>
         public string SampleEntry { get; internal set; } = "";
 
-        /// <summary>Codec configuration, for H.264 the content of avcC. Empty for other codecs.</summary>
+        /// <summary>Codec configuration, for H.264 the content of avcC, for AAC the AudioSpecificConfig. Empty for other codecs.</summary>
         public byte[] Configuration { get; internal set; } = [];
 
         /// <summary>In the order in which they have to be decoded</summary>

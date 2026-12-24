@@ -1,7 +1,7 @@
 ﻿using Skmr.Editor.Engine.Codecs;
+using Skmr.Editor.Engine.Containers;
 using Skmr.Editor.Engine.Containers.Mkv;
 using Skmr.Editor.Engine.Containers.Mp4;
-using System.Collections.Concurrent;
 
 namespace Skmr.Editor.Engine.Video
 {
@@ -19,7 +19,7 @@ namespace Skmr.Editor.Engine.Video
 
         private readonly record struct EncodedFrame(TimeSpan Timestamp, bool IsKeyFrame);
 
-        private static readonly ConcurrentDictionary<(string, long, DateTime), WeakReference<VideoFile>> cache = new();
+        private static readonly FileCache<VideoFile> cache = new(path => new VideoFile(path));
 
         private readonly EncodedFrame[] frames;
         private readonly Func<int, byte[]> read;
@@ -49,34 +49,11 @@ namespace Skmr.Editor.Engine.Video
         /// <summary>Opens a file, or returns the one that is still in use.</summary>
         /// <exception cref="NotSupportedException">The format or codec is not supported</exception>
         /// <exception cref="InvalidDataException">The file is damaged</exception>
-        public static VideoFile Open(string path)
-        {
-            var info = new FileInfo(path);
-            if (!info.Exists) throw new FileNotFoundException("The video does not exist", path);
-
-            var key = (info.FullName, info.Length, info.LastWriteTimeUtc);
-            if (cache.TryGetValue(key, out var reference) && reference.TryGetTarget(out var file)) return file;
-
-            foreach (var (oldKey, old) in cache)
-            {
-                if (!old.TryGetTarget(out _)) cache.TryRemove(oldKey, out _);
-            }
-
-            file = new VideoFile(path);
-            cache[key] = new WeakReference<VideoFile>(file);
-            return file;
-        }
+        public static VideoFile Open(string path) => cache.Open(path);
 
         private VideoFile(string path)
         {
-            try
-            {
-                (frames, read, configuration) = IsMatroska(path) ? OpenMatroska(path) : OpenMp4(path);
-            }
-            catch (Exception e) when (e is EndOfStreamException or ArgumentException or IndexOutOfRangeException or OverflowException)
-            {
-                throw new InvalidDataException("The video is damaged", e);
-            }
+            (frames, read, configuration) = FileCache<VideoFile>.IsMatroska(path) ? OpenMatroska(path) : OpenMp4(path);
             if (frames.Length == 0) throw new InvalidDataException("The video does not contain any frames");
 
             decodingIndices = Enumerable.Range(0, frames.Length).OrderBy(i => frames[i].Timestamp).ToArray();
@@ -90,13 +67,6 @@ namespace Skmr.Editor.Engine.Video
 
             FrameRate = frames.Length > 1 && timestamps[^1] > TimeSpan.Zero ? (frames.Length - 1) / timestamps[^1].TotalSeconds : 1;
             Duration = timestamps[^1] + TimeSpan.FromSeconds(1 / FrameRate);
-        }
-
-        private static bool IsMatroska(string path)
-        {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            Span<byte> signature = stackalloc byte[4];
-            return stream.ReadAtLeast(signature, 4, throwOnEndOfStream: false) == 4 && signature.SequenceEqual<byte>([0x1A, 0x45, 0xDF, 0xA3]);
         }
 
         private static (EncodedFrame[], Func<int, byte[]>, H264Configuration) OpenMatroska(string path)

@@ -49,6 +49,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
                 Position = Vector(w / 2f, h / 2f),
                 Resolution = Vector(w, h),
                 Alpha = new StaticAttribute<AByte>(new AByte(255)),
+                Volume = new StaticAttribute<AFloat>(new AFloat(100)),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
             },

@@ -43,6 +43,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             {
                 if (change != Change.Selection) Invalidate();
             };
+            vm.Playback.SoundErrorChanged += Invalidate;
             videos.Loaded += Invalidate;
             Invalidate();
         }
@@ -81,7 +82,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
 
                 // Like in the exported video, which has no transparency
                 surface.Canvas.DrawColor(SKColors.Black, SKBlendMode.DstOver);
-                error.Text = videos.Error;
+                error.Text = videos.Error ?? vm.Playback.SoundError;
             }
             catch (Exception e)
             {
