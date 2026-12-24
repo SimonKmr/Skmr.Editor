@@ -7,11 +7,12 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Skmr.Editor.MotionGraphics.UI.Models;
 using Skmr.Editor.MotionGraphics.UI.ViewModels;
+using Skmr.Editor.MotionGraphics.UI.Views.Element;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
+namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Composition
 {
     /// <summary>
     /// Changes the order of the layers by dragging and shows where the layer will be inserted.
@@ -22,6 +23,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
         public const double DragThreshold = 5;
 
         private readonly MainViewModel vm;
+        private readonly Func<IReadOnlyList<ITimelineRow>> getRows;
         private Layer? dragged;
         private int target;
         private bool isUnchanged = true;
@@ -36,9 +38,11 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
 
         public bool IsDragging => dragged is not null;
 
-        public LayerOrder(MainViewModel vm)
+        /// <param name="getRows">All rows of the timeline, also other ones than layers</param>
+        public LayerOrder(MainViewModel vm, Func<IReadOnlyList<ITimelineRow>> getRows)
         {
             this.vm = vm;
+            this.getRows = getRows;
             IsHitTestVisible = false;
             scrollTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(30), DispatcherPriority.Input, (_, _) => ScrollAtEdge());
             scrollTimer.Stop();
@@ -78,7 +82,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
         {
             if (scroll is null) return;
 
-            var step = viewY < Track.RowHeight ? -ScrollStep : viewY > scroll.Viewport.Height - Track.RowHeight ? ScrollStep : 0;
+            var step = viewY < PropertyRow.RowHeight ? -ScrollStep : viewY > scroll.Viewport.Height - PropertyRow.RowHeight ? ScrollStep : 0;
             var offset = Math.Clamp(scroll.Offset.Y + step, 0, Math.Max(0, scroll.Extent.Height - scroll.Viewport.Height));
             if (offset == scroll.Offset.Y) return;
 
@@ -112,9 +116,16 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
         // Beginning of every layer and the end of the last one
         private List<double> GetBorders()
         {
-            var rows = vm.Timeline.GetRows().ToArray();
-            return Enumerable.Range(0, rows.Length).Where(i => rows[i].Property is null)
-                .Append(rows.Length).Select(i => i * Track.RowHeight).ToList();
+            var result = new List<double>();
+            double y = 0, end = 0;
+            foreach (var row in getRows())
+            {
+                if (row is LayerRow) result.Add(y);
+                y += row.Height;
+                if (row is LayerRow or KeyframeRow) end = y;
+            }
+            result.Add(end);
+            return result;
         }
 
         public override void Render(DrawingContext context)
