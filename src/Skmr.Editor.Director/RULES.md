@@ -3,8 +3,15 @@
 A rule file describes which parts of a video are interesting. The director reads it together with the result of the analyzer (`VideoAnalysis`) and returns scenes. Changing a value only evaluates the rules again, the video is not analyzed again. Plans for later are in [RULES-IDEAS.md](RULES-IDEAS.md).
 
 ```rust
-var("Attention at least")  limit: f32 = 0.5 in 0.1..5
-var("Smoothing")           smoothing: Duration = 30s in 0s..60s
+var limit: f32 = 0.5 {
+    label = "Attention at least"
+    range = 0.1..5
+}
+
+var smoothing: Duration = 30s {
+    label = "Smoothing"
+    range = 0s..60s
+}
 
 track attention = count(Feature::Healthbar)
     |> Filter::MovingAverage(smoothing)
@@ -22,14 +29,14 @@ scene fight = attention * moving {
 3. A **scene** combines tracks by calculating. **All pictures with a value above 0 belong to it** unless it says something else, connected pictures become one scene.
 
 ## Variables
-`var("Label") name: type = value in minimum..maximum`. Without `("Label")` the name is shown. The range includes both ends.
+`var name: type = value`. The block describes how it is shown in a UI, all of it can be left out: without `label` the name is shown, without `range` there are no limits. The range includes both ends.
 
-| Type | Example | In a UI |
-|---|---|---|
-| `i32` | `3 in 1..10` | Slider with whole steps |
-| `f32` | `0.5 in 0.1..5` | Slider |
-| `Duration` | `30s in 0s..1min`, units `ms`, `s`, `min`, `h` | Slider |
-| `bool` | `true`, without a range | Check box |
+| Type | Value | Range | In a UI |
+|---|---|---|---|
+| `i32` | `3` | `1..10` | Slider with whole steps |
+| `f32` | `0.5` | `0.1..5` | Slider |
+| `Duration` | `30s`, units `ms`, `s`, `min`, `h` | `0s..1min` | Slider |
+| `bool` | `true` | none | Check box |
 
 ## Tracks
 | Data of the analyzer | Meaning |
@@ -80,15 +87,15 @@ By strength, from the weakest: `||`, `&&`, `< <= > >= == !=`, `+ -`, `* /`, `- !
 ## Errors
 All errors are collected with line and column, similar names are suggested. With an error nothing is evaluated.
 ```
-4:25  Unknown feature 'Feature::Helthbar', did you mean 'Feature::Healthbar'?
-12:34  Filters belong to a track, a scene only combines tracks
+11:25  Unknown feature 'Feature::Helthbar', did you mean 'Feature::Healthbar'?
+19:34  Filters belong to a track, a scene only combines tracks
 ```
 Analysis files from before the rules do not contain what was searched for. A feature that was not found there is an unknown name, analyze the video again in this case.
 
 ## Grammar
 ```
 file     = { var | track | scene }                 one statement per line, // starts a comment
-var      = "var" [ "(" TEXT ")" ] NAME ":" type "=" value [ "in" value ".." value ]
+var      = "var" NAME ":" type "=" value [ "{" { "label" "=" TEXT | "range" "=" value ".." value } "}" ]
 type     = "i32" | "f32" | "bool" | "Duration"
 track    = "track" NAME "=" expr { "|>" NAME "(" expr ")" }      |> can also start the next line
 scene    = "scene" NAME "=" expr [ "{" [ "visible" "=" expr ] "}" ]

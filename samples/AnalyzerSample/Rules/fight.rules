@@ -1,6 +1,13 @@
 // Fights in Lost Ark. The more health bars are visible, the longer the moment stays.
-var("Attention at least")  limit: f32 = 0.5 in 0.1..5
-var("Smoothing")           smoothing: Duration = 30s in 0s..60s
+var limit: f32 = 0.5 {
+    label = "Attention at least"
+    range = 0.1..5
+}
+
+var smoothing: Duration = 30s {
+    label = "Smoothing"
+    range = 0s..60s
+}
 
 track attention = count(Feature::Healthbar)
     |> Filter::MovingAverage(smoothing)

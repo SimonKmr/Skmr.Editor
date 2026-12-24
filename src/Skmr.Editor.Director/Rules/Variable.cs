@@ -5,7 +5,7 @@
     public abstract record Variable(string Name, string Label);
 
     /// <typeparam name="T">int, float, bool or TimeSpan</typeparam>
-    /// <param name="Minimum">null for bool, all others have limits</param>
+    /// <param name="Minimum">null if the file does not contain a range, always for bool</param>
     /// <param name="Maximum">Is still allowed itself</param>
     public record Variable<T>(string Name, string Label, T Value, T? Minimum, T? Maximum) : Variable(Name, Label) where T : struct;
 }

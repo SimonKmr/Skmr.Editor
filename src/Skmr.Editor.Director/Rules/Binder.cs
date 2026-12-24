@@ -9,7 +9,7 @@ namespace Skmr.Editor.Director.Rules
         // Also those that are only planned, so that files do not have to be changed later
         private static readonly HashSet<string> reservedWords =
         [
-            "var", "track", "scene", "in", "true", "false", "count", "visible",
+            "var", "track", "scene", "label", "range", "true", "false", "count", "visible",
             "let", "filter", "film", "per", "mark", "drop", "show", "at", "for", "if", "else", "live",
             "order", "time", "start", "end", "duration", "number", "highest", "lowest", "average", "first", "share",
         ];
@@ -88,14 +88,16 @@ namespace Skmr.Editor.Director.Rules
 
         private FixedExpression<T> BindVariable<T>(VariableSyntax syntax, Func<Expression, Expression<T>?> convert) where T : struct, IComparable<T>
         {
-            if (syntax.Minimum is null || syntax.Maximum is null) throw new RuleException(syntax.Name.Position, $"'{syntax.Name.Text}' needs a range, for example 3 in 1..10");
-
             var type = syntax.Type.Text;
             var value = GetValue(syntax.Value, convert, type);
-            var minimum = GetValue(syntax.Minimum, convert, type);
-            var maximum = GetValue(syntax.Maximum, convert, type);
-            if (minimum.CompareTo(maximum) >= 0) throw new RuleException(syntax.Maximum.Position, "The end of the range has to be larger than its start");
-            if (value.CompareTo(minimum) < 0 || value.CompareTo(maximum) > 0) throw new RuleException(syntax.Value.Position, "The value is outside of its range");
+            T? minimum = null, maximum = null;
+            if (syntax.Minimum is not null && syntax.Maximum is not null)
+            {
+                var (start, end) = (GetValue(syntax.Minimum, convert, type), GetValue(syntax.Maximum, convert, type));
+                if (start.CompareTo(end) >= 0) throw new RuleException(syntax.Maximum.Position, "The end of the range has to be larger than its start");
+                if (value.CompareTo(start) < 0 || value.CompareTo(end) > 0) throw new RuleException(syntax.Value.Position, "The value is outside of its range");
+                (minimum, maximum) = (start, end);
+            }
 
             Variables.Add(new Variable<T>(syntax.Name.Text, syntax.Label ?? syntax.Name.Text, value, minimum, maximum));
             return new FixedExpression<T>(value);
