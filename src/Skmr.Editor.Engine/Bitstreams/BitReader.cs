@@ -35,12 +35,12 @@
             return result;
         }
 
-        // uvlc() in the AV1 specification
-        public void SkipUvlc()
+        // ue(v) in H.264, uvlc() in AV1
+        public uint ReadExpGolomb()
         {
             int leadingZeros = 0;
             while (!ReadFlag()) leadingZeros++;
-            if (leadingZeros < 32) ReadBits(leadingZeros);
+            return leadingZeros < 32 ? ReadBits(leadingZeros) + (1u << leadingZeros) - 1 : uint.MaxValue;
         }
     }
 }

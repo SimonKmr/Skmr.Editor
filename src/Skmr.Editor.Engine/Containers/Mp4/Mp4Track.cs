@@ -22,6 +22,12 @@
         public uint TimeScale { get; } = timeScale;
         public bool IsEmpty => samples.Count == 0;
 
+        /// <summary>
+        /// Time by which the display is delayed, so that no frame is displayed before it is decoded.
+        /// Zero if all samples are stored in the order of their time.
+        /// </summary>
+        public long ReorderDelay => samples.Zip(GetDecodingTimes(), (x, decoding) => decoding - x.Time).DefaultIfEmpty().Max();
+
         public void Add(ulong offset, long time, byte[] data, bool isKeyFrame)
         {
             // Samples without gap share a chunk, but not more than one second
@@ -43,6 +49,13 @@
                 stbl.FullAtom("stsd", 0, 0, x => writeSampleEntry(x.UInt32(1)));
 
                 WriteTable(stbl, "stts", GroupEqual(GetDurations(end)), (x, group) => x.UInt32(group.Count).UInt32(group.Value));
+
+                var delay = ReorderDelay;
+                if (delay > 0)
+                {
+                    var offsets = samples.Zip(GetDecodingTimes(), (x, decoding) => checked((uint)(x.Time + delay - decoding)));
+                    WriteTable(stbl, "ctts", GroupEqual(offsets), (x, group) => x.UInt32(group.Count).UInt32(group.Value));
+                }
 
                 if (samples.Any(x => !x.IsKeyFrame))
                 {
@@ -82,12 +95,16 @@
         // A sample lasts until the next one starts
         private IEnumerable<uint> GetDurations(long end)
         {
-            for (int i = 0; i < samples.Count; i++)
+            var times = GetDecodingTimes();
+            for (int i = 0; i < times.Length; i++)
             {
-                var next = i + 1 < samples.Count ? samples[i + 1].Time : end;
-                yield return checked((uint)(next - samples[i].Time));
+                var next = i + 1 < times.Length ? times[i + 1] : end;
+                yield return checked((uint)(next - times[i]));
             }
         }
+
+        // Samples are decoded in the stored order, one at each time at which a sample is displayed
+        private long[] GetDecodingTimes() => samples.Select(x => x.Time).Order().ToArray();
 
         private static List<(uint Count, uint Value)> GroupEqual(IEnumerable<uint> values)
         {

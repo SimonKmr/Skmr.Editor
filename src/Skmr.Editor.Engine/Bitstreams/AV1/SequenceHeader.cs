@@ -69,7 +69,7 @@
             {
                 reader.ReadBits(32); // num_units_in_display_tick
                 reader.ReadBits(32); // time_scale
-                if (reader.ReadFlag()) reader.SkipUvlc(); // equal_picture_interval
+                if (reader.ReadFlag()) reader.ReadExpGolomb(); // equal_picture_interval
 
                 decoderModelInfoPresent = reader.ReadFlag();
                 if (decoderModelInfoPresent)

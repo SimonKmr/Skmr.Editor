@@ -1,41 +1,43 @@
-﻿using Skmr.Editor.Engine.Bitstreams.AAC;
+﻿using Skmr.Editor.Engine.Containers.Formats;
 using System.Buffers.Binary;
 
 namespace Skmr.Editor.Engine.Containers.Mp4
 {
     /// <summary>
-    /// Writes an AV1 video track and an optional AAC track to an MP4 file.
+    /// Writes a video and an optional audio track to an MP4 file.
     /// Without any video frames the file stays empty.
     /// </summary>
     public class Mp4Writer : MediaContainerWriter
     {
-        //https://aomediacodec.github.io/av1-isobmff/
+        //ISO/IEC 14496-12
         private const int MediaDataHeaderSize = 16;
         private const uint MovieTimeScale = 1000;
 
         private readonly long start;
-        private readonly Mp4Track video;
-        private readonly Mp4Track audio;
+        private readonly Mp4Track videoTrack;
+        private readonly Mp4Track audioTrack;
         private long mediaDataStart;
 
-        /// <param name="audio">Configuration of the AAC encoder, null for videos without audio</param>
-        /// <param name="audioDelay">Delay of the AAC encoder in samples</param>
+        /// <param name="video">Codec of the video frames, AV1 by default</param>
+        /// <param name="audio">Codec of the audio frames, null for videos without audio</param>
         public Mp4Writer(
             Stream stream, int width, int height, int fpsNumerator, int fpsDenominator = 1,
-            AudioSpecificConfig? audio = null, int audioDelay = 1024)
-            : base(stream, width, height, fpsNumerator, fpsDenominator, audio, audioDelay)
+            IVideoFormat? video = null, IAudioFormat? audio = null)
+            : base(stream, width, height, fpsNumerator, fpsDenominator, video, audio)
         {
             start = stream.Position;
 
             // One video frame lasts FpsDenominator units
-            video = new Mp4Track(1, FpsNumerator);
-            this.audio = new Mp4Track(2, (uint)(audio?.SampleRate ?? 1));
+            videoTrack = new Mp4Track(1, FpsNumerator);
+            audioTrack = new Mp4Track(2, (uint)(audio?.SampleRate ?? 1));
         }
 
         protected override void WriteStart()
         {
             var builder = new AtomBuilder();
-            builder.Atom("ftyp", x => x.Text("isom").UInt32(512).Text("isom").Text("iso2").Text("av01").Text("mp41"));
+            builder.Atom("ftyp", x => x
+                .Text("isom").UInt32(512)
+                .Text("isom").Text("iso2").Text(Video.Mp4Brand ?? "").Text("mp41"));
             Stream.Write(builder.ToArray());
 
             // A size of 1 means that the 64 bit size follows, it is filled in at the end
@@ -50,11 +52,11 @@ namespace Skmr.Editor.Engine.Containers.Mp4
 
             if (packet.IsVideo)
             {
-                video.Add(offset, packet.Time * FpsDenominator, packet.Data, packet.IsKeyFrame);
+                videoTrack.Add(offset, packet.Time * FpsDenominator, packet.Data, packet.IsKeyFrame);
             }
             else
             {
-                audio.Add(offset, packet.Time, packet.Data, isKeyFrame: true);
+                audioTrack.Add(offset, packet.Time, packet.Data, isKeyFrame: true);
             }
         }
 
@@ -72,9 +74,10 @@ namespace Skmr.Editor.Engine.Containers.Mp4
 
         private byte[] CreateMovie()
         {
+            var audioDelay = Audio?.Delay ?? 0;
             var videoLength = (LastTimestamp + 1) * FpsDenominator;
-            var videoDuration = ToMovieTime(videoLength, video);
-            var audioDuration = ToMovieTime(Math.Max(0, AudioLength - AudioDelay), audio);
+            var videoDuration = ToMovieTime(videoLength, videoTrack);
+            var audioDuration = ToMovieTime(Math.Max(0, AudioLength - audioDelay), audioTrack);
             var duration = Math.Max(videoDuration, audioDuration);
 
             var builder = new AtomBuilder();
@@ -86,36 +89,37 @@ namespace Skmr.Editor.Engine.Containers.Mp4
                     .Zeros(10)
                     .Bytes(IdentityMatrix)
                     .Zeros(24)
-                    .UInt32(audio.Id + 1)); // next free track ID
+                    .UInt32(audioTrack.Id + 1)); // next free track ID
 
                 moov.Atom("trak", trak =>
                 {
-                    WriteTrackHeader(trak, video, videoDuration, volume: 0, Width, Height);
+                    WriteTrackHeader(trak, videoTrack, videoDuration, volume: 0, Width, Height);
+                    WriteEditList(trak, videoDuration, videoTrack.ReorderDelay);
                     trak.Atom("mdia", mdia =>
                     {
-                        WriteMediaHeader(mdia, video, videoLength, "vide", "VideoHandler");
+                        WriteMediaHeader(mdia, videoTrack, videoLength, "vide", "VideoHandler");
                         mdia.Atom("minf", minf =>
                         {
                             minf.FullAtom("vmhd", 0, 1, x => x.Zeros(8));
                             WriteDataReference(minf);
-                            video.WriteSampleTable(minf, videoLength, WriteVideoEntry);
+                            videoTrack.WriteSampleTable(minf, videoLength, WriteVideoEntry);
                         });
                     });
                 });
 
-                if (audio.IsEmpty) return;
+                if (audioTrack.IsEmpty) return;
                 moov.Atom("trak", trak =>
                 {
-                    WriteTrackHeader(trak, audio, audioDuration, volume: 0x0100, 0, 0);
-                    WriteEditList(trak, audioDuration, AudioDelay);
+                    WriteTrackHeader(trak, audioTrack, audioDuration, volume: 0x0100, 0, 0);
+                    WriteEditList(trak, audioDuration, audioDelay);
                     trak.Atom("mdia", mdia =>
                     {
-                        WriteMediaHeader(mdia, audio, AudioLength, "soun", "SoundHandler");
+                        WriteMediaHeader(mdia, audioTrack, AudioLength, "soun", "SoundHandler");
                         mdia.Atom("minf", minf =>
                         {
                             minf.FullAtom("smhd", 0, 0, x => x.Zeros(4));
                             WriteDataReference(minf);
-                            audio.WriteSampleTable(minf, AudioLength, WriteAudioEntry);
+                            audioTrack.WriteSampleTable(minf, AudioLength, WriteAudioEntry);
                         });
                     });
                 });
@@ -199,7 +203,7 @@ namespace Skmr.Editor.Engine.Containers.Mp4
 
         private void WriteVideoEntry(AtomBuilder stsd)
         {
-            stsd.Atom("av01", x => x
+            stsd.Atom(Video.Mp4SampleEntry, x => x
                 .Zeros(6)
                 .UInt16(1) // data reference index
                 .Zeros(16)
@@ -212,13 +216,13 @@ namespace Skmr.Editor.Engine.Containers.Mp4
                 .Zeros(32) // compressor name
                 .UInt16(24) // depth
                 .UInt16(0xFFFF) // no color table
-                .Atom("av1C", av1C => av1C.Bytes(VideoConfiguration)));
+                .Bytes(Video.CreateMp4Configuration()));
         }
 
         private void WriteAudioEntry(AtomBuilder stsd)
         {
             var sampleRate = (uint)Audio!.SampleRate;
-            stsd.Atom("mp4a", x => x
+            stsd.Atom(Audio.Mp4SampleEntry, x => x
                 .Zeros(6)
                 .UInt16(1) // data reference index
                 .Zeros(8)
@@ -226,29 +230,7 @@ namespace Skmr.Editor.Engine.Containers.Mp4
                 .UInt16(16) // bits per sample
                 .Zeros(4)
                 .UInt32(sampleRate <= ushort.MaxValue ? sampleRate << 16 : 0) // higher rates do not fit
-                .FullAtom("esds", 0, 0, esds => esds.Bytes(CreateElementaryStreamDescriptor(Audio.ToArray()))));
-        }
-
-        // ISO/IEC 14496-1, each descriptor consists of a tag, its size and the content
-        private static byte[] CreateElementaryStreamDescriptor(byte[] config)
-        {
-            const int elementaryStream = 3, decoderConfig = 4, decoderSpecificInfo = 5, syncLayer = 6;
-
-            var specific = new AtomBuilder().Byte(decoderSpecificInfo).Byte(config.Length).Bytes(config).ToArray();
-            var decoder = new AtomBuilder()
-                .Byte(decoderConfig).Byte(13 + specific.Length)
-                .Byte(0x40) // MPEG-4 audio
-                .Byte(0x15) // audio stream
-                .Zeros(3 + 4 + 4) // buffer size and bitrates are unknown
-                .Bytes(specific)
-                .ToArray();
-
-            return new AtomBuilder()
-                .Byte(elementaryStream).Byte(3 + decoder.Length + 3)
-                .Zeros(3)
-                .Bytes(decoder)
-                .Byte(syncLayer).Byte(1).Byte(2) // predefined for MP4
-                .ToArray();
+                .Bytes(Audio.CreateMp4Configuration()));
         }
     }
 }

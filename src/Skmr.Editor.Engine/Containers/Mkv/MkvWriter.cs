@@ -1,16 +1,16 @@
-﻿using Skmr.Editor.Engine.Bitstreams.AAC;
+﻿using Skmr.Editor.Engine.Containers.Formats;
 using System.Buffers.Binary;
 
 namespace Skmr.Editor.Engine.Containers.Mkv
 {
     /// <summary>
-    /// Writes an AV1 video track and an optional AAC track to a Matroska file.
+    /// Writes a video and an optional audio track to a Matroska file.
     /// Without any video frames the file stays empty.
     /// </summary>
     public class MkvWriter : MediaContainerWriter
     {
         //https://www.matroska.org/technical/elements.html
-        //https://github.com/ietf-wg-cellar/matroska-specification/blob/master/codec/av1.md
+        //https://www.matroska.org/technical/codec_specs.html
         private const int VideoTrack = 1;
         private const int AudioTrack = 2;
         private const uint NanosecondsPerTick = 1_000_000;
@@ -26,12 +26,12 @@ namespace Skmr.Editor.Engine.Containers.Mkv
         private EbmlBuilder? cluster;
         private long clusterTime;
 
-        /// <param name="audio">Configuration of the AAC encoder, null for videos without audio</param>
-        /// <param name="audioDelay">Delay of the AAC encoder in samples</param>
+        /// <param name="video">Codec of the video frames, AV1 by default</param>
+        /// <param name="audio">Codec of the audio frames, null for videos without audio</param>
         public MkvWriter(
             Stream stream, int width, int height, int fpsNumerator, int fpsDenominator = 1,
-            AudioSpecificConfig? audio = null, int audioDelay = 1024)
-            : base(stream, width, height, fpsNumerator, fpsDenominator, audio, audioDelay)
+            IVideoFormat? video = null, IAudioFormat? audio = null)
+            : base(stream, width, height, fpsNumerator, fpsDenominator, video, audio)
         {
             start = stream.Position;
         }
@@ -91,6 +91,8 @@ namespace Skmr.Editor.Engine.Containers.Mkv
         {
             return (samples * TicksPerSecond + Audio!.SampleRate / 2) / Audio.SampleRate;
         }
+
+        private ulong ToNanoseconds(int samples) => (ulong)samples * 1_000_000_000 / (ulong)Audio!.SampleRate;
 
         private void WriteCluster()
         {
@@ -153,7 +155,7 @@ namespace Skmr.Editor.Engine.Containers.Mkv
             var duration = ToTicks(LastTimestamp + 1);
             if (Audio is not null)
             {
-                duration = Math.Max(duration, ToAudioTicks(Math.Max(0, AudioLength - AudioDelay)));
+                duration = Math.Max(duration, ToAudioTicks(Math.Max(0, AudioLength - Audio.Delay)));
             }
 
             return new EbmlBuilder().Master(ElementId.Info, x => x
@@ -171,17 +173,18 @@ namespace Skmr.Editor.Engine.Containers.Mkv
             {
                 tracks.Master(ElementId.TrackEntry, x => WriteTrackStart(x, VideoTrack, MkvTrackType.Video)
                     .UInt(ElementId.DefaultDuration, Math.Max(1, frameDuration))
-                    .Text(ElementId.CodecId, "V_AV1")
-                    .Binary(ElementId.CodecPrivate, VideoConfiguration)
+                    .Text(ElementId.CodecId, Video.MatroskaCodecId)
+                    .Binary(ElementId.CodecPrivate, Video.CreateMatroskaConfiguration())
                     .Master(ElementId.Video, video => video
                         .UInt(ElementId.PixelWidth, Width)
                         .UInt(ElementId.PixelHeight, Height)));
 
                 if (Audio is null) return;
                 tracks.Master(ElementId.TrackEntry, x => WriteTrackStart(x, AudioTrack, MkvTrackType.Audio)
-                    .Text(ElementId.CodecId, "A_AAC")
-                    .Binary(ElementId.CodecPrivate, Audio.ToArray())
-                    .UInt(ElementId.CodecDelay, (ulong)AudioDelay * 1_000_000_000 / (ulong)Audio.SampleRate)
+                    .Text(ElementId.CodecId, Audio.MatroskaCodecId)
+                    .Binary(ElementId.CodecPrivate, Audio.CreateMatroskaConfiguration())
+                    .UInt(ElementId.CodecDelay, ToNanoseconds(Audio.Delay))
+                    .UInt(ElementId.SeekPreRoll, ToNanoseconds(Audio.SeekPreRoll))
                     .Master(ElementId.Audio, audio => audio
                         .Float(ElementId.SamplingFrequency, Audio.SampleRate)
                         .UInt(ElementId.Channels, (ulong)Audio.Channels)));

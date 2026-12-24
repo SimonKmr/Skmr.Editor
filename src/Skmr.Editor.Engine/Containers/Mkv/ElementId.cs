@@ -39,6 +39,7 @@
         CodecId = 0x86,
         CodecPrivate = 0x63A2,
         CodecDelay = 0x56AA,
+        SeekPreRoll = 0x56BB,
         Video = 0xE0,
         PixelWidth = 0xB0,
         PixelHeight = 0xBA,

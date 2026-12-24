@@ -1,5 +1,4 @@
-﻿using Skmr.Editor.Engine.Bitstreams.AAC;
-using Skmr.Editor.Engine.Bitstreams.AV1;
+﻿using Skmr.Editor.Engine.Containers.Formats;
 
 namespace Skmr.Editor.Engine.Containers
 {
@@ -15,28 +14,23 @@ namespace Skmr.Editor.Engine.Containers
 
         private readonly Queue<Packet> videoPackets = new();
         private readonly Queue<Packet> audioPackets = new();
-        private TemporalUnit? firstUnit;
+        private bool hasVideo;
         private bool isStarted;
 
-        protected AudioSpecificConfig? Audio { get; }
-
-        /// <summary>Samples at the beginning of the audio that are not played</summary>
-        protected int AudioDelay { get; }
+        protected IVideoFormat Video { get; }
+        protected IAudioFormat? Audio { get; }
+        protected override bool CanReorderFrames => Video.CanReorderFrames;
 
         /// <summary>Samples per channel that were written so far</summary>
         protected long AudioLength { get; private set; }
 
-        /// <summary>AV1CodecConfigurationRecord, known when the first packet is stored</summary>
-        protected byte[] VideoConfiguration => firstUnit!.CreateCodecConfiguration();
-
         protected MediaContainerWriter(
             Stream stream, int width, int height, int fpsNumerator, int fpsDenominator,
-            AudioSpecificConfig? audio, int audioDelay)
+            IVideoFormat? video, IAudioFormat? audio)
             : base(stream, width, height, fpsNumerator, fpsDenominator)
         {
-            ArgumentOutOfRangeException.ThrowIfNegative(audioDelay);
+            Video = video ?? new Av1Format();
             Audio = audio;
-            AudioDelay = audioDelay;
         }
 
         public void WriteAudio(ReadOnlySpan<byte> data)
@@ -45,27 +39,28 @@ namespace Skmr.Editor.Engine.Containers
             if (Audio is null) throw new InvalidOperationException("The file was created without an audio track");
             if (data.IsEmpty) throw new ArgumentException("The audio frame is empty", nameof(data));
 
+            var duration = Audio.GetDuration(data);
             audioPackets.Enqueue(new Packet(false, AudioLength, data.ToArray(), true));
-            AudioLength += Audio.FrameSize;
+            AudioLength += duration;
             StorePackets(isComplete: false);
         }
 
         protected override void AppendFrame(long timestamp, ReadOnlySpan<byte> data)
         {
-            var unit = new TemporalUnit(data);
-            if (firstUnit is null)
+            var sample = Video.Read(data);
+            if (!hasVideo && !sample.IsKeyFrame)
             {
-                if (!unit.IsKeyFrame) throw new InvalidDataException("The first frame has to be an AV1 key frame");
-                firstUnit = unit;
+                throw new InvalidDataException("The first frame has to be a key frame");
             }
 
-            videoPackets.Enqueue(new Packet(true, timestamp, unit.Data, unit.IsKeyFrame));
+            hasVideo = true;
+            videoPackets.Enqueue(new Packet(true, timestamp, sample.Data, sample.IsKeyFrame));
             StorePackets(isComplete: false);
         }
 
         protected sealed override void Complete()
         {
-            if (firstUnit is null) return;
+            if (!hasVideo) return;
 
             StorePackets(isComplete: true);
             WriteEnd();
@@ -102,7 +97,7 @@ namespace Skmr.Editor.Engine.Containers
             if (audioPackets.Count == 0) return true;
 
             var videoTime = (double)videoPackets.Peek().Time * FpsDenominator / FpsNumerator;
-            var audioTime = (double)(audioPackets.Peek().Time - AudioDelay) / Audio!.SampleRate;
+            var audioTime = (double)(audioPackets.Peek().Time - Audio!.Delay) / Audio.SampleRate;
             return videoTime <= audioTime;
         }
     }
