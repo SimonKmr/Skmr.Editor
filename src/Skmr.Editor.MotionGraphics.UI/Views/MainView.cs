@@ -9,6 +9,7 @@ using Skmr.Editor.MotionGraphics.UI.ViewModels;
 using Skmr.Editor.MotionGraphics.UI.Views.Videos;
 using Skmr.Editor.UI.Components;
 using Skmr.Editor.UI.Components.Controls;
+using Skmr.Editor.UI.Components.Text;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -36,10 +37,13 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             this.vm = vm;
             playButton = Palette.CreateButton("▶", "Play or stop (Space)", vm.Playback.TogglePlaying);
 
+            var script = new ScriptControl(vm.Script);
+
             // New areas only have to be added here and to the enum
             AreaItem[] areas =
             [
                 new(Area.Workspaces, "Workspaces", "M0,0 M20,20 M2,3 H18 V17 H2 Z M2,8 H18 M8,8 V17", new WorkspacesControl(vm.Workspaces), IsFullSize: true),
+                new(Area.Script, "Script", "M0,0 M20,20 M4,2 H16 V18 H4 Z M7,6 H13 M7,10 H13 M7,14 H11", script, IsFullSize: true),
                 new(Area.Videos, "Videos", "M0,0 M20,20 M2,3 H18 V17 H2 Z M8,7 L13,10 L8,13 Z", new VideosControl(vm.Videos), IsFullSize: true),
                 new(Area.MotionGraphics, "Motion Graphics", "M0,0 M20,20 M2,2 H8 V8 H2 Z M2,12 H8 V18 H2 Z M12,2 H18 V8 H12 Z M15,12 V18 M12,15 H18", new MotionGraphicsControl(vm)),
                 new(Area.Export, "Export", "M0,0 M20,20 M10,13 V2 M6,6 L10,2 L14,6 M3,11 V18 H17 V11", new ExportControl(vm.Document, vm.Export)),
@@ -83,6 +87,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 transport.IsVisible = !isFullSize;
                 foreach (var item in compositionItems) item.IsEnabled = !isFullSize;
                 areaBar.RowSpan(isFullSize ? 3 : 1);
+                if (vm.OpenArea == Area.Script) script.FocusEditor();
             }
             vm.OpenAreaChanged += UpdateArea;
             UpdateArea();
@@ -177,12 +182,14 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             var isCommand = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
             var isShift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
             var isAlt = e.KeyModifiers.HasFlag(KeyModifiers.Alt);
+            // AltGr is reported as Ctrl and Alt, but only writes characters
+            if (isCommand && isAlt) return;
 
             Action? action = isCommand ? GetFileCommand(e.Key, isShift) : null;
 
             // Everything else belongs to the control in which text is entered or an item is chosen
             var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
-            if (focused is not (TextBox or ComboBox or ComboBoxItem or MenuItem))
+            if (focused is not (TextBox or TextEditor or ComboBox or ComboBoxItem or MenuItem))
             {
                 action ??= isCommand ? GetUndoCommand(e.Key, isShift) : null;
                 if (vm.OpenArea == Area.Videos) action ??= isCommand ? null : GetVideosCommand(e.Key, isShift);
@@ -270,7 +277,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
         /// <summary>Completes the input in a text box, which otherwise only happens when it loses the focus.</summary>
         private void CompleteInput()
         {
-            Window.FocusManager?.ClearFocus();
+            // The text of an editor is already complete, so that writing can go on after saving
+            if (Window.FocusManager?.GetFocusedElement() is not TextEditor) Window.FocusManager?.ClearFocus();
             vm.Document.Commit();
         }
 
