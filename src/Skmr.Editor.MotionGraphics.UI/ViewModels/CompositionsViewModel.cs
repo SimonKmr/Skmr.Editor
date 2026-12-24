@@ -57,13 +57,27 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             interrupted = null;
         }
 
+        /// <summary>Opens the composition that was changed by undo or redo if it is not the current one, otherwise nothing would seem to happen.</summary>
+        public void ShowRestored(Project old)
+        {
+            if (old.Templates.Count != Project.Templates.Count || (old.Width, old.Height, old.Fps) != (Project.Width, Project.Height, Project.Fps)) return;
+
+            Composition[] before = [old.Main, .. old.Templates];
+            var changed = All.Where((x, i) => DocumentViewModel.SaveContent(x) != DocumentViewModel.SaveContent(before[i])).ToArray();
+            if (changed.Length == 1) Open(changed[0]);
+        }
+
         public void Create() => Add(new Composition(Project.GetFreeName(DefaultName)) { Length = Math.Min(Project.Fps * DefaultSeconds, Project.MaximumLength) });
 
-        public void Duplicate() => Add(Project.LoadComposition(Project.SaveComposition(Current), Project.GetFreeName(Current.Name)));
+        public void Duplicate()
+        {
+            document.CompleteInput();
+            Add(Project.LoadComposition(Project.SaveComposition(Current), Project.GetFreeName(Current.Name)));
+        }
 
         private void Add(Composition composition)
         {
-            document.Commit();
+            document.CompleteInput();
             Project.Templates.Add(composition);
             document.Commit();
             Open(composition);
@@ -73,7 +87,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public void Delete()
         {
             if (IsVideo) return;
-            document.Commit();
+            document.CompleteInput();
             var composition = Current;
             // Another one can get the same name later
             foreach (var block in BlockKinds.All.Where(IsUsedFor)) Project.BlockTemplates[block] = "";

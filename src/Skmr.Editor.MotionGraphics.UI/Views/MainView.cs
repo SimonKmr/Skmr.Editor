@@ -88,6 +88,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 foreach (var item in compositionItems) item.IsEnabled = !isFullSize;
                 areaBar.RowSpan(isFullSize ? 3 : 1);
             }
+            vm.Document.InputCompleting += () => TopLevel.GetTopLevel(this)?.FocusManager?.ClearFocus();
             vm.OpenAreaChanged += UpdateArea;
             UpdateArea();
 

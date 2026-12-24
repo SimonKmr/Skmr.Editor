@@ -48,6 +48,12 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             Timeline = new(Document, Playback);
             Keyframes = new(Document, Playback, Layers, Timeline);
             Export = new(Document);
+
+            // Last, so that all others already know the restored project
+            Document.Restored += old =>
+            {
+                if (OpenArea is Area.MotionGraphics or null) Compositions.ShowRestored(old);
+            };
         }
 
         public void Open(Area? area)
