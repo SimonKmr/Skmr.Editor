@@ -14,7 +14,10 @@ namespace Skmr.Editor.MotionGraphics.Elements
         [JsonProperty] public IAttribute<AByte> Alpha { get; set; }
         [JsonProperty] public IAttribute<Vec2D> Position { get; set; }
 
-        /// <summary>In percent of the size of the file</summary>
+        /// <summary>The picture becomes as large as possible inside of it, 0 for the size of the file</summary>
+        [JsonProperty] public IAttribute<Vec2D> Size { get; set; }
+
+        /// <summary>In percent</summary>
         [JsonProperty] public IAttribute<AFloat> Scale { get; set; }
 
         [JsonProperty] public HorizontalAlignment HorizontalAlignment { get; set; } = HorizontalAlignment.Right;
@@ -28,6 +31,7 @@ namespace Skmr.Editor.MotionGraphics.Elements
         {
             Alpha = new InterpolatedAttribute<AByte>();
             Position = new InterpolatedAttribute<Vec2D>();
+            Size = new StaticAttribute<Vec2D>(new Vec2D(0, 0));
             Scale = new StaticAttribute<AFloat>(new AFloat(100));
         }
 
@@ -53,6 +57,8 @@ namespace Skmr.Editor.MotionGraphics.Elements
             if (image is null) return;
 
             var scale = Scale.GetFrame(frame).value / 100;
+            var size = Size.GetFrame(frame);
+            if (size.x > 0 && size.y > 0) scale *= Math.Min(size.x / image.Width, size.y / image.Height);
             if (scale <= 0) return;
 
             using var paint = new SKPaint();

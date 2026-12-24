@@ -38,7 +38,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             timer.Stop();
             sound.ErrorChanged += () => SoundErrorChanged?.Invoke();
 
-            document.Opened += () =>
+            document.CompositionOpened += () =>
             {
                 if (IsPlaying) TogglePlaying();
                 CurrentFrame = 0;

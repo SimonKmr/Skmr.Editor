@@ -1,0 +1,72 @@
+﻿using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Enumeration;
+using System.Linq;
+using System.Text;
+
+namespace Skmr.Editor.MotionGraphics.UI.Import
+{
+    /// <param name="Path">Complete path of the file</param>
+    /// <param name="Folder">Inside of the opened folder, empty for the folder itself</param>
+    public record SourceFile(string Path, string Folder, FileKind Kind)
+    {
+        public string Name { get; } = System.IO.Path.GetFileName(Path);
+    }
+
+    /// <summary>
+    /// A folder with scripts and the files that belong to them, for example a vault of Obsidian. Nothing in it is changed.
+    /// </summary>
+    public class SourceFolder
+    {
+        private readonly Dictionary<string, List<SourceFile>> files;
+
+        public string Path { get; }
+
+        /// <summary>Only the ones that can be used</summary>
+        public IReadOnlyList<SourceFile> Files { get; }
+
+        /// <summary>Reads the names of all files, which takes a moment in large folders.</summary>
+        public SourceFolder(string path)
+        {
+            Path = System.IO.Path.GetFullPath(path);
+            Files = FindFiles(Path).Where(x => x.Kind != FileKind.Other).ToArray();
+            files = Files.GroupBy(x => GetKey(System.IO.Path.GetFileName(x.Path))).ToDictionary(x => x.Key, x => x.ToList());
+        }
+
+        private static IEnumerable<SourceFile> FindFiles(string root)
+        {
+            var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, MaxRecursionDepth = 32, AttributesToSkip = 0 };
+            return new FileSystemEnumerable<SourceFile>(root, (ref FileSystemEntry entry) => new SourceFile(
+                entry.ToFullPath(),
+                System.IO.Path.GetRelativePath(root, entry.Directory.ToString()) is var folder and not "." ? folder.Replace('\\', '/') : "",
+                FileKinds.Get(entry.FileName.ToString())), options)
+            {
+                ShouldIncludePredicate = (ref FileSystemEntry entry) => !entry.IsDirectory && !entry.FileName.StartsWith("."),
+                // Settings and deleted notes
+                ShouldRecursePredicate = (ref FileSystemEntry entry) => !entry.FileName.StartsWith("."),
+            };
+        }
+
+        /// <summary>
+        /// Finds the file of a link. The name is enough, like in Obsidian it does not matter in which folder the file is.
+        /// </summary>
+        /// <param name="folder">The one of the script, it is preferred if there are several files with the same name</param>
+        public SourceFile? Find(string link, string folder = "")
+        {
+            var parts = link.Replace('\\', '/').Split('/', StringSplitOptions.RemoveEmptyEntries).Where(x => x is not ("." or "..")).ToArray();
+            if (parts.Length == 0 || !files.TryGetValue(GetKey(parts[^1]), out var found)) return null;
+
+            var linkFolder = GetKey(string.Join('/', parts[..^1]));
+            return found
+                .Where(x => linkFolder == "" || ("/" + GetKey(x.Folder)).EndsWith("/" + linkFolder))
+                .OrderByDescending(x => GetKey(x.Folder) == linkFolder && linkFolder != "")
+                .ThenByDescending(x => x.Folder == folder)
+                .ThenBy(x => x.Folder.Length)
+                .FirstOrDefault();
+        }
+
+        // macOS stores umlauts in another way than they are typed
+        private static string GetKey(string name) => name.Normalize(NormalizationForm.FormC).ToLowerInvariant();
+    }
+}
