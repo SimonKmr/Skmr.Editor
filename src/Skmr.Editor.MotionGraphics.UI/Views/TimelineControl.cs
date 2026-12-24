@@ -36,8 +36,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 VerticalAlignment = VerticalAlignment.Center,
             };
             ruler = new Ruler(vm, scale);
-            header = new TimelineHeader(vm);
-            track = new Track(vm, scale);
+            var order = new LayerOrder(vm);
+            header = new TimelineHeader(vm, order);
+            track = new Track(vm, scale, order);
 
             zoom = new Slider { Minimum = 0, Maximum = 1, Width = 140, Margin = new(6, -24, 6, -8), Focusable = false, VerticalAlignment = VerticalAlignment.Center };
             ToolTip.SetTip(zoom, "Zoom (Alt + mouse wheel)");
@@ -55,7 +56,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             var rows = new ScrollViewer
             {
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                Content = CreateGrid().With(header.Col(0), track.Col(1)),
+                Content = CreateGrid().With(header.Col(0), track.Col(1), order.Col(0).ColSpan(2)),
             };
             // The empty area below the rows also belongs to the track
             rows.SizeChanged += (_, e) => track.MinHeight = e.NewSize.Height;

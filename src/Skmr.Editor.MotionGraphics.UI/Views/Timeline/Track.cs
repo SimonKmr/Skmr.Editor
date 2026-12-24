@@ -23,10 +23,11 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
         private const double DragThreshold = 3;
         private const double SnapDistance = 8;
 
-        private enum DragMode { None, Keyframes, Selection, Layer, LayerStart, LayerEnd }
+        private enum DragMode { None, Keyframes, Selection, Layer, LayerStart, LayerEnd, LayerOrder }
 
         private readonly MainViewModel vm;
         private readonly TimelineScale scale;
+        private readonly LayerOrder order;
         private TimelineRow[] rows = [];
 
         private DragMode mode;
@@ -42,10 +43,11 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
         private int originalStart;
         private int originalEnd;
 
-        public Track(MainViewModel vm, TimelineScale scale)
+        public Track(MainViewModel vm, TimelineScale scale, LayerOrder order)
         {
             this.vm = vm;
             this.scale = scale;
+            this.order = order;
             ClipToBounds = true;
             Focusable = true;
         }
@@ -274,6 +276,19 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
             }
 
             var distance = position - pressed;
+            if (mode == DragMode.Layer && !isMoved && Math.Abs(distance.Y) > Math.Abs(distance.X))
+            {
+                // Vertically the bar changes the order instead of the time
+                if (Math.Abs(distance.Y) < LayerOrder.DragThreshold) return;
+                mode = DragMode.LayerOrder;
+                order.Start(pressedLayer!);
+            }
+            if (mode == DragMode.LayerOrder)
+            {
+                order.Move(position.Y);
+                return;
+            }
+
             isMoved |= Math.Abs(distance.X) >= DragThreshold || mode == DragMode.Selection && Math.Abs(distance.Y) >= DragThreshold;
             if (!isMoved) return;
 
@@ -342,6 +357,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
                 if (e.KeyModifiers == KeyModifiers.None) vm.Keyframes.Select([pressedKeyframe!]);
                 else if (wasSelected) vm.Keyframes.ToggleSelection(pressedKeyframe!);
             }
+            if (mode == DragMode.LayerOrder) order.Drop();
             CompleteDrag();
         }
 
@@ -354,6 +370,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
         private void CompleteDrag()
         {
             var completed = mode;
+            if (completed == DragMode.LayerOrder) order.Cancel();
             mode = DragMode.None;
             if (isMoved)
             {

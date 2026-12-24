@@ -41,17 +41,17 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public Layer Add(string type)
         {
             var layer = document.Project.CreateLayer(type);
-            Insert(layer, Selected is null ? 0 : document.Project.Layers.IndexOf(Selected));
+            AddAt(Selected is null ? 0 : document.Project.Layers.IndexOf(Selected), layer);
             return layer;
         }
 
         public void Duplicate()
         {
             if (Selected is null) return;
-            Insert(document.Project.LoadLayer(Project.SaveLayer(Selected)), document.Project.Layers.IndexOf(Selected));
+            AddAt(document.Project.Layers.IndexOf(Selected), document.Project.LoadLayer(Project.SaveLayer(Selected)));
         }
 
-        private void Insert(Layer layer, int index)
+        private void AddAt(int index, Layer layer)
         {
             layer.Name = GetFreeName(layer.Name);
             document.Project.Layers.Insert(Math.Max(0, index), layer);
@@ -89,11 +89,23 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             if (Selected is null) return;
 
             var index = document.Project.Layers.IndexOf(Selected);
-            var target = Math.Clamp(index + offset, 0, document.Project.Layers.Count - 1);
+            MoveTo(Selected, Math.Max(0, offset > 0 ? index + offset + 1 : index + offset));
+        }
+
+        /// <summary>Changes the order of the layers.</summary>
+        /// <param name="target">The layer is placed in front of the one that has this index now</param>
+        public void MoveTo(Layer layer, int target)
+        {
+            var layers = document.Project.Layers;
+            var index = layers.IndexOf(layer);
+            if (index < 0) return;
+
+            if (target > index) target--;
+            target = Math.Min(target, layers.Count - 1);
             if (target == index) return;
 
-            document.Project.Layers.RemoveAt(index);
-            document.Project.Layers.Insert(target, Selected);
+            layers.RemoveAt(index);
+            layers.Insert(target, layer);
             document.Commit();
             document.Notify(Change.Values | Change.Structure);
         }

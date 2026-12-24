@@ -15,10 +15,16 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
     internal class TimelineHeader : StackPanel
     {
         private readonly MainViewModel vm;
+        private readonly LayerOrder order;
         private readonly List<Action> refreshActions = [];
 
-        public TimelineHeader(MainViewModel vm)
+        // The layer that can be dragged since the mouse was pressed
+        private Layer? pressedLayer;
+        private Point pressed;
+
+        public TimelineHeader(MainViewModel vm, LayerOrder order)
         {
+            this.order = order;
             this.vm = vm;
             Background = Palette.Background;
         }
@@ -64,6 +70,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
             panel.PointerPressed += (_, e) =>
             {
                 vm.Layers.Select(layer);
+                pressedLayer = e.ClickCount == 1 && e.GetCurrentPoint(this).Properties.IsLeftButtonPressed ? layer : null;
+                pressed = e.GetPosition(this);
                 if (e.ClickCount == 2) Rename(panel, name, layer);
             };
 
@@ -73,6 +81,32 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
                 panel.Background = layer == vm.Layers.Selected ? Palette.Selected : Brushes.Transparent;
             });
             return panel;
+        }
+
+        protected override void OnPointerMoved(PointerEventArgs e)
+        {
+            base.OnPointerMoved(e);
+            var y = e.GetPosition(this).Y;
+            if (pressedLayer is not null && Math.Abs(y - pressed.Y) >= LayerOrder.DragThreshold)
+            {
+                order.Start(pressedLayer);
+                pressedLayer = null;
+            }
+            order.Move(y);
+        }
+
+        protected override void OnPointerReleased(PointerReleasedEventArgs e)
+        {
+            base.OnPointerReleased(e);
+            pressedLayer = null;
+            order.Drop();
+        }
+
+        protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+        {
+            base.OnPointerCaptureLost(e);
+            pressedLayer = null;
+            order.Cancel();
         }
 
         private void Rename(DockPanel panel, TextBlock name, Layer layer)
