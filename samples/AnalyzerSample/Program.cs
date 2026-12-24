@@ -1,5 +1,4 @@
-﻿using Skmr.Editor.Analyzer.ComputerVision;
-using Skmr.Editor.Analyzer.Evaluation;
+﻿using Skmr.Editor.Analyzer.Video;
 using Skmr.Editor.Data.Analysis;
 using Skmr.Editor.Director.Rules;
 using Skmr.Editor.Engine.Video;

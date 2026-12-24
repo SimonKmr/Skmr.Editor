@@ -1,10 +1,9 @@
-﻿using Skmr.Editor.Analyzer.ComputerVision;
-using Skmr.Editor.Data;
+﻿using Skmr.Editor.Data;
 using Skmr.Editor.Data.Analysis;
 using Skmr.Editor.Data.Colors;
 using Skmr.Editor.Engine.Video;
 
-namespace Skmr.Editor.Analyzer.Evaluation
+namespace Skmr.Editor.Analyzer.Video
 {
     /// <summary>
     /// Hooks into the engine and collects the features and measurements of every picture that it supplies.

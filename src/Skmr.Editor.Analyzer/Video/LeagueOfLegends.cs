@@ -5,7 +5,7 @@ using Skmr.Editor.Data;
 using Skmr.Editor.Data.Analysis;
 using System.Drawing;
 
-namespace Skmr.Editor.Analyzer.ComputerVision
+namespace Skmr.Editor.Analyzer.Video
 {
     public class LeagueOfLegends : IVision
     {

@@ -1,7 +1,7 @@
 ﻿using Skmr.Editor.Data;
 using Skmr.Editor.Data.Colors;
 
-namespace Skmr.Editor.Analyzer.ComputerVision
+namespace Skmr.Editor.Analyzer.Video
 {
     /// <summary>
     /// How much the picture changed since the previous one, in percent of the brightness. About 0 for a camera that

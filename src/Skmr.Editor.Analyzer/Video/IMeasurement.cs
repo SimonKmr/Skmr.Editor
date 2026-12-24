@@ -1,7 +1,7 @@
 ﻿using Skmr.Editor.Data;
 using Skmr.Editor.Data.Colors;
 
-namespace Skmr.Editor.Analyzer.ComputerVision
+namespace Skmr.Editor.Analyzer.Video
 {
     /// <summary>
     /// Describes a whole picture with a number, in contrast to <see cref="IVision"/>, which finds things at certain positions.
