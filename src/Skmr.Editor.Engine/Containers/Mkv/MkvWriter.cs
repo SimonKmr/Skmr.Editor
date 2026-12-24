@@ -1,16 +1,18 @@
-﻿using Skmr.Editor.Engine.Bitstreams.AV1;
+﻿using Skmr.Editor.Engine.Bitstreams.AAC;
 using System.Buffers.Binary;
 
 namespace Skmr.Editor.Engine.Containers.Mkv
 {
     /// <summary>
-    /// Writes a single AV1 video track to a Matroska file. Without any frames the file stays empty.
+    /// Writes an AV1 video track and an optional AAC track to a Matroska file.
+    /// Without any video frames the file stays empty.
     /// </summary>
-    public class MkvWriter : VideoContainerWriter
+    public class MkvWriter : MediaContainerWriter
     {
         //https://www.matroska.org/technical/elements.html
         //https://github.com/ietf-wg-cellar/matroska-specification/blob/master/codec/av1.md
-        private const int TrackNumber = 1;
+        private const int VideoTrack = 1;
+        private const int AudioTrack = 2;
         private const uint NanosecondsPerTick = 1_000_000;
         private const int TicksPerSecond = 1000;
         private const int MaxClusterDuration = 5 * TicksPerSecond;
@@ -23,55 +25,50 @@ namespace Skmr.Editor.Engine.Containers.Mkv
         private long segmentDataStart;
         private EbmlBuilder? cluster;
         private long clusterTime;
-        private byte[]? codecPrivate;
 
-        public MkvWriter(Stream stream, int width, int height, int fpsNumerator, int fpsDenominator = 1)
-            : base(stream, width, height, fpsNumerator, fpsDenominator)
+        /// <param name="audio">Configuration of the AAC encoder, null for videos without audio</param>
+        /// <param name="audioDelay">Delay of the AAC encoder in samples</param>
+        public MkvWriter(
+            Stream stream, int width, int height, int fpsNumerator, int fpsDenominator = 1,
+            AudioSpecificConfig? audio = null, int audioDelay = 1024)
+            : base(stream, width, height, fpsNumerator, fpsDenominator, audio, audioDelay)
         {
             start = stream.Position;
         }
 
-        protected override void AppendFrame(long timestamp, ReadOnlySpan<byte> data)
+        protected override void WriteStart()
         {
-            var unit = new TemporalUnit(data);
+            WriteFileStart(segmentSize: null, cuesPosition: 0);
+        }
 
-            if (codecPrivate is null)
-            {
-                if (!unit.IsKeyFrame)
-                {
-                    throw new InvalidDataException("The first frame has to be an AV1 key frame");
-                }
+        protected override void WritePacket(Packet packet)
+        {
+            var time = packet.IsVideo ? ToTicks(packet.Time) : ToAudioTicks(packet.Time);
+            var isCue = packet.IsVideo && packet.IsKeyFrame;
 
-                codecPrivate = unit.CreateCodecConfiguration();
-                WriteFileStart(segmentSize: null, cuesPosition: 0);
-            }
-
-            var time = ToTicks(timestamp);
-            if (cluster is null || unit.IsKeyFrame || time - clusterTime > MaxClusterDuration)
+            if (cluster is null || isCue || time - clusterTime > MaxClusterDuration)
             {
                 WriteCluster();
 
                 cluster = new EbmlBuilder().UInt(ElementId.Timestamp, (ulong)time);
                 clusterTime = time;
 
-                if (unit.IsKeyFrame)
+                if (isCue)
                 {
                     cues.Add(new Cue(time, Stream.Position - segmentDataStart));
                 }
             }
 
-            var block = new byte[4 + unit.Data.Length];
-            block[0] = 0x80 | TrackNumber;
+            var block = new byte[4 + packet.Data.Length];
+            block[0] = (byte)(0x80 | (packet.IsVideo ? VideoTrack : AudioTrack));
             BinaryPrimitives.WriteInt16BigEndian(block.AsSpan(1), (short)(time - clusterTime));
-            block[3] = (byte)(unit.IsKeyFrame ? 0x80 : 0);
-            unit.Data.CopyTo(block, 4);
+            block[3] = (byte)(packet.IsKeyFrame ? 0x80 : 0);
+            packet.Data.CopyTo(block, 4);
             cluster.Binary(ElementId.SimpleBlock, block);
         }
 
-        protected override void Complete()
+        protected override void WriteEnd()
         {
-            if (codecPrivate is null) return;
-
             WriteCluster();
 
             var cuesPosition = Stream.Position - segmentDataStart;
@@ -87,6 +84,12 @@ namespace Skmr.Editor.Engine.Containers.Mkv
         private long ToTicks(long timestamp)
         {
             return (timestamp * TicksPerSecond * FpsDenominator + FpsNumerator / 2) / FpsNumerator;
+        }
+
+        // The delay stays included, players subtract CodecDelay
+        private long ToAudioTicks(long samples)
+        {
+            return (samples * TicksPerSecond + Audio!.SampleRate / 2) / Audio.SampleRate;
         }
 
         private void WriteCluster()
@@ -147,30 +150,52 @@ namespace Skmr.Editor.Engine.Containers.Mkv
 
         private byte[] CreateInfo()
         {
+            var duration = ToTicks(LastTimestamp + 1);
+            if (Audio is not null)
+            {
+                duration = Math.Max(duration, ToAudioTicks(Math.Max(0, AudioLength - AudioDelay)));
+            }
+
             return new EbmlBuilder().Master(ElementId.Info, x => x
                 .UInt(ElementId.TimestampScale, NanosecondsPerTick)
                 .Text(ElementId.MuxingApp, "Skmr.Editor")
                 .Text(ElementId.WritingApp, "Skmr.Editor")
-                .Float(ElementId.Duration, ToTicks(LastTimestamp + 1))).ToArray();
+                .Float(ElementId.Duration, duration)).ToArray();
         }
 
         private byte[] CreateTracks()
         {
             var frameDuration = 1_000_000_000UL * FpsDenominator / FpsNumerator;
 
-            return new EbmlBuilder().Master(ElementId.Tracks, tracks => tracks
-                .Master(ElementId.TrackEntry, x => x
-                    .UInt(ElementId.TrackNumber, TrackNumber)
-                    .UInt(ElementId.TrackUid, TrackNumber)
-                    .UInt(ElementId.TrackType, (ulong)MkvTrackType.Video)
-                    .UInt(ElementId.FlagLacing, 0)
+            return new EbmlBuilder().Master(ElementId.Tracks, tracks =>
+            {
+                tracks.Master(ElementId.TrackEntry, x => WriteTrackStart(x, VideoTrack, MkvTrackType.Video)
                     .UInt(ElementId.DefaultDuration, Math.Max(1, frameDuration))
-                    .Text(ElementId.Language, "und")
                     .Text(ElementId.CodecId, "V_AV1")
-                    .Binary(ElementId.CodecPrivate, codecPrivate)
+                    .Binary(ElementId.CodecPrivate, VideoConfiguration)
                     .Master(ElementId.Video, video => video
                         .UInt(ElementId.PixelWidth, Width)
-                        .UInt(ElementId.PixelHeight, Height)))).ToArray();
+                        .UInt(ElementId.PixelHeight, Height)));
+
+                if (Audio is null) return;
+                tracks.Master(ElementId.TrackEntry, x => WriteTrackStart(x, AudioTrack, MkvTrackType.Audio)
+                    .Text(ElementId.CodecId, "A_AAC")
+                    .Binary(ElementId.CodecPrivate, Audio.ToArray())
+                    .UInt(ElementId.CodecDelay, (ulong)AudioDelay * 1_000_000_000 / (ulong)Audio.SampleRate)
+                    .Master(ElementId.Audio, audio => audio
+                        .Float(ElementId.SamplingFrequency, Audio.SampleRate)
+                        .UInt(ElementId.Channels, (ulong)Audio.Channels)));
+            }).ToArray();
+        }
+
+        private static EbmlBuilder WriteTrackStart(EbmlBuilder entry, int number, MkvTrackType type)
+        {
+            return entry
+                .UInt(ElementId.TrackNumber, (ulong)number)
+                .UInt(ElementId.TrackUid, (ulong)number)
+                .UInt(ElementId.TrackType, (ulong)type)
+                .UInt(ElementId.FlagLacing, 0)
+                .Text(ElementId.Language, "und");
         }
 
         private byte[] CreateCues()
@@ -182,7 +207,7 @@ namespace Skmr.Editor.Engine.Containers.Mkv
                     x.Master(ElementId.CuePoint, point => point
                         .UInt(ElementId.CueTime, (ulong)cue.Time)
                         .Master(ElementId.CueTrackPositions, positions => positions
-                            .UInt(ElementId.CueTrack, TrackNumber)
+                            .UInt(ElementId.CueTrack, VideoTrack)
                             .UInt(ElementId.CueClusterPosition, (ulong)cue.ClusterPosition)));
                 }
             }).ToArray();

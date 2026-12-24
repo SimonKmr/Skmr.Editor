@@ -44,7 +44,7 @@
 
         public void WriteFrame(long timestamp, ReadOnlySpan<byte> data)
         {
-            ObjectDisposedException.ThrowIf(isDisposed, this);
+            ThrowIfDisposed();
 
             var relative = timestamp - (firstTimestamp ?? timestamp);
             if (relative <= LastTimestamp)
@@ -57,6 +57,8 @@
             firstTimestamp ??= timestamp;
             LastTimestamp = relative;
         }
+
+        protected void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(isDisposed, this);
 
         protected abstract void AppendFrame(long timestamp, ReadOnlySpan<byte> data);
 
