@@ -43,7 +43,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             ToolTip.SetTip(zoom, "Zoom (Alt + mouse wheel)");
             zoom.PropertyChanged += (_, e) =>
             {
-                if (e.Property == RangeBase.ValueProperty && !isUpdating) scale.SetZoom(zoom.Value, scale.ToX(vm.CurrentFrame));
+                if (e.Property == RangeBase.ValueProperty && !isUpdating) scale.SetZoom(zoom.Value, scale.ToX(vm.Playback.CurrentFrame));
             };
 
             scrollBar = new ScrollBar { Orientation = Orientation.Horizontal, AllowAutoHide = false };
@@ -67,10 +67,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 Margin = new(4, 0),
                 Children =
                 {
-                    Palette.CreateButton("▲", "Bring the layer forward", () => vm.MoveLayer(-1)),
-                    Palette.CreateButton("▼", "Send the layer backward", () => vm.MoveLayer(1)),
-                    Palette.CreateButton("Duplicate", "Duplicate the layer (Ctrl+D)", vm.DuplicateLayer),
-                    Palette.CreateButton("Delete", "Delete the layer", vm.DeleteLayer),
+                    Palette.CreateButton("▲", "Bring the layer forward", () => vm.Layers.Move(-1)),
+                    Palette.CreateButton("▼", "Send the layer backward", () => vm.Layers.Move(1)),
+                    Palette.CreateButton("Duplicate", "Duplicate the layer (Ctrl+D)", vm.Layers.Duplicate),
+                    Palette.CreateButton("Delete", "Delete the layer", vm.Layers.Delete),
                     zoom,
                 },
             };
@@ -88,13 +88,13 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             };
 
             scale.Changed += OnScaleChanged;
-            vm.Changed += OnChanged;
+            vm.Document.Changed += OnChanged;
             OnChanged(Change.All);
         }
 
         private static Grid CreateGrid() => new() { ColumnDefinitions = new ColumnDefinitions($"{HeaderWidth},*") };
 
-        private void UpdateScale() => scale.Resize(ruler.Bounds.Width, vm.Project.Length);
+        private void UpdateScale() => scale.Resize(ruler.Bounds.Width, vm.Document.Project.Length);
 
         private void OnChanged(Change change)
         {
@@ -102,9 +102,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             else header.Refresh();
 
             UpdateScale();
-            if (change.HasFlag(Change.Frame)) scale.ScrollIntoView(vm.CurrentFrame);
+            if (change.HasFlag(Change.Frame)) scale.ScrollIntoView(vm.Playback.CurrentFrame);
 
-            time.Text = $"{Ruler.FormatTime(vm.CurrentFrame, vm.Project.Fps)}   {vm.CurrentFrame}";
+            time.Text = $"{Ruler.FormatTime(vm.Playback.CurrentFrame, vm.Document.Project.Fps)}   {vm.Playback.CurrentFrame}";
             ruler.InvalidateVisual();
             track.Update();
         }

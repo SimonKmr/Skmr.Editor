@@ -27,7 +27,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
         {
             Children.Clear();
             refreshActions.Clear();
-            foreach (var (layer, property) in vm.GetRows())
+            foreach (var (layer, property) in vm.Timeline.GetRows())
             {
                 DockPanel row = property is null ? CreateLayer(layer) : CreateProperty(layer, property);
                 Children.Add(new Border
@@ -49,8 +49,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
 
         private DockPanel CreateLayer(Layer layer)
         {
-            var visibility = Palette.CreateButton("●", "Show or hide the layer", () => vm.ToggleVisibility(layer));
-            var expander = Palette.CreateButton(layer.IsExpanded ? "▾" : "▸", "Show or hide the properties", () => vm.ToggleExpanded(layer));
+            var visibility = Palette.CreateButton("●", "Show or hide the layer", () => vm.Layers.ToggleVisibility(layer));
+            var expander = Palette.CreateButton(layer.IsExpanded ? "▾" : "▸", "Show or hide the properties", () => vm.Layers.ToggleExpanded(layer));
 
             var name = new TextBlock
             {
@@ -63,14 +63,14 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
             var panel = new DockPanel { Background = Brushes.Transparent, Children = { visibility, expander, name } };
             panel.PointerPressed += (_, e) =>
             {
-                vm.SelectLayer(layer);
+                vm.Layers.Select(layer);
                 if (e.ClickCount == 2) Rename(panel, name, layer);
             };
 
             refreshActions.Add(() =>
             {
                 visibility.Foreground = layer.IsVisible ? Palette.Text : Palette.Border;
-                panel.Background = layer == vm.SelectedLayer ? Palette.Selected : Brushes.Transparent;
+                panel.Background = layer == vm.Layers.Selected ? Palette.Selected : Brushes.Transparent;
             });
             return panel;
         }
@@ -90,7 +90,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
             {
                 panel.Children.Remove(box);
                 name.IsVisible = true;
-                if (!isCancelled) vm.RenameLayer(layer, box.Text ?? "");
+                if (!isCancelled) vm.Layers.Rename(layer, box.Text ?? "");
             };
 
             name.IsVisible = false;

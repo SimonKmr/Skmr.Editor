@@ -36,7 +36,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
         {
             context.FillRectangle(Palette.Background, new Rect(Bounds.Size));
 
-            var fps = vm.Project.Fps;
+            var fps = vm.Document.Project.Fps;
             // Frames first, then whole seconds
             int[] steps = [1, 2, 5, 10, 15, 30, .. new[] { 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600 }.Select(x => x * fps)];
             var useful = steps.Where(x => x < fps && fps % x == 0 || x >= fps).Order().ToArray();
@@ -45,7 +45,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
 
             var height = Bounds.Height;
             var pen = new Pen(Palette.WithAlpha(90));
-            var end = Math.Min(vm.Project.Length, scale.ToFrame(Bounds.Width));
+            var end = Math.Min(vm.Document.Project.Length, scale.ToFrame(Bounds.Width));
 
             for (var i = (int)Math.Max(0, scale.ToFrame(0)) / tickStep * tickStep; i <= end; i += tickStep)
             {
@@ -58,7 +58,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
                 context.DrawText(CreateText(text, Palette.DimText), new Point(x + 4, 1));
             }
 
-            var playhead = scale.ToX(vm.CurrentFrame);
+            var playhead = scale.ToX(vm.Playback.CurrentFrame);
             var head = new StreamGeometry();
             using (var g = head.Open())
             {
@@ -105,8 +105,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
         private void MoveTo(PointerEventArgs e)
         {
             var frame = (int)Math.Round(scale.ToFrame(e.GetPosition(this).X));
-            if (e.KeyModifiers.HasFlag(KeyModifiers.Shift)) frame = Track.Snap(frame, vm.GetSnapFrames([], includePlayhead: false), scale);
-            vm.GoTo(frame);
+            if (e.KeyModifiers.HasFlag(KeyModifiers.Shift)) frame = Track.Snap(frame, vm.Timeline.GetSnapFrames([], includePlayhead: false), scale);
+            vm.Playback.GoTo(frame);
         }
     }
 }

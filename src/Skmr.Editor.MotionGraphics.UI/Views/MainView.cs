@@ -4,12 +4,11 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Markup.Declarative;
 using Avalonia.Platform.Storage;
-using Avalonia.Threading;
 using Skmr.Editor.MotionGraphics.UI.Models;
 using Skmr.Editor.MotionGraphics.UI.ViewModels;
 using System;
-using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace Skmr.Editor.MotionGraphics.UI.Views
@@ -19,40 +18,56 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
         private static readonly FilePickerFileType projectFileType = new("Motion Graphics project") { Patterns = ["*.skmg"] };
 
         private readonly MainViewModel vm;
-        private readonly DispatcherTimer timer;
-        private readonly Stopwatch stopwatch = new();
         private readonly Button playButton;
-        private int playStart;
         private bool isClosing;
-
-        public bool IsPlaying => timer.IsEnabled;
 
         private Window Window => (Window)TopLevel.GetTopLevel(this)!;
 
         public MainView(MainViewModel vm)
         {
             this.vm = vm;
-            timer = new DispatcherTimer(TimeSpan.FromMilliseconds(10), DispatcherPriority.Input, (_, _) => Advance());
-            timer.Stop();
-            playButton = Palette.CreateButton("▶", "Play or stop (Space)", TogglePlaying);
+            playButton = Palette.CreateButton("▶", "Play or stop (Space)", vm.Playback.TogglePlaying);
+
+            // New areas only have to be added here and to the enum
+            AreaItem[] areas =
+            [
+                new(Area.Elements, "M0,0 M20,20 M2,2 H8 V8 H2 Z M2,12 H8 V18 H2 Z M12,2 H18 V8 H12 Z M15,12 V18 M12,15 H18", new ElementListControl(vm)),
+                new(Area.Properties, "M0,0 M20,20 M2,4 H10 M14,4 H18 M12,2 V6 M2,10 H4 M8,10 H18 M6,8 V12 M2,16 H12 M16,16 H18 M14,14 V18", new ElementControl(vm)),
+                new(Area.Composition, "M0,0 M20,20 M2,4 H18 V16 H2 Z M5,4 V16 M15,4 V16 M2,8 H5 M2,12 H5 M15,8 H18 M15,12 H18", new CompositionControl(vm.Document)),
+                new(Area.Export, "M0,0 M20,20 M10,13 V2 M6,6 L10,2 L14,6 M3,11 V18 H17 V11", new ExportControl(vm.Document, vm.Export)),
+            ];
+
+            var areaPanel = new Panel { Width = 420, Background = Palette.Background, Margin = new(1, 0, 0, 0) };
+            areaPanel.Children.AddRange(areas.Select(x => x.Content));
 
             Background = Palette.Border;
             Content = new Grid
             {
-                ColumnDefinitions = new ColumnDefinitions("140,1,420,1,*"),
+                ColumnDefinitions = new ColumnDefinitions("68,Auto,1,*"),
                 RowDefinitions = new RowDefinitions("32,1,*,4,300"),
                 Children =
                 {
-                    CreateToolbar().Row(0).ColSpan(5),
-                    new ElementListControl(vm).Row(2).Col(0),
-                    new ElementControl(vm).Row(2).Col(2),
-                    new PreviewControl(vm).Row(2).Col(4),
-                    new GridSplitter { Background = Palette.Border, ResizeDirection = GridResizeDirection.Rows, Focusable = false }.Row(3).ColSpan(5),
-                    new TimelineControl(vm).Row(4).ColSpan(5),
+                    CreateToolbar().Row(0).ColSpan(4),
+                    new AreaBar(vm, areas).Row(2).Col(0),
+                    areaPanel.Row(2).Col(1),
+                    new PreviewControl(vm).Row(2).Col(3),
+                    new GridSplitter { Background = Palette.Border, ResizeDirection = GridResizeDirection.Rows, Focusable = false }.Row(3).ColSpan(4),
+                    new TimelineControl(vm).Row(4).ColSpan(4),
                 },
             };
 
-            vm.Changed += _ => UpdateTitle();
+            void UpdateArea()
+            {
+                // Hiding a text box does not complete its input
+                TopLevel.GetTopLevel(this)?.FocusManager?.ClearFocus();
+                foreach (var area in areas) area.Content.IsVisible = area.Area == vm.OpenArea;
+                areaPanel.IsVisible = vm.OpenArea is not null;
+            }
+            vm.OpenAreaChanged += UpdateArea;
+            UpdateArea();
+
+            vm.Playback.IsPlayingChanged += () => playButton.Content = vm.Playback.IsPlaying ? "■" : "▶";
+            vm.Document.Changed += _ => UpdateTitle();
             AttachedToVisualTree += (_, _) =>
             {
                 // On the window, so that the keys work wherever the focus is
@@ -64,7 +79,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
 
         private Panel CreateToolbar()
         {
-            var export = CreateItem("_Export video…", "Ctrl+M", Export);
+            var export = CreateItem("_Export video…", "Ctrl+M", () => vm.Open(Area.Export));
             var menu = new Menu
             {
                 Items =
@@ -87,15 +102,15 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                         Header = "_Edit",
                         Items =
                         {
-                            CreateItem("_Undo", "Ctrl+Z", vm.Undo),
-                            CreateItem("_Redo", "Ctrl+Y", vm.Redo),
+                            CreateItem("_Undo", "Ctrl+Z", vm.Document.Undo),
+                            CreateItem("_Redo", "Ctrl+Y", vm.Document.Redo),
                             new Separator(),
-                            CreateItem("_Copy keyframes", "Ctrl+C", vm.CopyKeyframes),
-                            CreateItem("_Paste keyframes", "Ctrl+V", vm.PasteKeyframes),
-                            CreateItem("Select _all keyframes", "Ctrl+A", vm.SelectAllKeyframes),
-                            CreateItem("_Easy ease", "F9", () => vm.SetEasing(Easing.EaseInOut)),
+                            CreateItem("_Copy keyframes", "Ctrl+C", vm.Keyframes.Copy),
+                            CreateItem("_Paste keyframes", "Ctrl+V", vm.Keyframes.Paste),
+                            CreateItem("Select _all keyframes", "Ctrl+A", vm.Keyframes.SelectAll),
+                            CreateItem("_Easy ease", "F9", () => vm.Keyframes.SetEasing(Easing.EaseInOut)),
                             new Separator(),
-                            CreateItem("_Duplicate layer", "Ctrl+D", vm.DuplicateLayer),
+                            CreateItem("_Duplicate layer", "Ctrl+D", vm.Layers.Duplicate),
                             CreateItem("De_lete", "Delete", Delete),
                         },
                     },
@@ -108,11 +123,11 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Children =
                 {
-                    Palette.CreateButton("|◀", "First frame (Home)", () => vm.GoTo(0)),
-                    Palette.CreateButton("◀|", "Previous keyframe or layer border (J)", () => vm.GoToNextPoint(false)),
+                    Palette.CreateButton("|◀", "First frame (Home)", () => vm.Playback.GoTo(0)),
+                    Palette.CreateButton("◀|", "Previous keyframe or layer border (J)", () => vm.Timeline.GoToNextPoint(false)),
                     playButton,
-                    Palette.CreateButton("|▶", "Next keyframe or layer border (K)", () => vm.GoToNextPoint(true)),
-                    Palette.CreateButton("▶|", "Last frame (End)", () => vm.GoTo(vm.Project.Length - 1)),
+                    Palette.CreateButton("|▶", "Next keyframe or layer border (K)", () => vm.Timeline.GoToNextPoint(true)),
+                    Palette.CreateButton("▶|", "Last frame (End)", () => vm.Playback.GoTo(vm.Document.Project.Length - 1)),
                 },
             };
 
@@ -130,36 +145,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
         private void UpdateTitle()
         {
             if (TopLevel.GetTopLevel(this) is not Window window) return;
-            var name = vm.FilePath is null ? "Untitled" : Path.GetFileNameWithoutExtension(vm.FilePath);
-            window.Title = $"{name}{(vm.HasUnsavedChanges ? "*" : "")} - Motion Graphics";
+            var name = vm.Document.FilePath is null ? "Untitled" : Path.GetFileNameWithoutExtension(vm.Document.FilePath);
+            window.Title = $"{name}{(vm.Document.HasUnsavedChanges ? "*" : "")} - Motion Graphics";
         }
-
-        #region Playing
-
-        public void TogglePlaying()
-        {
-            if (IsPlaying)
-            {
-                timer.Stop();
-            }
-            else
-            {
-                playStart = vm.CurrentFrame >= vm.Project.Length - 1 ? 0 : vm.CurrentFrame;
-                vm.GoTo(playStart);
-                stopwatch.Restart();
-                timer.Start();
-            }
-            playButton.Content = IsPlaying ? "■" : "▶";
-        }
-
-        // Follows the clock and leaves out frames when drawing takes too long
-        private void Advance()
-        {
-            var frame = playStart + (int)(stopwatch.Elapsed.TotalSeconds * vm.Project.Fps);
-            vm.GoTo(frame % vm.Project.Length);
-        }
-
-        #endregion
 
         #region Keyboard
 
@@ -188,19 +176,20 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             Key.N => New,
             Key.O => Open,
             Key.S => async () => await Save(isShift),
-            Key.M => Export,
+            Key.M => () => vm.Open(Area.Export),
+            >= Key.D1 and <= Key.D9 when Enum.IsDefined((Area)(key - Key.D1)) => () => vm.Toggle((Area)(key - Key.D1)),
             _ => null,
         };
 
         private Action? GetEditCommand(Key key, bool isShift) => key switch
         {
-            Key.Z when isShift => vm.Redo,
-            Key.Z => vm.Undo,
-            Key.Y => vm.Redo,
-            Key.C => vm.CopyKeyframes,
-            Key.V => vm.PasteKeyframes,
-            Key.A => vm.SelectAllKeyframes,
-            Key.D => vm.DuplicateLayer,
+            Key.Z when isShift => vm.Document.Redo,
+            Key.Z => vm.Document.Undo,
+            Key.Y => vm.Document.Redo,
+            Key.C => vm.Keyframes.Copy,
+            Key.V => vm.Keyframes.Paste,
+            Key.A => vm.Keyframes.SelectAll,
+            Key.D => vm.Layers.Duplicate,
             _ => null,
         };
 
@@ -209,16 +198,16 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             var step = isShift ? 10 : 1;
             return key switch
             {
-                Key.Space => TogglePlaying,
-                Key.Left when isAlt => () => vm.NudgeKeyframes(-step),
-                Key.Right when isAlt => () => vm.NudgeKeyframes(step),
-                Key.Left or Key.PageUp => () => vm.GoTo(vm.CurrentFrame - step),
-                Key.Right or Key.PageDown => () => vm.GoTo(vm.CurrentFrame + step),
-                Key.Home => () => vm.GoTo(0),
-                Key.End => () => vm.GoTo(vm.Project.Length - 1),
-                Key.J => () => vm.GoToNextPoint(false),
-                Key.K => () => vm.GoToNextPoint(true),
-                Key.F9 => () => vm.SetEasing(Easing.EaseInOut),
+                Key.Space => vm.Playback.TogglePlaying,
+                Key.Left when isAlt => () => vm.Keyframes.Nudge(-step),
+                Key.Right when isAlt => () => vm.Keyframes.Nudge(step),
+                Key.Left or Key.PageUp => () => vm.Playback.GoTo(vm.Playback.CurrentFrame - step),
+                Key.Right or Key.PageDown => () => vm.Playback.GoTo(vm.Playback.CurrentFrame + step),
+                Key.Home => () => vm.Playback.GoTo(0),
+                Key.End => () => vm.Playback.GoTo(vm.Document.Project.Length - 1),
+                Key.J => () => vm.Timeline.GoToNextPoint(false),
+                Key.K => () => vm.Timeline.GoToNextPoint(true),
+                Key.F9 => () => vm.Keyframes.SetEasing(Easing.EaseInOut),
                 Key.Delete or Key.Back => Delete,
                 _ => null,
             };
@@ -227,8 +216,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
         /// <summary>Selected keyframes come first, otherwise the layer is deleted.</summary>
         private void Delete()
         {
-            if (vm.SelectedKeyframes.Count > 0) vm.DeleteKeyframes();
-            else vm.DeleteLayer();
+            if (vm.Keyframes.Selected.Count > 0) vm.Keyframes.Delete();
+            else vm.Layers.Delete();
         }
 
         #endregion
@@ -239,14 +228,14 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
         private void CompleteInput()
         {
             Window.FocusManager?.ClearFocus();
-            vm.Commit();
+            vm.Document.Commit();
         }
 
         /// <returns>false when the user wants to continue with the current project</returns>
         private async Task<bool> ConfirmDiscard()
         {
             CompleteInput();
-            if (!vm.HasUnsavedChanges) return true;
+            if (!vm.Document.HasUnsavedChanges) return true;
 
             return await Dialogs.Show(Window, "Unsaved changes", "Do you want to save the changes to the project?", "Save", "Don't save", "Cancel") switch
             {
@@ -256,9 +245,19 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             };
         }
 
+        private async Task<bool> ConfirmCancelExport()
+        {
+            if (await Dialogs.Show(Window, "Export", "A video is still being exported. Do you want to cancel the export?", "Cancel export", "Continue") != 0) return false;
+
+            // The unfinished file is deleted before the program ends
+            vm.Export.Cancel();
+            while (vm.Export.IsRunning) await Task.Delay(20);
+            return true;
+        }
+
         private async void New()
         {
-            if (await ConfirmDiscard()) vm.New();
+            if (await ConfirmDiscard()) vm.Document.New();
         }
 
         private async void Open()
@@ -270,7 +269,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
 
             try
             {
-                vm.Open(Project.Load(await File.ReadAllTextAsync(path)), path);
+                vm.Document.Open(Project.Load(await File.ReadAllTextAsync(path)), path);
             }
             catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
             {
@@ -281,7 +280,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
         private async Task<bool> Save(bool selectPath)
         {
             CompleteInput();
-            var path = vm.FilePath;
+            var path = vm.Document.FilePath;
             if (path is null || selectPath)
             {
                 var file = await Window.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
@@ -296,14 +295,14 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
 
             try
             {
-                await File.WriteAllTextAsync(path, vm.Project.Save());
+                await File.WriteAllTextAsync(path, vm.Document.Project.Save());
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 await Dialogs.Show(Window, "Save", e.Message, "OK");
                 return false;
             }
-            vm.MarkAsSaved(path);
+            vm.Document.MarkAsSaved(path);
             return true;
         }
 
@@ -311,19 +310,13 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
         {
             if (isClosing) return;
             CompleteInput();
-            if (!vm.HasUnsavedChanges) return;
+            if (!vm.Document.HasUnsavedChanges && !vm.Export.IsRunning) return;
 
             e.Cancel = true;
             if (!await ConfirmDiscard()) return;
+            if (vm.Export.IsRunning && !await ConfirmCancelExport()) return;
             isClosing = true;
             Window.Close();
-        }
-
-        private async void Export()
-        {
-            CompleteInput();
-            if (IsPlaying) TogglePlaying();
-            await new ExportWindow(Project.Load(vm.Project.Save()), vm.FilePath).ShowDialog(Window);
         }
 
         #endregion

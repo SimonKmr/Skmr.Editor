@@ -17,8 +17,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Element
             Spacing = 3;
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
 
-            double[] GetValue() => property.GetValue(vm.CurrentFrame);
-            void SetValue(double[] value) => vm.SetValue(property, value);
+            double[] GetValue() => property.GetValue(vm.Playback.CurrentFrame);
+            void SetValue(double[] value) => vm.Keyframes.SetValue(property, value);
 
             var kind = property.Kind;
             ColorBox? colorBox = null;
@@ -26,7 +26,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Element
             {
                 colorBox = new ColorBox();
                 colorBox.ValueChanged += SetValue;
-                colorBox.Completed += vm.Commit;
+                colorBox.Completed += vm.Document.Commit;
                 Children.Add(colorBox);
             }
 
@@ -48,7 +48,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Element
                     value[i] = x;
                     SetValue(value);
                 };
-                box.Completed += vm.Commit;
+                box.Completed += vm.Document.Commit;
                 return box;
             }).ToArray();
             Children.AddRange(boxes);

@@ -13,14 +13,14 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
         {
             var panel = new StackPanel
             {
-                Children = { new Label { Content = "Add element", FontSize = 12, Foreground = Palette.DimText } },
+                Children = { Palette.CreateTitle("Add element") },
             };
 
             foreach (var name in ElementFactory.Names)
             {
-                var button = Palette.CreateButton(name, null, () => vm.AddLayer(name));
+                var button = Palette.CreateButton(name, null, () => vm.AddElement(name));
                 button.Background = Palette.Item;
-                button.Margin = new Thickness(5, 0, 5, 5);
+                button.Margin = new Thickness(8, 0, 8, 5);
                 button.HorizontalAlignment = HorizontalAlignment.Stretch;
                 button.HorizontalContentAlignment = HorizontalAlignment.Left;
                 panel.Children.Add(button);
