@@ -12,7 +12,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
 {
     /// <param name="Icon">Lines in a square with a size of 20</param>
     /// <param name="Content">Shown while the area is open</param>
-    internal record AreaItem(Area Area, string Name, string Icon, Control Content);
+    /// <param name="IsFullSize">Replaces the preview and the timeline of the composition</param>
+    internal record AreaItem(Area Area, string Name, string Icon, Control Content, bool IsFullSize = false);
 
     /// <summary>The narrow menu at the left side that switches between the areas.</summary>
     internal class AreaBar : StackPanel

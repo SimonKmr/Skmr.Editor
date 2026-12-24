@@ -39,7 +39,24 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
             header = new TimelineHeader(timeline);
             track = new Track(timeline, scale);
 
-            zoom = new Slider { Minimum = 0, Maximum = 1, Width = 140, Margin = new(6, -24, 6, -8), Focusable = false, VerticalAlignment = VerticalAlignment.Center };
+            zoom = new Slider
+            {
+                Minimum = 0,
+                Maximum = 1,
+                Width = 140,
+                Margin = new(6, 0),
+                Focusable = false,
+                VerticalAlignment = VerticalAlignment.Center,
+                // The theme leaves much space around it, so that the lower part would be cut off in this narrow bar
+                Resources =
+                {
+                    ["SliderPreContentMargin"] = new GridLength(4),
+                    ["SliderPostContentMargin"] = new GridLength(4),
+                    ["SliderHorizontalHeight"] = 24.0,
+                    ["SliderHorizontalThumbWidth"] = 14.0,
+                    ["SliderHorizontalThumbHeight"] = 14.0,
+                },
+            };
             ToolTip.SetTip(zoom, "Zoom (Alt + mouse wheel)");
             zoom.PropertyChanged += (_, e) =>
             {
@@ -89,6 +106,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
             else header.Refresh();
 
             UpdateScale();
+            if (change.HasFlag(TimelineChange.Subject)) scale.SetZoom(0, 0);
             if (change.HasFlag(TimelineChange.Position)) scale.ScrollIntoView(timeline.Position);
 
             time.Text = timeline.Format(timeline.Position);

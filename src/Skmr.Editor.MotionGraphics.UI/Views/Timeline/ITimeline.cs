@@ -16,6 +16,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
         Content = 2,
         /// <summary>There are other rows</summary>
         Rows = 4,
+        /// <summary>Something else is shown, the zoom does not fit anymore</summary>
+        Subject = 8,
         All = Position | Content | Rows,
     }
 

@@ -187,15 +187,13 @@ namespace Skmr.Editor.Director.Rules
             if (syntax.Name == SceneValue) return sceneValue ?? throw new RuleException(syntax.Position, $"{SceneValue} is only known in the block of a scene");
             if (namesWithProblem.Contains(syntax.Name)) throw new UnknownBecauseOfOtherProblemException();
 
-            if (data.FirstOrDefault(x => GetName(x) == syntax.Name) is not { } info)
+            if (data.FirstOrDefault(x => x.FullName == syntax.Name) is not { } info)
             {
-                throw new RuleException(syntax.Position, $"Unknown name '{syntax.Name}'{Suggestion.For(syntax.Name, names.Keys.Concat(data.Select(GetName)).Concat(sceneValue is null ? [] : [SceneValue]))}");
+                throw new RuleException(syntax.Position, $"Unknown name '{syntax.Name}'{Suggestion.For(syntax.Name, names.Keys.Concat(data.Select(x => x.FullName)).Concat(sceneValue is null ? [] : [SceneValue]))}");
             }
             if (info.Kind == DataKind.Feature) throw new RuleException(syntax.Position, $"'{syntax.Name}' is something found in the picture, use count({syntax.Name})");
             return new DataExpression<float>(x => x.Measurements.TryGetValue(info.Name, out var value) ? value : null);
         }
-
-        private static string GetName(DataInfo info) => (info.Kind == DataKind.Feature ? "Feature::" : "Track::") + info.Name;
 
         private DataExpression<int> BindCall(CallSyntax syntax)
         {
@@ -204,9 +202,9 @@ namespace Skmr.Editor.Director.Rules
 
             var features = data.Where(x => x.Kind == DataKind.Feature).ToArray();
             if (syntax.Arguments is not [NameSyntax name]) throw new RuleException(syntax.Position, "count needs something found in the picture, for example count(Feature::Healthbar)");
-            if (features.FirstOrDefault(x => GetName(x) == name.Name) is not { } info)
+            if (features.FirstOrDefault(x => x.FullName == name.Name) is not { } info)
             {
-                throw new RuleException(name.Position, $"Unknown feature '{name.Name}'{Suggestion.For(name.Name, features.Select(GetName))}");
+                throw new RuleException(name.Position, $"Unknown feature '{name.Name}'{Suggestion.For(name.Name, features.Select(x => x.FullName))}");
             }
             return new DataExpression<int>(x => x.Features.Count(y => y.Name == info.Name));
         }
