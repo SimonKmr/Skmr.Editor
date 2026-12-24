@@ -33,7 +33,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
         private static Border CreateTemplateBar(MainViewModel vm)
         {
             var name = new TextBlock { FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = Palette.Text, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-            var done = Palette.CreateButton("Done", "Back to the script", () => vm.Open(Area.Import));
+            var done = Palette.CreateButton("Done", "Back to the script", () => vm.Open(Area.Files));
             done.Background = Palette.Item;
             var bar = new Border
             {

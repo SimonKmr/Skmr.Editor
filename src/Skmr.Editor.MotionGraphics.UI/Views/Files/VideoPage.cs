@@ -1,9 +1,11 @@
 ﻿using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Markup.Declarative;
 using Avalonia.Media;
 using SkiaSharp;
+using Skmr.Editor.MotionGraphics.UI.Files;
 using Skmr.Editor.MotionGraphics.UI.Videos;
 using Skmr.Editor.MotionGraphics.UI.ViewModels;
 using Skmr.Editor.MotionGraphics.UI.Views.Element;
@@ -11,23 +13,33 @@ using Skmr.Editor.MotionGraphics.UI.Views.Timeline.Videos;
 using Skmr.Editor.UI.Components;
 using Skmr.Editor.UI.Components.Controls;
 using Skmr.Editor.UI.Components.Timeline;
+using System;
+using System.Linq;
 
-namespace Skmr.Editor.MotionGraphics.UI.Views.Videos
+namespace Skmr.Editor.MotionGraphics.UI.Views.Files
 {
     /// <summary>Everything about the selected video: its format, a picture and the tracks of the analyzer</summary>
-    internal class VideoPage : UserControl
+    internal class VideoPage : UserControl, IFilePage
     {
         private readonly VideosViewModel vm;
         private readonly SkiaImage image = new();
         private BackgroundVideoSource? source;
         private string? sourcePath;
 
-        public VideoPage(VideosViewModel vm)
+        public FileKind Kind => FileKind.Video;
+        Control IFilePage.Content => this;
+
+        public VideoPage(FilesViewModel files, VideosViewModel vm)
         {
             this.vm = vm;
 
-            var name = Palette.CreateTitle("");
-            var details = new TextBlock { FontSize = 11, Foreground = Palette.DimText, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new(8, 0, 8, 8) };
+            var game = Palette.CreateComboBox();
+            game.ItemsSource = VideosViewModel.Games.Select(x => x.Name);
+            game.SelectedIndex = 0;
+            game.VerticalAlignment = VerticalAlignment.Center;
+            game.SelectionChanged += (_, _) => vm.Game = VideosViewModel.Games[game.SelectedIndex];
+            var gameName = new TextBlock { Text = "Search features of", FontSize = 11, Foreground = Palette.DimText, VerticalAlignment = VerticalAlignment.Center };
+            ToolTip.SetTip(gameName, "Used by the next analysis. Motion is always measured.");
             var state = new TextBlock { FontSize = 11, Foreground = Palette.DimText, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
             var analyze = Palette.CreateButton("", null, () =>
             {
@@ -35,7 +47,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Videos
                 if (video.State == AnalysisState.None) vm.Analyze(video);
                 else vm.Cancel(video);
             });
-            analyze.Background = Palette.Item;
+            var analyzeAll = Palette.CreateButton("Analyze all", "All videos of the project without an analysis", vm.AnalyzeAll);
+            analyze.Background = analyzeAll.Background = Palette.Item;
             var error = new TextBlock { FontSize = 12, Foreground = Palette.Error, TextWrapping = TextWrapping.Wrap, Margin = new(8), VerticalAlignment = VerticalAlignment.Bottom };
             var noTracks = new TextBlock
             {
@@ -47,16 +60,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Videos
                 IsHitTestVisible = false,
             };
 
-            var header = new Grid
-            {
-                Background = Palette.Background,
-                ColumnDefinitions = new ColumnDefinitions("*,Auto"),
-                Children =
-                {
-                    new StackPanel { Children = { name, details } }.Col(0),
-                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new(8), Children = { state, analyze } }.Col(1),
-                },
-            };
+            var header = new FileHeader(files, state, gameName, game, analyze, analyzeAll);
             var content = new Grid
             {
                 RowDefinitions = new RowDefinitions("Auto,1,*,4,300"),
@@ -73,11 +77,11 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Videos
 
             void Update()
             {
-                content.IsVisible = vm.Selected is not null;
+                // For a single one there is the other button
+                analyzeAll.IsVisible = vm.Videos.Count(x => x.Analysis is null && x.Info is not null && x.State == AnalysisState.None) > 1;
                 if (vm.Selected is not VideoViewModel video) return;
 
-                name.Text = video.Name;
-                details.Text = video.Info is { } info ? $"{VideoTexts.GetFormat(info)}   {video.Path}" : video.Path;
+                header.SetDetails(video.Info is { } info ? VideoTexts.GetFormat(info) : null);
                 state.Text = VideoTexts.GetState(video);
                 state.Foreground = video.AnalysisError is not null ? Palette.Error : Palette.DimText;
                 analyze.IsEnabled = video.Info is not null;
@@ -92,18 +96,32 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Videos
                 Update();
                 image.RequestDraw();
             };
+            vm.VideosChanged += Update;
             vm.PositionChanged += image.RequestDraw;
             vm.VideoChanged += video =>
             {
-                if (video != vm.Selected) return;
                 Update();
-                image.RequestDraw();
+                if (video == vm.Selected) image.RequestDraw();
             };
             image.DrawRequested += () =>
             {
                 if (Draw() is string problem) error.Text = problem;
             };
             Update();
+        }
+
+        public Action? GetCommand(Key key, bool isShift)
+        {
+            if (vm.Selected is not VideoViewModel video) return null;
+            var step = isShift ? VideoViewModel.PositionsPerSecond : 1;
+            return key switch
+            {
+                Key.Left => () => vm.GoTo(video.Position - step),
+                Key.Right => () => vm.GoTo(video.Position + step),
+                Key.Home => () => vm.GoTo(0),
+                Key.End => () => vm.GoTo(video.Length - 1),
+                _ => null,
+            };
         }
 
         /// <returns>Why there is no picture, null without problems</returns>

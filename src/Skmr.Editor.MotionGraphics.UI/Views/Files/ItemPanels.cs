@@ -2,7 +2,7 @@
 using Avalonia.Layout;
 using Avalonia.Markup.Declarative;
 using Avalonia.Media;
-using Skmr.Editor.MotionGraphics.UI.Import;
+using Skmr.Editor.MotionGraphics.UI.Files;
 using Skmr.Editor.MotionGraphics.UI.Models;
 using Skmr.Editor.MotionGraphics.UI.ViewModels;
 using Skmr.Editor.UI.Components;
@@ -11,7 +11,7 @@ using System;
 using System.IO;
 using System.Linq;
 
-namespace Skmr.Editor.MotionGraphics.UI.Views.Import
+namespace Skmr.Editor.MotionGraphics.UI.Views.Files
 {
     internal static class PanelParts
     {
@@ -78,12 +78,12 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Import
     /// <summary>Headings and pictures, from which motion graphics are made</summary>
     internal class GraphicPanel(MainViewModel vm) : IItemPanel
     {
-        public Control? Create(ImportItem item)
+        public Control? Create(ScriptItem item)
         {
             if (item is not GraphicItem graphic) return null;
 
             var project = vm.Document.Project;
-            var template = vm.Import.GetTemplate(graphic);
+            var template = vm.Blocks.GetTemplate(graphic);
             var content = graphic.CreateContent();
             var panel = PanelParts.CreatePanel(graphic.Name);
             if (graphic is PictureItem picture) panel.Children.Add(PanelParts.CreateText($"{Path.GetFileName(picture.Path)}, {PanelParts.GetSize(picture.Path)}", isDim: true));
@@ -91,23 +91,23 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Import
             if (template is null) panel.Children.Add(PanelParts.CreateText("No motion graphic is made from this.", isDim: true));
             else panel.Children.Add(new GraphicPreview(project, template, content));
 
-            if (!vm.Import.CanChooseTemplate(graphic))
+            if (!vm.Blocks.CanChooseTemplate(graphic))
             {
                 panel.Children.Add(PanelParts.CreateText("The template can be changed after the script is used.", isDim: true));
                 return panel;
             }
 
-            var standard = vm.Import.GetBlockTemplate(graphic.Block);
-            var selected = vm.Import.HasOwnTemplate(graphic) ? project.ItemTemplates[graphic.Key] : null;
+            var standard = vm.Blocks.GetBlockTemplate(graphic.Block);
+            var selected = vm.Blocks.HasOwnTemplate(graphic) ? project.ItemTemplates[graphic.Key] : null;
             panel.Children.Add(PanelParts.CreateRow("Template", PanelParts.CreateTemplateList(
-                project, $"Default ({(standard == "" ? "Nothing" : standard)})", selected, x => vm.Import.SetTemplate(graphic, x))));
+                project, $"Default ({(standard == "" ? "Nothing" : standard)})", selected, x => vm.Blocks.SetTemplate(graphic, x))));
             if (template is null) return panel;
 
             panel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 }.With(
                 PanelParts.CreateButton("Edit template", $"Changes all blocks that use \"{template.Name}\"", () => vm.EditTemplate(template, content)),
                 PanelParts.CreateButton("Edit only this one", "Makes a copy of the template for this block", () =>
                 {
-                    if (vm.Import.CreateOwnTemplate(graphic) is Composition copy) vm.EditTemplate(copy, content);
+                    if (vm.Blocks.CreateOwnTemplate(graphic) is Composition copy) vm.EditTemplate(copy, content);
                 })));
             return panel;
         }
@@ -117,7 +117,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Import
     {
         private const double WordsPerSecond = 2.4;
 
-        public Control? Create(ImportItem item)
+        public Control? Create(ScriptItem item)
         {
             if (item is not PassageItem passage) return null;
             var words = passage.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
@@ -127,30 +127,18 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Import
         }
     }
 
-    internal class VideoPanel(MainViewModel vm) : IItemPanel
+    /// <summary>Videos and sounds, everything about them is on their own page</summary>
+    internal class FilePanel(MainViewModel vm) : IItemPanel
     {
-        public Control? Create(ImportItem item)
-        {
-            if (item is not FileItem { Kind: FileKind.Video } video) return null;
-            return PanelParts.CreatePanel(Path.GetFileName(video.Path),
-                PanelParts.CreateText("Video, " + PanelParts.GetSize(video.Path), isDim: true),
-                PanelParts.CreateButton("Add to the videos", "Opens it in the area Videos", () =>
-                {
-                    vm.Videos.Add([video.Path]);
-                    vm.Open(Area.Videos);
-                }));
-        }
-    }
-
-    internal class AudioPanel : IItemPanel
-    {
-        public Control? Create(ImportItem item) => item is not FileItem { Kind: FileKind.Audio } audio ? null
-            : PanelParts.CreatePanel(Path.GetFileName(audio.Path), PanelParts.CreateText("Sound, " + PanelParts.GetSize(audio.Path), isDim: true));
+        public Control? Create(ScriptItem item) => item is not FileItem file ? null
+            : PanelParts.CreatePanel(Path.GetFileName(file.Path),
+                PanelParts.CreateText($"{(file.Kind == FileKind.Video ? "Video" : "Sound")}, {PanelParts.GetSize(file.Path)}", isDim: true),
+                PanelParts.CreateButton("Open", "Shows the file instead of the script", () => vm.Files.Open(new SourceFile(file.Path, "", file.Kind))));
     }
 
     internal class MissingPanel : IItemPanel
     {
-        public Control? Create(ImportItem item) => item is not MissingItem missing ? null
+        public Control? Create(ScriptItem item) => item is not MissingItem missing ? null
             : PanelParts.CreatePanel("Missing file", PanelParts.CreateText(missing.Link),
                 PanelParts.CreateText(missing.Link.Contains("://")
                     ? "Files from the internet are not downloaded."

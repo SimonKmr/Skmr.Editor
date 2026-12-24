@@ -1,5 +1,5 @@
 ﻿using Skmr.Editor.Analyzer.Text;
-using Skmr.Editor.MotionGraphics.UI.Import;
+using Skmr.Editor.MotionGraphics.UI.Files;
 using Skmr.Editor.MotionGraphics.UI.Models;
 using System;
 using System.Collections.Generic;
@@ -10,113 +10,96 @@ using System.Threading.Tasks;
 namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 {
     /// <summary>
-    /// Collects what belongs to the video: a script is chosen from a folder, and its blocks become motion graphics.
-    /// When they are shown is not decided here.
+    /// The blocks of the opened script, which become motion graphics. When they are shown is not decided here.
     /// </summary>
-    public class ImportViewModel
+    public class ScriptBlocksViewModel
     {
         private readonly DocumentViewModel document;
-        private string? loadingFolder;
+        private readonly FilesViewModel files;
 
-        public SourceFolder? Folder { get; private set; }
-
-        /// <summary>Why a folder or a file can not be read</summary>
+        /// <summary>Why the file can not be read</summary>
         public string? Error { get; private set; }
 
-        /// <summary>A script of the folder that is not used by the project, null when the one of the project is shown</summary>
+        /// <summary>A script that is not used by the project, null when the one of the project is shown</summary>
         public SourceFile? Preview { get; private set; }
 
-        public IReadOnlyList<ImportItem> Items { get; private set; } = [];
-        public ImportItem? Selected { get; private set; }
+        public IReadOnlyList<ScriptItem> Items { get; private set; } = [];
+        public ScriptItem? Selected { get; private set; }
 
         private string previewText = "";
         private Project Project => document.Project;
-
-        public event Action? FolderChanged;
 
         /// <summary>Another script or other blocks are shown</summary>
         public event Action? ItemsChanged;
         public event Action? SelectionChanged;
 
-        public ImportViewModel(DocumentViewModel document)
+        public ScriptBlocksViewModel(DocumentViewModel document, FilesViewModel files)
         {
             this.document = document;
-            document.Opened += () =>
+            this.files = files;
+            document.Opened += () => (Preview, Selected, Error) = (null, null, null);
+            files.OpenedChanged += () =>
             {
-                Preview = null;
                 Selected = null;
-                Error = null;
-                if (Project.ScriptFolder is string folder && folder != Folder?.Path) _ = OpenFolder(folder);
+                _ = Load();
             };
+            // The text can have changed as well
+            files.FolderChanged += () => _ = Load();
+            files.OpenedAgain += () => _ = Load();
         }
 
-        /// <summary>Also reads the folder again.</summary>
-        public async Task OpenFolder(string path)
+        private async Task Load()
         {
-            loadingFolder = path;
-            Error = null;
-            SourceFolder? folder = null;
-            try
+            if (files.Opened is not { Kind: FileKind.Script } file) return;
+            string? error = null;
+            var text = "";
+            if (file != FilesViewModel.ProjectScript)
             {
-                folder = await Task.Run(() => new SourceFolder(path));
+                try
+                {
+                    text = await File.ReadAllTextAsync(file.Path);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    error = e.Message;
+                }
+                // Another one was opened in the meantime
+                if (files.Opened != file) return;
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
-            {
-                if (loadingFolder == path) Error = e.Message;
-            }
-            // Another one was opened in the meantime
-            if (loadingFolder != path) return;
-            Folder = folder;
-            FolderChanged?.Invoke();
-            Refresh();
-        }
-
-        /// <summary>Shows a file of the folder without changing the project.</summary>
-        public async Task Open(SourceFile file)
-        {
-            if (file.Kind != FileKind.Script)
-            {
-                Select(file.Kind == FileKind.Picture ? new PictureItem(file.Path) : new FileItem(file.Path, file.Kind));
-                return;
-            }
-
-            try
-            {
-                var text = await File.ReadAllTextAsync(file.Path);
-                (Preview, previewText, Error) = (file, text.Replace("\r\n", "\n").Replace('\r', '\n'), null);
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                Error = e.Message;
-            }
-            Selected = null;
-            Refresh();
-        }
-
-        /// <summary>Shows the script of the project again.</summary>
-        public void ClosePreview()
-        {
-            Preview = null;
-            Selected = null;
+            Preview = file == FilesViewModel.ProjectScript ? null : file;
+            previewText = text.Replace("\r\n", "\n").Replace('\r', '\n');
+            Error = error;
             Refresh();
         }
 
         /// <summary>Replaces the script of the project with the shown one, as a single step.</summary>
         public void UsePreview()
         {
-            if (Preview is null || Folder is null) return;
+            if (Preview is null || Error is not null) return;
             document.Commit();
-            var files = GetLinks(previewText).Select(x => (Link: x, Folder.Find(x, Preview.Folder)?.Path)).ToArray();
+            var links = GetLinks(previewText).Select(x => (Link: x, Path: FindFile(x))).ToArray();
 
             Project.Script = previewText;
-            Project.ScriptFolder = Folder.Path;
+            Project.ScriptFolder = files.Folder?.Contains(Preview.Path) == true ? files.Folder.Path : null;
             Project.ScriptFiles.Clear();
-            foreach (var (link, path) in files)
+            foreach (var (link, path) in links)
             {
                 if (path is not null) Project.ScriptFiles[link] = path;
             }
             Preview = null;
             Complete();
+            files.Open(FilesViewModel.ProjectScript);
+        }
+
+        private string? FindFile(string link)
+        {
+            // Relative to the script, which also works without an opened folder
+            if (Preview is not null && !Path.IsPathRooted(link) && !link.Contains("://"))
+            {
+                var path = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Preview.Path)!, link));
+                if (FileKinds.Get(path) != FileKind.Other && File.Exists(path)) return path;
+            }
+            return files.Folder?.Find(link, Preview?.Folder ?? "")?.Path;
         }
 
         private static IEnumerable<string> GetLinks(string text) => ScriptAnalyzer.Analyze(text).OfType<ScriptFile>().Select(x => x.Link).Distinct();
@@ -131,11 +114,11 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         /// <summary>Analyzes the shown script again.</summary>
         public void Refresh()
         {
-            var items = new List<ImportItem>();
+            var items = new List<ScriptItem>();
             var passages = 0;
             foreach (var block in ScriptAnalyzer.Analyze(Preview is null ? Project.Script : previewText))
             {
-                ImportItem? item = block switch
+                ScriptItem? item = block switch
                 {
                     ScriptHeading heading => new HeadingItem(heading.Text, heading.Level),
                     ScriptPassage passage => new PassageItem(passage.Text, ++passages),
@@ -146,17 +129,16 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             }
             Items = items;
 
-            // Files of the folder do not have to be in the script
-            if (Selected is not (null or FileItem or PictureItem) && !items.Contains(Selected)) Selected = null;
+            if (Selected is not null && !items.Contains(Selected)) Selected = null;
             ItemsChanged?.Invoke();
             SelectionChanged?.Invoke();
         }
 
-        private ImportItem? CreateFile(string link)
+        private ScriptItem? CreateFile(string link)
         {
             var path = Preview is null ? Project.ScriptFiles.GetValueOrDefault(link) : null;
             // Links can also be added while the text is edited
-            path ??= Folder?.Find(link, Preview?.Folder ?? "")?.Path;
+            path ??= FindFile(link);
             // Other notes can be embedded like files
             if (path is null) return Path.GetExtension(link).ToLowerInvariant() is "" or ".md" ? null : new MissingItem(link);
             return FileKinds.Get(path) switch
@@ -167,7 +149,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             };
         }
 
-        public void Select(ImportItem? item)
+        public void Select(ScriptItem? item)
         {
             Selected = item;
             SelectionChanged?.Invoke();

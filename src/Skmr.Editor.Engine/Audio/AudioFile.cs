@@ -4,11 +4,13 @@ using Skmr.Editor.Engine.Codecs.Decoders;
 using Skmr.Editor.Engine.Containers;
 using Skmr.Editor.Engine.Containers.Mkv;
 using Skmr.Editor.Engine.Containers.Mp4;
+using Skmr.Editor.Engine.Containers.Wav;
+using System.Text;
 
 namespace Skmr.Editor.Engine.Audio
 {
     /// <summary>
-    /// The encoded sound of the first audio track of an MP4 or Matroska file.
+    /// The sound of a WAV file, or the encoded sound of the first audio track of an MP4 or Matroska file.
     /// Can be used by several <see cref="AudioReader"/> at the same time.
     /// </summary>
     public class AudioFile
@@ -16,25 +18,28 @@ namespace Skmr.Editor.Engine.Audio
         private const string AacInMp4 = "mp4a";
         private const string AacInMatroska = "A_AAC";
 
+        // Samples per channel that are read at once from files without frames
+        private const int PcmFrameSize = 1024;
+
         // Containers round the times, only larger differences are real gaps in the recording
         private static readonly TimeSpan gapTolerance = TimeSpan.FromMilliseconds(50);
 
         private static readonly FileCache<AudioFile> cache = new(path => new AudioFile(path));
 
-        private readonly AudioSpecificConfig? config;
         private readonly Func<int, byte[]> read = _ => [];
+        private readonly Func<IAudioDecoder>? createDecoder;
 
         // First sample of every frame
         private readonly long[] positions = [];
 
         /// <summary>False for videos without sound</summary>
         public bool HasSound => positions.Length > 0;
-        public int SampleRate => config?.SampleRate ?? 0;
-        public int Channels => config?.Channels ?? 0;
-        public TimeSpan Duration => HasSound ? TimeSpan.FromSeconds((positions[^1] + FrameSize) / (double)SampleRate) : TimeSpan.Zero;
+        public int SampleRate { get; }
+        public int Channels { get; }
+        public TimeSpan Duration { get; }
 
         /// <summary>Samples per channel in every frame</summary>
-        internal int FrameSize => config?.FrameSize ?? 0;
+        internal int FrameSize { get; }
         internal int FrameCount => positions.Length;
 
         /// <summary>Opens a file, or returns the one that is still in use.</summary>
@@ -44,15 +49,54 @@ namespace Skmr.Editor.Engine.Audio
 
         private AudioFile(string path)
         {
-            var (times, read, config) = FileCache<AudioFile>.IsMatroska(path) ? OpenMatroska(path) : OpenMp4(path);
+            if (IsWav(path))
+            {
+                var wav = new WavReader(path);
+                if (wav.Length == 0)
+                {
+                    wav.Dispose();
+                    return;
+                }
+                read = i => wav.ReadSamples((long)i * PcmFrameSize, PcmFrameSize);
+                createDecoder = () => new PcmDecoder(wav.SampleRate, wav.Channels, wav.BitsPerSample, wav.SampleFormat, PcmFrameSize);
+                (SampleRate, Channels, FrameSize) = (wav.SampleRate, wav.Channels, PcmFrameSize);
+                positions = new long[(wav.Length + PcmFrameSize - 1) / PcmFrameSize];
+                for (int i = 0; i < positions.Length; i++) positions[i] = (long)i * PcmFrameSize;
+                Duration = TimeSpan.FromSeconds(wav.Length / (double)SampleRate);
+                return;
+            }
+
+            var (times, readFrame, config) = FileCache<AudioFile>.IsMatroska(path) ? OpenMatroska(path) : OpenMp4(path);
             if (times.Length == 0 || config is null) return;
 
             // Fails now instead of during the playback
-            using var decoder = new AacDecoder(config);
+            createDecoder = () => new AacDecoder(config);
+            using var decoder = createDecoder();
 
-            this.read = read;
-            this.config = config;
+            read = readFrame;
+            (SampleRate, Channels, FrameSize) = (config.SampleRate, config.Channels, config.FrameSize);
             positions = GetPositions(times);
+            Duration = TimeSpan.FromSeconds((positions[^1] + FrameSize) / (double)SampleRate);
+        }
+
+        /// <exception cref="NotSupportedException">It is a known format that can not be read</exception>
+        private static bool IsWav(string path)
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var start = new byte[4];
+            stream.ReadAtLeast(start, start.Length, throwOnEndOfStream: false);
+            var format = Encoding.ASCII.GetString(start) switch
+            {
+                "RIFF" or "RF64" => "WAV",
+                "OggS" => "Ogg",
+                "fLaC" => "FLAC",
+                var x when x.StartsWith("ID3") => "MP3",
+                // Both begin their frames with the same bits, only MP3 has a layer
+                _ when start[0] == 0xFF && (start[1] & 0xE0) == 0xE0 => (start[1] & 0x06) == 0 ? "AAC without a container" : "MP3",
+                _ => "",
+            };
+            if (format is not ("" or "WAV")) throw new NotSupportedException($"{format} can not be read, only WAV and AAC in MP4, M4A or Matroska");
+            return format == "WAV";
         }
 
         private static (TimeSpan[], Func<int, byte[]>, AudioSpecificConfig?) OpenMatroska(string path)
@@ -133,7 +177,7 @@ namespace Skmr.Editor.Engine.Audio
 
         internal long GetPosition(int index) => positions[index];
 
-        internal IAudioDecoder CreateDecoder() => new AacDecoder(config!);
+        internal IAudioDecoder CreateDecoder() => createDecoder!();
 
         internal byte[] ReadFrame(int index)
         {

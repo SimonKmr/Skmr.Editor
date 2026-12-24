@@ -57,7 +57,6 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 updates.Add(() =>
                 {
                     var isOpen = vm.OpenArea == item.Area;
-                    button.IsVisible = vm.IsAvailable(item.Area);
                     icon.Stroke = text.Foreground = isOpen ? Palette.Text : Palette.DimText;
                     button.BorderBrush = isOpen ? Palette.Accent : Brushes.Transparent;
                     button.Background = isOpen ? Palette.Item : Brushes.Transparent;
@@ -69,7 +68,6 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 foreach (var update in updates) update();
             }
             vm.OpenAreaChanged += Update;
-            vm.Workspaces.CurrentChanged += Update;
             Update();
         }
     }

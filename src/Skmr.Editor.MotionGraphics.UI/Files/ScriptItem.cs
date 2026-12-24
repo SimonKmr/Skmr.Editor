@@ -1,22 +1,22 @@
 ﻿using Skmr.Editor.MotionGraphics.UI.Models;
 using System.IO;
 
-namespace Skmr.Editor.MotionGraphics.UI.Import
+namespace Skmr.Editor.MotionGraphics.UI.Files
 {
-    /// <summary>Something that can be selected on the page for the import. Each kind has its own panel.</summary>
-    public abstract record ImportItem;
+    /// <summary>A part of a script that can be selected. Each kind has its own panel.</summary>
+    public abstract record ScriptItem;
 
-    public record PassageItem(string Text, int Number) : ImportItem;
+    public record PassageItem(string Text, int Number) : ScriptItem;
 
-    public record FileItem(string Path, FileKind Kind) : ImportItem;
+    public record FileItem(string Path, FileKind Kind) : ScriptItem;
 
     /// <summary>A link to a file that was not found</summary>
-    public record MissingItem(string Link) : ImportItem;
+    public record MissingItem(string Link) : ScriptItem;
 
     /// <summary>Becomes a motion graphic</summary>
     /// <param name="Block">Kind of the block, see <see cref="BlockKinds"/></param>
     /// <param name="Key">Finds the block again after the script was changed</param>
-    public abstract record GraphicItem(string Block, string Key) : ImportItem
+    public abstract record GraphicItem(string Block, string Key) : ScriptItem
     {
         public abstract string Name { get; }
         public abstract TemplateContent CreateContent();

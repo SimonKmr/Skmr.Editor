@@ -4,7 +4,7 @@ using System;
 namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 {
     /// <summary>The parts of the editor that can be opened with the menu at the left side, or with Ctrl and their number</summary>
-    public enum Area { Workspaces, Videos, MotionGraphics, Export, Import }
+    public enum Area { Workspaces, Files, MotionGraphics, Export }
 
     /// <summary>
     /// Connects the parts of the editor. Each of them has its own view model, this one only knows which area is open.
@@ -13,9 +13,11 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
     {
         public DocumentViewModel Document { get; }
         public WorkspacesViewModel Workspaces { get; }
+        public FilesViewModel Files { get; }
         public ScriptViewModel Script { get; }
-        public ImportViewModel Import { get; }
+        public ScriptBlocksViewModel Blocks { get; }
         public VideosViewModel Videos { get; }
+        public SoundsViewModel Sounds { get; }
         public PlaybackViewModel Playback { get; }
         public LayersViewModel Layers { get; }
         public TimelineViewModel Timeline { get; }
@@ -26,7 +28,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public Area? OpenArea { get; private set; } = Area.MotionGraphics;
 
         /// <summary>false when the area replaces the preview and the timeline</summary>
-        public bool IsCompositionVisible => OpenArea is not (Area.Workspaces or Area.Videos or Area.Import);
+        public bool IsCompositionVisible => OpenArea is not (Area.Workspaces or Area.Files);
 
         public event Action? OpenAreaChanged;
 
@@ -34,32 +36,27 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         {
             Document = new();
             Workspaces = new(Document);
+            Files = new(Document);
             Script = new(Document);
-            Import = new(Document);
-            Videos = new(Document);
+            Blocks = new(Document, Files);
+            Videos = new(Files);
+            Sounds = new(Files);
             Playback = new(Document);
             Layers = new(Document);
             Timeline = new(Document, Playback);
             Keyframes = new(Document, Playback, Layers, Timeline);
             Export = new(Document);
-
-            Workspaces.CurrentChanged += () =>
-            {
-                if (OpenArea is Area area && !IsAvailable(area)) Open(Area.Workspaces);
-            };
         }
-
-        /// <summary>Some areas only belong to certain workspaces.</summary>
-        public bool IsAvailable(Area area) => area != Area.Import || Workspaces.Current == Workspace.VideoEssay;
 
         public void Open(Area? area)
         {
-            if (OpenArea == area || area is Area opened && !IsAvailable(opened)) return;
+            if (OpenArea == area) return;
             OpenArea = area;
 
             // Templates are only edited in the area for motion graphics, everywhere else the project means the video
             if (area is not (Area.MotionGraphics or null)) Document.OpenComposition(Document.Project.Main);
             if (!IsCompositionVisible && Playback.IsPlaying) Playback.TogglePlaying();
+            Sounds.Stop();
             OpenAreaChanged?.Invoke();
         }
 
