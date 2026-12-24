@@ -39,7 +39,8 @@ The preview loads videos in the background and shows the previous picture until 
 | Select several keyframes | Drag a rectangle, `Shift` or `Ctrl` + click, `Ctrl` + `A` |
 | Easing | Right click on a keyframe, `F9` for easy ease |
 | Copy, paste at the playhead, delete | `Ctrl` + `C`, `Ctrl` + `V`, `Delete` |
-| Move or trim a layer | Drag its bar or the ends of the bar |
+| Move or trim a layer | Drag its bar or the ends of the bar sideways |
+| Change the order of the layers | Drag the name or the bar of a layer up or down, `Escape` to cancel |
 | Move the playhead | Drag in the ruler, arrow keys, `Home`, `End` |
 | Previous or next keyframe | `J`, `K` |
 | Play | `Space` |
