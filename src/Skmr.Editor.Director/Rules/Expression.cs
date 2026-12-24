@@ -1,4 +1,5 @@
 ﻿using Skmr.Editor.Data.Analysis;
+using Skmr.Editor.Director.Rules.Filters;
 
 namespace Skmr.Editor.Director.Rules
 {
@@ -45,7 +46,7 @@ namespace Skmr.Editor.Director.Rules
     internal class FilterExpression(Expression<float> input, ITrackFilter filter) : Expression<float>
     {
         public override bool IsFixed => false;
-        public override IReadOnlyList<float?> Evaluate(VideoTracks video) => filter.Apply(video.Times, input.Evaluate(video));
+        public override IReadOnlyList<float?> Evaluate(VideoTracks video) => filter.Apply(video.Pictures, input.Evaluate(video));
     }
 
     internal class UnaryExpression<T, TResult>(Expression<T> operand, Func<T, TResult?> calculate) : Expression<TResult> where T : struct where TResult : struct

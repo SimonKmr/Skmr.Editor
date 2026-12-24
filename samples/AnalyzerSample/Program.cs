@@ -44,7 +44,7 @@ if (rules.Problems.Count > 0)
 var result = rules.Direct(analysis);
 foreach (var scene in result.Scenes)
 {
-    Console.WriteLine($@"{scene.Range.Start:hh\:mm\:ss\.f} - {scene.Range.End:hh\:mm\:ss\.f} {scene.Name}{(scene.IsKept ? "" : ", only marked")}");
+    Console.WriteLine($@"{scene.Range.Start:hh\:mm\:ss\.f} - {scene.Range.End:hh\:mm\:ss\.f} {scene.Name}");
 }
 
 var total = TimeSpan.FromSeconds(result.Clips.Sum(x => x.Duration.TotalSeconds));

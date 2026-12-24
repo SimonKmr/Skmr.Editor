@@ -54,7 +54,7 @@ namespace Skmr.Editor.Director.Rules
 
             var video = new VideoTracks(analysis);
             var found = scenes.SelectMany(x => x.Find(video)).ToArray();
-            var clips = TimeRange.Merge(found.Where(x => x.IsKept).Select(x => x.Range).OrderBy(x => x.Start));
+            var clips = TimeRange.Merge(found.Select(x => x.Range).OrderBy(x => x.Start));
             return new DirectorResult(found, clips);
         }
     }

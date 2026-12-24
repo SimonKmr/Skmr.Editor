@@ -1,4 +1,5 @@
 ﻿using Skmr.Editor.Data.Analysis;
+using Skmr.Editor.Director.Rules.Filters;
 
 namespace Skmr.Editor.Director.Rules
 {
@@ -8,15 +9,22 @@ namespace Skmr.Editor.Director.Rules
         // Also those that are only planned, so that files do not have to be changed later
         private static readonly HashSet<string> reservedWords =
         [
-            "var", "track", "scene", "when", "keep", "in", "true", "false", "min_duration", "margin", "count",
-            "let", "filter", "film", "per", "drop", "show", "at", "for", "if", "else", "join", "pause", "same", "live", "gap", "max_duration", "max_length",
-            "score", "order", "time", "start", "end", "duration", "number", "highest", "lowest", "average", "first", "share",
+            "var", "track", "scene", "in", "true", "false", "count",
+            "let", "filter", "film", "per", "mark", "drop", "show", "at", "for", "if", "else", "live",
+            "order", "time", "start", "end", "duration", "number", "highest", "lowest", "average", "first", "share",
         ];
 
-        private static readonly Dictionary<string, Func<TimeSpan, ITrackFilter>> filters = new()
+        private static readonly Dictionary<string, FilterInfo> filters = new()
         {
-            ["Filter::MovingAverage"] = window => new MovingAverage(window),
+            ["Filter::MovingAverage"] = new("10s", x => x is FixedExpression<TimeSpan> { Value: { } window } ? new MovingAverage(window) : null),
+            ["Filter::AtLeast"] = new("0.5", x => Operations.ToFloat(x) is FixedExpression<float> { Value: { } limit } ? new AtLeast(limit) : null),
+            ["Filter::MinDuration"] = new("3s", x => x is FixedExpression<TimeSpan> { Value: { } minimum } ? new MinDuration(minimum) : null),
+            ["Filter::Margin"] = new("1s", x => x is FixedExpression<TimeSpan> { Value: { } length } ? new Margin(length) : null),
         };
+
+        /// <param name="Example">An argument for error messages</param>
+        /// <param name="Create">Returns null if the argument has the wrong type</param>
+        private record FilterInfo(string Example, Func<Expression, ITrackFilter?> Create);
 
         private readonly Dictionary<string, Expression> names = [];
         private readonly HashSet<string> namesWithProblem = [];
@@ -104,6 +112,7 @@ namespace Skmr.Editor.Director.Rules
         {
             var value = Bind(syntax.Value);
             if (value.IsFixed) throw new RuleException(syntax.Value.Position, "This is the same for every picture and not a track");
+            foreach (var filter in syntax.Filters) value = BindFilter(value, filter);
             return value switch
             {
                 Expression<int> x => new TrackExpression<int>(x),
@@ -116,25 +125,10 @@ namespace Skmr.Editor.Director.Rules
 
         private SceneRule BindScene(SceneSyntax syntax)
         {
-            var condition = Bind(syntax.Condition);
-            if (condition is not Expression<bool> isMatch) throw WrongType(syntax.Condition.Position, TypeNames.Boolean, condition);
-
-            var options = new Dictionary<string, TimeSpan>();
-            foreach (var option in syntax.Options)
-            {
-                var value = GetFixedDuration(option.Value);
-                if (option.Name.Is("min_duration") && value < TimeSpan.Zero) throw new RuleException(option.Value.Position, "min_duration can not be negative");
-                if (!options.TryAdd(option.Name.Text, value)) throw new RuleException(option.Name.Position, $"'{option.Name.Text}' is there twice");
-            }
-            return new SceneRule(syntax.Name.Text, isMatch, options.GetValueOrDefault("min_duration"), options.GetValueOrDefault("margin"), syntax.IsKept);
-        }
-
-        private TimeSpan GetFixedDuration(ExpressionSyntax syntax)
-        {
-            var value = Bind(syntax);
-            if (value is not Expression<TimeSpan> duration) throw WrongType(syntax.Position, TypeNames.Duration, value);
-            if (duration is not FixedExpression<TimeSpan> x) throw new RuleException(syntax.Position, "A fixed value is needed here, but this has one for every picture");
-            return x.Value ?? throw new RuleException(syntax.Position, "This can not be calculated");
+            var value = Bind(syntax.Value);
+            return Operations.ToTrack(value) is { } track
+                ? new SceneRule(syntax.Name.Text, track)
+                : throw new RuleException(syntax.Value.Position, $"A scene needs a number or bool, but this is {value.TypeName}");
         }
 
         private Expression Bind(ExpressionSyntax syntax) => syntax switch
@@ -142,7 +136,6 @@ namespace Skmr.Editor.Director.Rules
             LiteralSyntax x => x.Value,
             NameSyntax x => BindName(x),
             CallSyntax x => BindCall(x),
-            FilterSyntax x => BindFilter(x),
             UnarySyntax { Operator: "!" } x => Operations.Not(x.Position, Bind(x.Operand)),
             UnarySyntax x => Operations.Negate(x.Position, Bind(x.Operand)),
             BinarySyntax x => Operations.Combine(x.Position, x.Operator, Bind(x.Left), Bind(x.Right)),
@@ -178,18 +171,19 @@ namespace Skmr.Editor.Director.Rules
             return new DataExpression<int>(x => x.Features.Count(y => y.Name == info.Name));
         }
 
-        private FilterExpression BindFilter(FilterSyntax syntax)
+        private FilterExpression BindFilter(Expression input, CallSyntax syntax)
         {
-            var name = syntax.Filter.Name;
-            if (!filters.TryGetValue(name, out var create)) throw new RuleException(syntax.Position, $"Unknown filter '{name}'{Suggestion.For(name, filters.Keys)}");
+            var name = syntax.Name;
+            if (!filters.TryGetValue(name, out var info)) throw new RuleException(syntax.Position, $"Unknown filter '{name}'{Suggestion.For(name, filters.Keys)}");
+            if (Operations.ToTrack(input) is not { } track) throw new RuleException(syntax.Position, $"A filter needs numbers, but this track is {input.TypeName}");
 
-            var input = Bind(syntax.Input);
-            if (Operations.ToFloat(input) is not { } track) throw new RuleException(syntax.Input.Position, $"A filter needs numbers, but this is {input.TypeName}");
-            if (input.IsFixed) throw new RuleException(syntax.Input.Position, "A filter needs a track, but this is the same for every picture");
-            if (syntax.Filter.Arguments is not [var argument]) throw new RuleException(syntax.Position, $"'{name}' needs one Duration, for example {name}(10s)");
-            var duration = GetFixedDuration(argument);
-            if (duration < TimeSpan.Zero) throw new RuleException(argument.Position, "This can not be negative");
-            return new FilterExpression(track, create(duration));
+            var example = $"for example {name}({info.Example})";
+            if (syntax.Arguments is not [var argument]) throw new RuleException(syntax.Position, $"'{name}' needs one value, {example}");
+            var value = Bind(argument);
+            if (!value.IsFixed) throw new RuleException(argument.Position, $"A fixed value is needed here, {example}");
+            if (value is FixedExpression<TimeSpan> { Value.Ticks: < 0 }) throw new RuleException(argument.Position, "This can not be negative");
+            var filter = info.Create(value) ?? throw new RuleException(argument.Position, $"'{name}' does not work with this value, {example}");
+            return new FilterExpression(track, filter);
         }
 
         // The other problem was already reported, a second message would only distract from it

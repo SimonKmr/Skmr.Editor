@@ -32,8 +32,7 @@ The director decides how a video is put together. It only knows the result of th
 
 | Step | Part | Extend it with |
 |---|---|---|
-| Describe which pictures are interesting | `RuleFile`, a small [rule language](src/Skmr.Editor.Director/RULES.md) | rule files, `ITrackFilter` for new filters |
-| Combine the pictures to scenes | `SceneFinder`, returns parts of the video | |
+| Describe which parts are interesting | `RuleFile`, a small [rule language](src/Skmr.Editor.Director/RULES.md) | rule files, `ITrackFilter` for new filters |
 
 `samples/AnalyzerSample` shows how both work together.
 

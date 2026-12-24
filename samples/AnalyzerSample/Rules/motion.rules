@@ -2,13 +2,18 @@
 var("Calm up to")   calm_limit: f32 = 0.5 in 0.1..3
 var("Hectic from")  hectic_limit: f32 = 5 in 2..20
 
-scene calm when Track::Motion <= calm_limit {
-    min_duration = 1s
-    keep
+track calm = Track::Motion <= calm_limit
+    |> Filter::MinDuration(1s)
+
+track hectic = Track::Motion
+    |> Filter::MovingAverage(2s)
+    |> Filter::AtLeast(hectic_limit)
+    |> Filter::MinDuration(1s)
+    |> Filter::Margin(1s)
+
+// Hectic moments take precedence
+scene quiet = calm - hectic {
 }
 
-scene hectic when Track::Motion |> Filter::MovingAverage(2s) >= hectic_limit {
-    min_duration = 1s
-    margin = 1s
-    keep
+scene action = hectic {
 }

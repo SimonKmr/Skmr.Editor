@@ -1,6 +1,6 @@
 ﻿namespace Skmr.Editor.Director
 {
     /// <param name="Scenes">All scenes, in the order of the rules and then of the video. Those of different rules can overlap</param>
-    /// <param name="Clips">The parts of the video that stay, in its order and without overlaps</param>
+    /// <param name="Clips">The parts of the video that belong to at least one scene, in its order and without overlaps</param>
     public record DirectorResult(IReadOnlyList<Scene> Scenes, IReadOnlyList<TimeRange> Clips);
 }

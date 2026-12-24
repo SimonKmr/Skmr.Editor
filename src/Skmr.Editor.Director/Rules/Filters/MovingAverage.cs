@@ -1,4 +1,4 @@
-﻿namespace Skmr.Editor.Director.Rules
+﻿namespace Skmr.Editor.Director.Rules.Filters
 {
     /// <summary>
     /// Replaces every value by the average around it. This closes gaps, removes short flashes, and moments with
@@ -7,7 +7,7 @@
     /// <param name="window">Half of it lies before the picture, the other half after it</param>
     public class MovingAverage(TimeSpan window) : ITrackFilter
     {
-        public IReadOnlyList<float?> Apply(IReadOnlyList<TimeSpan> times, IReadOnlyList<float?> values)
+        public IReadOnlyList<float?> Apply(IReadOnlyList<TimeRange> pictures, IReadOnlyList<float?> values)
         {
             if (window <= TimeSpan.Zero) return values;
 
@@ -16,11 +16,11 @@
             double sum = 0;
             for (int i = 0; i < values.Count; i++)
             {
-                for (; next < values.Count && times[next] < times[i] + window / 2; next++)
+                for (; next < values.Count && pictures[next].Start < pictures[i].Start + window / 2; next++)
                 {
                     if (values[next] is { } added) (sum, count) = (sum + added, count + 1);
                 }
-                for (; times[first] < times[i] - window / 2; first++)
+                for (; pictures[first].Start < pictures[i].Start - window / 2; first++)
                 {
                     if (values[first] is { } removed) (sum, count) = (sum - removed, count - 1);
                 }
