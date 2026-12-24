@@ -9,10 +9,7 @@ namespace Skmr.Editor.MotionGraphics.Presets
         {
             using (var paint = new SKPaint())
             {
-                if (ctx.FontFile != String.Empty)
-                {
-                    paint.Typeface = SKTypeface.FromFile(ctx.FontFile);
-                }
+                paint.Typeface = ctx.GetTypeface();
 
                 paint.TextSize = ctx.TextSize;
                 paint.IsAntialias = true;

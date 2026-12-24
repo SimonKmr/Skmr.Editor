@@ -18,6 +18,9 @@ The menu at the left side switches between the areas of the editor. A click on t
 
 A new area needs an entry in `Area` and in the list in `MainView`. Each part of the editor has its own view model, `MainViewModel` only connects them.
 
+## Fonts
+`Font` of a text lists all installed fonts. `FontFile` is only needed for fonts that are not installed, it replaces the other font settings. The font folder of Windows can not be used there, because the file dialog shows no files in it.
+
 ## Videos
 The element `Video` shows H.264 from MP4, MOV and Matroska files, with 8 bits and 4:2:0 as almost all recordings use it. The files are read by the engine, FFmpeg is not needed.
 
