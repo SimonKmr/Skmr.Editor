@@ -1,7 +1,7 @@
 ﻿using System.Collections.Generic;
 using System.Globalization;
 
-namespace Skmr.Editor.MotionGraphics.UI.Writing.Markdown
+namespace Skmr.Editor.UI.Components.Text.Markdown
 {
     /// <summary>Shows the formats already while writing, but keeps their characters visible.</summary>
     public class MarkdownLanguage : ITextLanguage

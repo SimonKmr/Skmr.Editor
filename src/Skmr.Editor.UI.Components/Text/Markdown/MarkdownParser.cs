@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 
-namespace Skmr.Editor.MotionGraphics.UI.Writing.Markdown
+namespace Skmr.Editor.UI.Components.Text.Markdown
 {
     /// <summary>
     /// Reads the blocks of a Markdown text: headings, paragraphs, lists, tasks, quotes, code and dividers.

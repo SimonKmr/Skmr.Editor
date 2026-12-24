@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 
-namespace Skmr.Editor.MotionGraphics.UI.Writing
+namespace Skmr.Editor.UI.Components.Text
 {
     /// <summary>Complete lines were replaced by others.</summary>
     /// <param name="Line">The first one that changed</param>

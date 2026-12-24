@@ -1,7 +1,7 @@
 ﻿using System.Collections.Generic;
 using System.Linq;
 
-namespace Skmr.Editor.MotionGraphics.UI.Writing
+namespace Skmr.Editor.UI.Components.Text
 {
     /// <summary>What a part of the text means, the editor chooses the color.</summary>
     public enum TextColor { Normal, Dim, Accent, Keyword, Name, Number, Text, Comment }

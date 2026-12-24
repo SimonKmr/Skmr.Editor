@@ -6,20 +6,19 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.TextFormatting;
 using Avalonia.Threading;
-using Skmr.Editor.MotionGraphics.UI.Writing;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using TextRange = Skmr.Editor.MotionGraphics.UI.Writing.TextRange;
+using TextRange = Skmr.Editor.UI.Components.Text.TextRange;
 
-namespace Skmr.Editor.MotionGraphics.UI.Views.Writing
+namespace Skmr.Editor.UI.Components.Text
 {
     /// <summary>
     /// An editor for text and code. What the text means is described by an <see cref="ITextLanguage"/>, how it looks
     /// by a <see cref="TextTheme"/>. Long lines are wrapped.
     /// </summary>
-    internal class TextEditor : Control
+    public class TextEditor : Control
     {
         private const double Padding = 16;
         private const string Indentation = "    ";
@@ -193,7 +192,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Writing
         private void DrawNumber(DrawingContext context, int index, TextLayout layout, double y)
         {
             var number = new FormattedText((index + 1).ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-                new Typeface(Writing.TextTheme.CodeFont), theme.FontSize * 0.85, index == caret.Line ? Palette.Text : Palette.DimText);
+                new Typeface(Text.TextTheme.CodeFont), theme.FontSize * 0.85, index == caret.Line ? Palette.Text : Palette.DimText);
             var row = layout.TextLines[0];
             context.DrawText(number, new Point(GetNumbersWidth() - number.Width, y + (row.Height - number.Height) / 2));
         }

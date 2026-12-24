@@ -1,6 +1,6 @@
 ﻿using System.Collections.Generic;
 
-namespace Skmr.Editor.MotionGraphics.UI.Writing.Markdown
+namespace Skmr.Editor.UI.Components.Text.Markdown
 {
     /// <summary>A part of a document that stands below the previous one</summary>
     public abstract record MarkdownBlock

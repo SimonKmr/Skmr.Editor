@@ -1,6 +1,6 @@
 ﻿using System.Text.RegularExpressions;
 
-namespace Skmr.Editor.MotionGraphics.UI.Writing.Markdown
+namespace Skmr.Editor.UI.Components.Text.Markdown
 {
     /// <summary>How the lines of the different blocks begin, used by the editor and the view</summary>
     internal static partial class MarkdownLine

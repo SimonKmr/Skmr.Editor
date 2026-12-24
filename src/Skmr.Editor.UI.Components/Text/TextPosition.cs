@@ -1,6 +1,6 @@
 ﻿using System;
 
-namespace Skmr.Editor.MotionGraphics.UI.Writing
+namespace Skmr.Editor.UI.Components.Text
 {
     /// <summary>A place between two characters, both numbers start at 0</summary>
     public readonly record struct TextPosition(int Line, int Column) : IComparable<TextPosition>

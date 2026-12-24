@@ -1,10 +1,9 @@
 ﻿using Avalonia;
 using Avalonia.Media.TextFormatting;
-using Skmr.Editor.MotionGraphics.UI.Writing;
 using System;
 using System.Collections.Generic;
 
-namespace Skmr.Editor.MotionGraphics.UI.Views.Writing
+namespace Skmr.Editor.UI.Components.Text
 {
     /// <summary>
     /// The displayed lines of a document. A line is only formatted when it becomes visible, until then its height is

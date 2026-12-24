@@ -1,15 +1,14 @@
 ﻿using Avalonia.Media;
 using Avalonia.Media.TextFormatting;
 using Avalonia.Utilities;
-using Skmr.Editor.MotionGraphics.UI.Writing;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace Skmr.Editor.MotionGraphics.UI.Views.Writing
+namespace Skmr.Editor.UI.Components.Text
 {
     /// <summary>How the formats of a language look</summary>
-    internal class TextTheme
+    public class TextTheme
     {
         public static FontFamily CodeFont { get; } = new("Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace");
 

@@ -1,7 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 
-namespace Skmr.Editor.MotionGraphics.UI.Writing.Markdown
+namespace Skmr.Editor.UI.Components.Text.Markdown
 {
     [Flags]
     public enum MarkdownStyle { None = 0, Bold = 1, Italic = 2, Struck = 4, Code = 8, Link = 16 }
