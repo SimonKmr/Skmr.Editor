@@ -1,9 +1,20 @@
-﻿namespace Skmr.Editor.Engine.Bitstreams.AV1
+﻿namespace Skmr.Editor.Engine.Bitstreams
 {
     internal ref struct BitReader(ReadOnlySpan<byte> data)
     {
         private readonly ReadOnlySpan<byte> data = data;
         private int position;
+
+        public readonly int Position => position;
+        public readonly int Remaining => data.Length * 8 - position;
+
+        public void AlignToByte() => position = (position + 7) / 8 * 8;
+
+        public void Skip(int count)
+        {
+            if (count > Remaining) throw new InvalidDataException("Unexpected end of the bitstream");
+            position += count;
+        }
 
         public bool ReadFlag() => ReadBits(1) == 1;
 
@@ -14,7 +25,7 @@
             {
                 if (position >= data.Length * 8)
                 {
-                    throw new InvalidDataException("Unexpected end of AV1 header");
+                    throw new InvalidDataException("Unexpected end of the bitstream");
                 }
 
                 var bit = (data[position / 8] >> (7 - position % 8)) & 1;
