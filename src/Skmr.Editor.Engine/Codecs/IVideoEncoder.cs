@@ -5,7 +5,7 @@ namespace Skmr.Editor.Engine.Codecs
 {
     public interface IVideoEncoder : IDisposable
     {
-        EncoderState TryEncode(Frame<RGB> image, out byte[]? result);
+        EncoderState TryEncode(Frame<RGB>? image, out byte[]? result);
 
         void Flush();
     }

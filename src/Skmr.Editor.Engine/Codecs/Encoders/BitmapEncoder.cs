@@ -15,7 +15,7 @@ namespace Skmr.Editor.Engine.Codecs.Encoders
 
         public void Flush() { isFlushed = true; }
 
-        public EncoderState TryEncode(Frame<RGB> image, out byte[]? result)
+        public EncoderState TryEncode(Frame<RGB>? image, out byte[]? result)
         {
             throw new NotImplementedException();
         }

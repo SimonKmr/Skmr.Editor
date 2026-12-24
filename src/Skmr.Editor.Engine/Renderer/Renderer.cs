@@ -13,38 +13,63 @@ namespace Skmr.Editor.Engine.Renderer
         public int MaxThreads { get; private set; } = 4;
         public Action<int, byte[]> FrameRendered { get; set; } = delegate { };
 
+        // Encoders buffer frames, so a packet usually belongs to an earlier frame than
+        // the one that was just sent. Packets arrive in display order and are counted here.
+        private int nextOutputFrame;
+
         public void Render()
         {
-            var frameIndex = 0;
+            nextOutputFrame = StartFrame;
+
             for (int i = StartFrame; i < EndFrame; i++)
             {
-                RenderFrame(frameIndex);
-                frameIndex++;
+                RenderFrame(i);
             }
+
             Encoder.Flush();
 
-            // render remaining Frames
-            throw new NotImplementedException();
-
+            // Receive the frames that are still buffered in the encoder
             while (true)
             {
                 var state = Encoder.TryEncode(null, out var result);
-                FrameRendered(frameIndex, result);
-                frameIndex++;
+
+                if (state == EncoderState.Ended)
+                {
+                    break;
+                }
+
+                if (state != EncoderState.Success || result is null)
+                {
+                    throw new InvalidOperationException($"Encoder returned {state} while receiving the remaining frames");
+                }
+
+                EmitFrame(result);
             }
         }
 
         public byte[]? RenderFrame(int frame)
         {
             var currentFrame = Sequence.GetFrame(frame);
-            Encoder.TryEncode(currentFrame, out var result);
+            var state = Encoder.TryEncode(currentFrame, out var result);
 
+            if (state == EncoderState.Failure)
+            {
+                throw new InvalidOperationException($"Encoder failed at frame {frame}");
+            }
+
+            // No result means that the encoder needs more frames first
             if (result is not null)
             {
-                FrameRendered(frame, result);
+                EmitFrame(result);
             }
 
             return result;
+        }
+
+        private void EmitFrame(byte[] data)
+        {
+            FrameRendered(nextOutputFrame, data);
+            nextOutputFrame++;
         }
     }
 }
