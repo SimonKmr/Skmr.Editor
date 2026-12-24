@@ -13,10 +13,8 @@ The menu at the left side switches between the areas of the editor. A click on t
 
 | Area | Content | Shortcut |
 |---|---|---|
-| Elements | Adds elements to the composition | `Ctrl` + `1` |
-| Properties | Everything about the selected layer | `Ctrl` + `2` |
-| Composition | Size, frame rate and length | `Ctrl` + `3` |
-| Export | Saves the composition as a video, editing remains possible meanwhile | `Ctrl` + `4` |
+| Motion Graphics | Size, frame rate and length of the composition, adding elements, and everything about the selected layer | `Ctrl` + `1` |
+| Export | Saves the composition as a video, editing remains possible meanwhile | `Ctrl` + `2` |
 
 A new area needs an entry in `Area` and in the list in `MainView`. Each part of the editor has its own view model, `MainViewModel` only connects them.
 

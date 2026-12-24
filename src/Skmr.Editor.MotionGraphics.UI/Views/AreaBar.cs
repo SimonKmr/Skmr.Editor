@@ -12,10 +12,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
 {
     /// <param name="Icon">Lines in a square with a size of 20</param>
     /// <param name="Content">Shown while the area is open</param>
-    internal record AreaItem(Area Area, string Icon, Control Content)
-    {
-        public string Name => Area.ToString();
-    }
+    internal record AreaItem(Area Area, string Name, string Icon, Control Content);
 
     /// <summary>The narrow menu at the left side that switches between the areas.</summary>
     internal class AreaBar : StackPanel
@@ -36,10 +33,11 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                     StrokeThickness = 1.5,
                     HorizontalAlignment = HorizontalAlignment.Center,
                 };
-                var text = new TextBlock { Text = item.Name, FontSize = 9, HorizontalAlignment = HorizontalAlignment.Center };
+                var text = new TextBlock { Text = item.Name, FontSize = 9, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
                 var button = new Border
                 {
-                    Height = 52,
+                    MinHeight = 52,
+                    Padding = new Thickness(0, 6),
                     Background = Brushes.Transparent,
                     BorderThickness = new Thickness(2, 0, 0, 0),
                     Cursor = new Cursor(StandardCursorType.Hand),

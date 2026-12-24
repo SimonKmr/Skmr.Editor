@@ -31,10 +31,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             // New areas only have to be added here and to the enum
             AreaItem[] areas =
             [
-                new(Area.Elements, "M0,0 M20,20 M2,2 H8 V8 H2 Z M2,12 H8 V18 H2 Z M12,2 H18 V8 H12 Z M15,12 V18 M12,15 H18", new ElementListControl(vm)),
-                new(Area.Properties, "M0,0 M20,20 M2,4 H10 M14,4 H18 M12,2 V6 M2,10 H4 M8,10 H18 M6,8 V12 M2,16 H12 M16,16 H18 M14,14 V18", new ElementControl(vm)),
-                new(Area.Composition, "M0,0 M20,20 M2,4 H18 V16 H2 Z M5,4 V16 M15,4 V16 M2,8 H5 M2,12 H5 M15,8 H18 M15,12 H18", new CompositionControl(vm.Document)),
-                new(Area.Export, "M0,0 M20,20 M10,13 V2 M6,6 L10,2 L14,6 M3,11 V18 H17 V11", new ExportControl(vm.Document, vm.Export)),
+                new(Area.MotionGraphics, "Motion Graphics", "M0,0 M20,20 M2,2 H8 V8 H2 Z M2,12 H8 V18 H2 Z M12,2 H18 V8 H12 Z M15,12 V18 M12,15 H18", new MotionGraphicsControl(vm)),
+                new(Area.Export, "Export", "M0,0 M20,20 M10,13 V2 M6,6 L10,2 L14,6 M3,11 V18 H17 V11", new ExportControl(vm.Document, vm.Export)),
             ];
 
             var areaPanel = new Panel { Width = 420, Background = Palette.Background, Margin = new(1, 0, 0, 0) };
