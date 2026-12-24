@@ -3,6 +3,8 @@ using Avalonia.Input;
 using Avalonia.Media;
 using Skmr.Editor.MotionGraphics.UI.Models;
 using Skmr.Editor.MotionGraphics.UI.ViewModels;
+using Skmr.Editor.UI.Components;
+using Skmr.Editor.UI.Components.Timeline;
 using System;
 using System.Collections.Generic;
 using System.Linq;

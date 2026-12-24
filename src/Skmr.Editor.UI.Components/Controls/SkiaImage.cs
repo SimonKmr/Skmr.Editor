@@ -7,10 +7,10 @@ using Avalonia.Threading;
 using SkiaSharp;
 using System;
 
-namespace Skmr.Editor.MotionGraphics.UI.Views.Element
+namespace Skmr.Editor.UI.Components.Controls
 {
     /// <summary>Shows a picture that is drawn with Skia, directly in the bitmap that is displayed.</summary>
-    internal class SkiaImage : Image
+    public class SkiaImage : Image
     {
         private WriteableBitmap? bitmap;
         private bool isPending;

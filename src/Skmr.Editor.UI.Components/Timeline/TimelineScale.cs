@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 
-namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
+namespace Skmr.Editor.UI.Components.Timeline
 {
     /// <summary>The visible range of the timeline, shared by the ruler and the tracks</summary>
     public class TimelineScale

@@ -1,7 +1,8 @@
 ﻿using Avalonia.Controls;
 using Skmr.Editor.MotionGraphics.UI.ViewModels;
-using Skmr.Editor.MotionGraphics.UI.Views.Timeline;
 using Skmr.Editor.MotionGraphics.UI.Views.Timeline.Composition;
+using Skmr.Editor.UI.Components;
+using Skmr.Editor.UI.Components.Timeline;
 
 namespace Skmr.Editor.MotionGraphics.UI.Views
 {

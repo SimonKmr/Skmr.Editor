@@ -1,9 +1,9 @@
 ﻿using Avalonia.Input;
 
-namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
+namespace Skmr.Editor.UI.Components.Timeline
 {
     /// <summary>Moves the playhead.</summary>
-    internal class PositionDrag : ITimelineDrag
+    public class PositionDrag : ITimelineDrag
     {
         private readonly ITimeline timeline;
 

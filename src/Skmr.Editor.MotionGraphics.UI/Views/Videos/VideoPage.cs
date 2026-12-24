@@ -4,11 +4,13 @@ using Avalonia.Layout;
 using Avalonia.Markup.Declarative;
 using Avalonia.Media;
 using SkiaSharp;
-using Skmr.Editor.MotionGraphics.UI.ViewModels;
 using Skmr.Editor.MotionGraphics.UI.Videos;
+using Skmr.Editor.MotionGraphics.UI.ViewModels;
 using Skmr.Editor.MotionGraphics.UI.Views.Element;
-using Skmr.Editor.MotionGraphics.UI.Views.Timeline;
 using Skmr.Editor.MotionGraphics.UI.Views.Timeline.Videos;
+using Skmr.Editor.UI.Components;
+using Skmr.Editor.UI.Components.Controls;
+using Skmr.Editor.UI.Components.Timeline;
 
 namespace Skmr.Editor.MotionGraphics.UI.Views.Videos
 {

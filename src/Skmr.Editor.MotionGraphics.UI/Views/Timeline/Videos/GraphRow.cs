@@ -4,6 +4,8 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Skmr.Editor.Data.Analysis;
 using Skmr.Editor.MotionGraphics.UI.ViewModels;
+using Skmr.Editor.UI.Components;
+using Skmr.Editor.UI.Components.Timeline;
 using System;
 using System.Collections.Generic;
 using System.Globalization;

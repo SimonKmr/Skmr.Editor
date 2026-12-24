@@ -8,13 +8,13 @@ using System;
 using System.Globalization;
 using System.Linq;
 
-namespace Skmr.Editor.MotionGraphics.UI.Views.Element
+namespace Skmr.Editor.UI.Components.Controls
 {
     /// <summary>
     /// A number that is changed by dragging it sideways, or by clicking on it and typing.
     /// The mouse cursor is hidden and stays where it is while dragging, so that the edge of the screen is no limit.
     /// </summary>
-    internal class NumberBox : TextBox
+    public class NumberBox : TextBox
     {
         private const double DragThreshold = 3;
 
