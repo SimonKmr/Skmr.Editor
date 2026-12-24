@@ -16,6 +16,17 @@ The second part of the analyzer is machine learning. We inted to use Keras to cr
 
 The goal is to automate decisionmaking for cutting videos.
 
+The structure already exists, most of the detection logic will follow later:
+
+| Step | Part | Extend it with |
+|---|---|---|
+| Supply the pictures of a video as RGB | `VideoScanner` of the engine | `IFrameProcessor`, everything that wants to receive the pictures |
+| Collect what is visible in the pictures | `FeatureExtractor` | `IVision` for things at a position (health bars), `IMeasurement` for the whole picture (motion) |
+| Keep the result | `VideoAnalysis`, can be saved as JSON | |
+| Decide which parts are interesting | `Director`, returns a list of `Scene` | `IScoreing` |
+
+Only the first two steps are slow. The settings of the `Director` can be changed as often as needed without analyzing the video again. `samples/AnalyzerSample` shows all steps.
+
 ## MotionGraphics
 
 ### UI

@@ -8,32 +8,32 @@ namespace Skmr.Editor.Analyzer.ComputerVision
 {
     public class LostArk : IVision
     {
-        public static Feature[] GetPositions(Frame<Data.Colors.RGB> image)
-        {
-            Feature[] healthbars = GetHealthbarPositions(image);
-            throw new NotImplementedException();
-        }
+        // The mask and the size of the health bars belong to this resolution
+        private const int ReferenceWidth = 1920;
+        private const int ReferenceHeight = 1080;
+
         public static Feature[] GetHealthbarPositions(Frame<Data.Colors.RGB> image)
         {
-            List<Feature> positions = new List<Feature>();
-            var bgrMap = image.ToBgrMap();
-            Image<Bgr, Byte> img = new Image<Bgr, Byte>(bgrMap);
+            var positions = new List<Feature>();
+            var scale = ReferenceHeight / (double)image.Height;
 
-            //Split off Red Segments
-            var imgHSV = img.Convert<Hsv, Byte>();
-            var imgRed = imgHSV.InRange(new Hsv(0, 170, 120), new Hsv(8, 255, 255));
-            var imgMasked = Utility.RegionOfInterest(imgRed, GetLostArkMask());
+            // Dispose all the images, because else the ram clutters up
+            using var original = new Image<Bgr, Byte>(image.ToBgrMap());
+            using var img = scale == 1 ? original.Clone() : original.Resize(scale, Emgu.CV.CvEnum.Inter.Area);
 
-            Utility.AddPositionsToList(positions, imgMasked);
+            // Split off Red Segments
+            using var imgHSV = img.Convert<Hsv, Byte>();
+            using var imgRed = imgHSV.InRange(new Hsv(0, 170, 120), new Hsv(8, 255, 255));
 
-            //Dispose all the images, because else the ram clutters up
-            img.Dispose();
-            imgHSV.Dispose();
-            imgRed.Dispose();
-            imgMasked.Dispose();
+            // Other aspect ratios move the border of the user interface sideways
+            using var fullMask = GetLostArkMask();
+            using var mask = new VectorOfPoint(Array.ConvertAll(fullMask.ToArray(), x => new Point(x.X * img.Width / ReferenceWidth, x.Y)));
+            Utility.RegionOfInterest(imgRed, mask);
 
-            return positions.ToArray();
+            Utility.AddPositionsToList(positions, imgRed);
+            return positions.Select(x => scale == 1 ? x : x.Scale(1 / scale)).ToArray();
         }
+
         public static VectorOfPoint GetLostArkMask()
         {
             return new VectorOfPoint(new Point[]
@@ -61,12 +61,3 @@ namespace Skmr.Editor.Analyzer.ComputerVision
         }
     }
 }
-
-
-
-
-
-
-
-
-

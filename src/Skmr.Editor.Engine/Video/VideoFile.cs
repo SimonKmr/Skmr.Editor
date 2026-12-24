@@ -14,6 +14,9 @@ namespace Skmr.Editor.Engine.Video
         private const string H264InMatroska = "V_MPEG4/ISO/AVC";
         private static readonly string[] h264InMp4 = ["avc1", "avc3"];
 
+        /// <summary>Matroska rounds the times to milliseconds</summary>
+        internal static readonly TimeSpan TimeTolerance = TimeSpan.FromMilliseconds(1);
+
         private readonly record struct EncodedFrame(TimeSpan Timestamp, bool IsKeyFrame);
 
         private static readonly ConcurrentDictionary<(string, long, DateTime), WeakReference<VideoFile>> cache = new();
@@ -141,14 +144,16 @@ namespace Skmr.Editor.Engine.Video
         /// <returns>The frame that is visible at this time, null before the start and after the end</returns>
         public int? GetFrameIndex(TimeSpan time)
         {
-            // Matroska rounds the times to milliseconds
-            var tolerance = TimeSpan.FromMilliseconds(Math.Min(1, 250 / FrameRate));
+            var tolerance = TimeSpan.FromMilliseconds(Math.Min(TimeTolerance.TotalMilliseconds, 250 / FrameRate));
             time += tolerance;
             if (time < TimeSpan.Zero || time >= Duration + tolerance) return null;
 
             var index = Array.BinarySearch(timestamps, time);
             return Math.Max(0, index >= 0 ? index : ~index - 1);
         }
+
+        /// <summary>When the frame is displayed, from the beginning of the video</summary>
+        public TimeSpan GetTime(int index) => timestamps[index];
 
         internal int GetDisplayIndex(int decodingIndex) => displayIndices[decodingIndex];
 
