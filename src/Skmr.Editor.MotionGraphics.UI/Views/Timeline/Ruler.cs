@@ -2,7 +2,6 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
-using Skmr.Editor.MotionGraphics.UI.ViewModels;
 using System;
 using System.Globalization;
 using System.Linq;
@@ -15,37 +14,31 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
         private const double MinimumLabelDistance = 70;
         private const double MinimumTickDistance = 6;
 
-        private readonly MainViewModel vm;
+        private readonly ITimeline timeline;
         private readonly TimelineScale scale;
-        private bool isDragging;
+        private PositionDrag? drag;
 
-        public Ruler(MainViewModel vm, TimelineScale scale)
+        public Ruler(ITimeline timeline, TimelineScale scale)
         {
-            this.vm = vm;
+            this.timeline = timeline;
             this.scale = scale;
             ClipToBounds = true;
-        }
-
-        public static string FormatTime(int frame, int fps)
-        {
-            var seconds = frame / fps;
-            return $"{seconds / 3600:00}:{seconds / 60 % 60:00}:{seconds % 60:00}:{frame % fps:00}";
         }
 
         public override void Render(DrawingContext context)
         {
             context.FillRectangle(Palette.Background, new Rect(Bounds.Size));
 
-            var fps = vm.Document.Project.Fps;
-            // Frames first, then whole seconds
-            int[] steps = [1, 2, 5, 10, 15, 30, .. new[] { 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600 }.Select(x => x * fps)];
-            var useful = steps.Where(x => x < fps && fps % x == 0 || x >= fps).Order().ToArray();
+            var second = timeline.PositionsPerSecond;
+            // Parts of a second first, then whole seconds
+            int[] steps = [1, 2, 5, 10, 15, 30, .. new[] { 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600 }.Select(x => x * second)];
+            var useful = steps.Where(x => x < second && second % x == 0 || x >= second).Order().ToArray();
             var labelStep = useful.FirstOrDefault(x => x * scale.PixelsPerFrame >= MinimumLabelDistance, useful[^1]);
             var tickStep = useful.FirstOrDefault(x => x * scale.PixelsPerFrame >= MinimumTickDistance && labelStep % x == 0, labelStep);
 
             var height = Bounds.Height;
             var pen = new Pen(Palette.WithAlpha(90));
-            var end = Math.Min(vm.Document.Project.Length, scale.ToFrame(Bounds.Width));
+            var end = Math.Min(timeline.Length, scale.ToFrame(Bounds.Width));
 
             for (var i = (int)Math.Max(0, scale.ToFrame(0)) / tickStep * tickStep; i <= end; i += tickStep)
             {
@@ -54,11 +47,11 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
                 context.DrawLine(pen, new Point(x, height * (isLabel ? 0.45 : 0.75)), new Point(x, height));
                 if (!isLabel) continue;
 
-                var text = i % fps == 0 ? $"{i / fps / 60}:{i / fps % 60:00}s" : $"{i % fps}f";
+                var text = i % second == 0 ? $"{i / second / 60}:{i / second % 60:00}s" : timeline.FormatPart(i % second);
                 context.DrawText(CreateText(text, Palette.DimText), new Point(x + 4, 1));
             }
 
-            var playhead = scale.ToX(vm.Playback.CurrentFrame);
+            var playhead = scale.ToX(timeline.Position);
             var head = new StreamGeometry();
             using (var g = head.Open())
             {
@@ -79,34 +72,28 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
         {
             base.OnPointerPressed(e);
             if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
-            isDragging = true;
             e.Pointer.Capture(this);
-            MoveTo(e);
+            drag = new PositionDrag(timeline, GetPointer(e));
         }
 
         protected override void OnPointerMoved(PointerEventArgs e)
         {
             base.OnPointerMoved(e);
-            if (isDragging) MoveTo(e);
+            drag?.Move(GetPointer(e));
         }
 
         protected override void OnPointerReleased(PointerReleasedEventArgs e)
         {
             base.OnPointerReleased(e);
-            isDragging = false;
+            drag = null;
         }
 
         protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
         {
             base.OnPointerCaptureLost(e);
-            isDragging = false;
+            drag = null;
         }
 
-        private void MoveTo(PointerEventArgs e)
-        {
-            var frame = (int)Math.Round(scale.ToFrame(e.GetPosition(this).X));
-            if (e.KeyModifiers.HasFlag(KeyModifiers.Shift)) frame = Track.Snap(frame, vm.Timeline.GetSnapFrames([], includePlayhead: false), scale);
-            vm.Playback.GoTo(frame);
-        }
+        private TimelinePointer GetPointer(PointerEventArgs e) => new(e.GetPosition(this), e.GetPosition(this), scale, e.KeyModifiers, 1);
     }
 }

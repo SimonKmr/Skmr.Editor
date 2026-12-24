@@ -1,0 +1,111 @@
+﻿using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
+using System;
+using System.Collections.Generic;
+
+namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
+{
+    [Flags]
+    internal enum TimelineChange
+    {
+        /// <summary>The playhead moved</summary>
+        Position = 1,
+        /// <summary>The rows show something else, or the length changed</summary>
+        Content = 2,
+        /// <summary>There are other rows</summary>
+        Rows = 4,
+        All = Position | Content | Rows,
+    }
+
+    /// <summary>
+    /// What a <see cref="TimelineView"/> shows. It only knows rows, so that every kind of row can be used in every timeline.
+    /// Positions are whole numbers, each timeline decides how long one of them is.
+    /// </summary>
+    internal interface ITimeline : ITimelineInput
+    {
+        int Length { get; }
+        int PositionsPerSecond { get; }
+
+        /// <summary>The playhead</summary>
+        int Position { get; }
+        IReadOnlyList<ITimelineRow> Rows { get; }
+
+        /// <summary>What the playhead snaps to while it is dragged</summary>
+        IEnumerable<int> SnapPositions => [];
+
+        /// <summary>Lies above all rows and does not react to the mouse</summary>
+        Control? Overlay => null;
+
+        event Action<TimelineChange>? Changed;
+
+        void GoTo(int position);
+
+        /// <summary>The complete time</summary>
+        string Format(int position);
+
+        /// <summary>A position between two whole seconds</summary>
+        /// <param name="position">Counted from the last whole second</param>
+        string FormatPart(int position);
+    }
+
+    /// <summary>A row with its name to the left and its content along the time</summary>
+    internal interface ITimelineRow : ITimelineInput
+    {
+        double Height { get; }
+
+        /// <summary>Always the same control</summary>
+        Control Header { get; }
+
+        /// <summary>Updates the values in the header.</summary>
+        void Refresh();
+
+        /// <param name="area">Of the row, the content is positioned with the scale</param>
+        void Draw(DrawingContext context, Rect area, TimelineScale scale);
+    }
+
+    /// <summary>
+    /// Mouse input. A row is asked first, what it does not use is passed to its timeline.
+    /// </summary>
+    internal interface ITimelineInput
+    {
+        StandardCursorType? GetCursor(TimelinePointer pointer) => null;
+
+        /// <summary>The left button was pressed.</summary>
+        /// <returns>Receives the mouse until the button is released</returns>
+        ITimelineDrag? Press(TimelinePointer pointer) => null;
+
+        /// <summary>The right button was pressed.</summary>
+        ContextMenu? CreateMenu(TimelinePointer pointer) => null;
+    }
+
+    /// <param name="Point">Relative to the first row</param>
+    /// <param name="RowPoint">Relative to the row in which the mouse was found</param>
+    internal readonly record struct TimelinePointer(Point Point, Point RowPoint, TimelineScale Scale, KeyModifiers Modifiers, int ClickCount)
+    {
+        public int Position => (int)Math.Round(Scale.ToFrame(Point.X));
+        public bool IsShift => Modifiers.HasFlag(KeyModifiers.Shift);
+
+        /// <summary>Something is added to the selection</summary>
+        public bool IsAdding => (Modifiers & (KeyModifiers.Shift | KeyModifiers.Control | KeyModifiers.Meta)) != 0;
+    }
+
+    /// <summary>Something that is moved with the mouse, also across several rows</summary>
+    internal interface ITimelineDrag
+    {
+        /// <summary>Shown next to the mouse</summary>
+        int? ShownPosition => null;
+
+        void Move(TimelinePointer pointer);
+
+        /// <summary>The button was released.</summary>
+        void Complete(KeyModifiers modifiers);
+
+        /// <summary>The mouse was taken away, for example by another window.</summary>
+        void Cancel();
+
+        /// <summary>Drawn above all rows</summary>
+        void Draw(DrawingContext context) { }
+    }
+}
