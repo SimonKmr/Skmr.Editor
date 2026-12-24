@@ -28,7 +28,7 @@ scene fight when attention >= limit {
 | Construct | Meaning |
 |---|---|
 | `setting bars: Number = 3 in 1..10 "..."` | Value with a control in the UI. `Number` and `Duration`: slider, needs a range that includes both ends, whole steps if all three numbers are written without decimals. `Condition`: check box, `Text`: text field |
-| `let pause = 2s` | Name for a fixed value |
+| `let pause = 2s` | Name for a fixed value. Directly inside a scene also for a value of this scene, such as `let top = highest(attention)`, only known there |
 | `track calm = Track::Motion <= 0.5` | Name for something with a value for every picture. Not a variable, it is only defined once |
 | `filter Name(input: Track, ...) { ... }` | Own filter, see below |
 | `scene fight when <condition> { }` | Matching pictures become scenes |
@@ -48,9 +48,10 @@ scene fight when attention >= limit {
 | `Track::Motion` | Value for every picture from the analyzer. There can be any number of them, `Track::Attention` or `Track::Speech` would only be further names |
 | `Feature::Healthbar` | Something found in the picture, only works in `count(...)` |
 | `Filter::MovingAverage(30s)` | Predefined filter |
+| `Geo::Country(Track::Location)` | Function that turns a location into a name (NEW) |
 | `MotionGraphics::FightTitle` | Preset from the UI. "Fight title" is written without the space |
 
-There are four types of values: `Number`, `Duration` (`500ms`, `2s`, `1.5min`, `1h`), `Text` and `Condition` (`true`, `false`). `min_duration = 2` and `2s + 1` are errors, `duration / 10s` is a number. Each value exists on one of three levels:
+There are five types of values: `Number`, `Duration` (`500ms`, `2s`, `1.5min`, `1h`), `Text`, `Condition` (`true`, `false`) and `Location` (NEW, latitude and longitude together, so they can not be mixed up). A location only comes from the analyzer and is only useful for `Geo::`. `min_duration = 2` and `2s + 1` are errors, `duration / 10s` is a number. Each value exists on one of three levels:
 - **Fixed:** `setting` and `let`. Needed by all options except `score` and by filters.
 - **For every picture:** `track`, `Track::`, `count(...)` and scenes from above. Needed by `when` and `per`.
 - **For the scene:** needed by `if` and `show`. `start`, `end` and `duration` (all with the margin) and, for graphics, `number` are known. In `film` the first three mean the finished film.
@@ -95,13 +96,39 @@ A new filter with its own calculation, not only a combination, is a small class 
 
 `gap` or filter? `gap` closes every interruption up to a fixed length, no matter how strong the fight was. A filter weighs both. They can be combined.
 
+### Places from geo data
+NEW: `Track::Location` and the lookup of names. Every country becomes a scene, its name goes to the preset:
+```rust
+track country = Geo::Country(Track::Location)
+
+scene abroad per country {
+    gap = 10min                                             // GPS is missing now and then
+    let country_name = first(country)
+    show MotionGraphics::CountryTitle at start for 4s {     // NEW: presets
+        title = "Welcome to {country_name}"
+        code = first(Geo::CountryCode(Track::Location))     // for a flag
+    }
+}
+```
+| Function | Result |
+|---|---|
+| `Geo::Country(...)` | Name of the country |
+| `Geo::CountryCode(...)` | Two letters such as `IT`, the same in every language. Better for conditions than the name |
+| `Geo::City(...)` | Nearest larger place |
+
+- They return a `Text` on the same level as the location: for every picture with `Track::Location`, for the scene with `first(Track::Location)`. Without a location, or at sea, the value is missing and the title is left out.
+- The title comes again when the country changes, not with every video.
+- **Location:** phones usually store one place per video, which then holds for all its pictures. Some action cameras and drones store a whole track. The readers of the engine do not read either of them yet.
+- **Names:** looked up offline, so no location is sent to a service. Countries need a file with borders, cities a larger list of places, both with a license that fits the project. The director only knows the interface `IPlaceNames`, the data lies outside of it. Videos from Immich could bring the names it has already found.
+- Open: the language of the names (probably a setting of the project), and places close to a border, where `gap` does not help against jumping back and forth.
+
 ### Grammar
 ```
 file       = { setting | let | track | filter | scene | film }      a statement ends with its line, except before |>
 setting    = "setting" NAME ":" type "=" value [ "in" value ".." value ] [ TEXT ]        value is a literal, also negative
 let, track = ( "let" | "track" ) NAME "=" expr
 filter     = "filter" NAME "(" NAME ":" "Track" { "," NAME ":" type } ")" "{" expr "}"
-scene      = "scene" NAME ( "when" | "per" ) expr "{" { option | action } "}"
+scene      = "scene" NAME ( "when" | "per" ) expr "{" { let | option | action } "}"
 option     = ( "gap" | "min_duration" | "max_duration" | "margin" | "score" ) "=" expr
 action     = "keep" | "drop" | show | "if" expr "{" { action } "}" { "else" "if" expr "{" { action } "}" } [ "else" "{" { action } "}" ]
 show       = "show" NAME [ "at" expr ] [ "for" expr ] [ "{" { NAME "=" expr } "}" ]
@@ -109,13 +136,13 @@ film       = "film" "{" { "order" "=" ( "time" | "score" ) | "max_length" "=" ex
 expr       = by strength: ||, &&, < <= > >= == != (also 1 < x < 5), |> NAME "(" [ expr { "," expr } ] ")", + -, * /, unary - !,
              ( expr ), literal, NAME, NAME "(" expr ")"
 literal    = NUMBER [ "ms" | "s" | "min" | "h" ] | TEXT | "true" | "false"
-type       = "Number" | "Duration" | "Text" | "Condition"
+type       = "Number" | "Duration" | "Text" | "Condition"             a location can not be written in the file
 ```
 **What is different from a programming language:**
 - The order of the rules decides nothing, there is no "the later line wins". A name only has to be defined above its use, and only once.
 - A `track` is not calculated once, it holds for every picture. `if` asks once per scene, never per picture. `keep` does not end anything.
 - **Missing is not `false`.** `Motion` has no value for the first picture. A comparison with it is unknown and does not match, also after `!`, like `bool?` in C#. `else` applies whenever the condition is not true. `MovingAverage` and `Peak` ignore missing values.
-- There are no loops, no functions except filters, no lists and no imports.
+- There are no loops, no own functions except filters, no lists and no imports.
 
 ## How it is evaluated
 Steps 1 to 5 look at one video at a time. Filters are calculated once per video before that, over the whole video and not per scene.
@@ -211,10 +238,10 @@ scene action when hectic <= Track::Motion <= 30 {           // above that it is 
     keep
 }
 
-scene visit per Track::Place {                              // NEW: place, from metadata and a lookup of names
+scene visit per Geo::City(Track::Location) {                // NEW: location and its names
     gap = 10min                                             // GPS is missing now and then
     show MotionGraphics::Place at start for 4s {            // NEW: presets
-        name = first(Track::Place)
+        name = first(Geo::City(Track::Location))
     }
 }
 
@@ -268,7 +295,7 @@ public enum PartOrigin { Rules, ByHand, NextToEdit }
 public record ClipPart(TimeRange Source, TimeRange Settles, TimeSpan FilmStart, PartOrigin Origin);
 public record Clip(VideoId Video, IReadOnlyList<ClipPart> Parts, IReadOnlyList<Scene> Scenes, bool IsShortened);
 
-public abstract record Value;                                      // only NumberValue, DurationValue, TextValue, ConditionValue
+public abstract record Value;                                      // only NumberValue, DurationValue, TextValue, ConditionValue, LocationValue
 public record Argument(ParameterInfo Parameter, Value Value);      // PresetInfo and its ParameterInfo (name, type) come from the UI
 public record Graphic(PresetInfo Preset, TimeRange FilmRange, IReadOnlyList<Argument> Arguments, Scene? Scene);    // no scene: from film
 
@@ -321,8 +348,8 @@ Everything edited has "Back to the rules". Edits without effect are listed and n
 - Also errors: a missing `}`, a second `film`, a value outside of its range, a preset twice in one scene, a filter on something that is not a number for every picture.
 - `max_length` and `order = score` need a `score` in every scene with `keep`. A division by zero is unknown, and an unknown score counts as the lowest, with a note. A rule that finds nothing is not an error, the UI shows "0 scenes".
 
-A typo in `Track::` or `Feature::` can only be recognized if it is known what could exist, and **today it is not**: `IVision` has no name, and an analysis without health bars looks the same as one that never searched for them. NEW in `Skmr.Editor.Data`: `DataInfo(Name, Kind, Description)` with the kinds feature, number, text and condition. Every `IVision` and `IMeasurement` states what it supplies, `VideoAnalysis` stores the list. Then three cases stay apart: unknown name (error in the text), video analyzed without it (error for this video, "analyze again"), no value for this picture (normal).
-**New data** is a `DataInfo` and a detector, the language does not change. Further **score tracks fit in today already**: every `IMeasurement` is a track of numbers, as `Motion` is. Texts and conditions do not, `FrameInfo` needs typed values for them. `IVision` and `IMeasurement` only receive pictures, so speech and metadata need a new kind of detector whose result is added to the pictures. The project stores the **version** of the language, it only increases when old files would mean something else.
+A typo in `Track::` or `Feature::` can only be recognized if it is known what could exist, and **today it is not**: `IVision` has no name, and an analysis without health bars looks the same as one that never searched for them. NEW in `Skmr.Editor.Data`: `DataInfo(Name, Kind, Description)` with the kinds feature, number, text, condition and location. Every `IVision` and `IMeasurement` states what it supplies, `VideoAnalysis` stores the list. Then three cases stay apart: unknown name (error in the text), video analyzed without it (error for this video, "analyze again"), no value for this picture (normal).
+**New data** is a `DataInfo` and a detector, the language does not change. Further **score tracks fit in today already**: every `IMeasurement` is a track of numbers, as `Motion` is. Texts, conditions and locations do not, `FrameInfo` needs typed values for them. `IVision` and `IMeasurement` only receive pictures, so speech and metadata need a new kind of detector whose result is added to the pictures. The project stores the **version** of the language, it only increases when old files would mean something else.
 
 ## What works today, what is missing
 - **Exists:** health bars and motion. `SceneFinder` already does `gap`, `min_duration` and `margin` for one rule. The smoothing of the old director is only in the history of the repository.
