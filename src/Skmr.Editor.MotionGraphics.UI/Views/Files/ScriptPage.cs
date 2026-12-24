@@ -3,7 +3,7 @@ using Avalonia.Layout;
 using Avalonia.Markup.Declarative;
 using Avalonia.Media;
 using Avalonia.Threading;
-using Skmr.Editor.MotionGraphics.UI.Import;
+using Skmr.Editor.MotionGraphics.UI.Files;
 using Skmr.Editor.MotionGraphics.UI.ViewModels;
 using Skmr.Editor.UI.Components;
 using Skmr.Editor.UI.Components.Controls;
@@ -12,30 +12,33 @@ using Skmr.Editor.UI.Components.Text.Markdown;
 using System.IO;
 using System.Linq;
 
-namespace Skmr.Editor.MotionGraphics.UI.Views.Import
+namespace Skmr.Editor.MotionGraphics.UI.Views.Files
 {
-    /// <summary>Files to the left, the blocks of the script in the middle, and everything about the selected one to the right</summary>
-    internal class ImportControl : UserControl
+    /// <summary>The blocks of the opened script, and everything about the selected one to the right</summary>
+    internal class ScriptPage : UserControl, IFilePage
     {
         private readonly MainViewModel vm;
         private readonly TextEditor editor = new(new MarkdownLanguage(), TextTheme.Prose)
         {
             MaximumTextWidth = 720,
-            Hint = "Write here, or open a folder and choose a script. # begins the title, ## a section",
+            Hint = "Write here, or choose a script to the left. # begins the title, ## a section",
         };
         private readonly IItemPanel[] panels;
         private readonly ScrollViewer side = new() { Background = Palette.Background, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
         private bool isReplacing;
 
-        public ImportControl(MainViewModel vm)
+        public FileKind Kind => FileKind.Script;
+        Control IFilePage.Content => this;
+
+        public ScriptPage(MainViewModel vm)
         {
             this.vm = vm;
-            var import = vm.Import;
-            panels = [new GraphicPanel(vm), new PassagePanel(), new VideoPanel(vm), new AudioPanel(), new MissingPanel()];
+            var blocks = vm.Blocks;
+            panels = [new GraphicPanel(vm), new PassagePanel(), new FilePanel(vm), new MissingPanel()];
 
             var title = Palette.CreateTitle("");
             title.TextTrimming = TextTrimming.CharacterEllipsis;
-            var blocks = new BlockList(import);
+            var list = new BlockList(blocks);
             var text = new Border { Background = Palette.Track, Child = editor.View, IsVisible = false };
             var hint = new TextBlock
             {
@@ -50,18 +53,16 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Import
             var edit = Palette.CreateButton("Edit text", "Small changes, the file in the folder stays as it is", () => { });
             edit.Click += (_, _) => ShowEditor(!text.IsVisible);
             var use = Palette.CreateButton("Use this script", "Makes it the script of the project", Use);
-            var close = Palette.CreateButton("Back to the project", "Shows the script of the project again", import.ClosePreview);
             use.Background = Palette.Accent;
             use.Foreground = Palette.Track;
-            edit.Background = close.Background = Palette.Item;
+            edit.Background = Palette.Item;
 
             Background = Palette.Border;
             Content = new Grid
             {
-                ColumnDefinitions = new ColumnDefinitions("300,1,*,1,360"),
+                ColumnDefinitions = new ColumnDefinitions("*,1,360"),
                 Children =
                 {
-                    new FileTree(import).Col(0),
                     new Grid
                     {
                         RowDefinitions = new RowDefinitions("Auto,*"),
@@ -72,12 +73,12 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Import
                             {
                                 ColumnDefinitions = new ColumnDefinitions("*,Auto"),
                                 Margin = new(12, 6),
-                                Children = { title.Col(0), new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 }.With(edit, close, use).Col(1) },
+                                Children = { title.Col(0), new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 }.With(edit, use).Col(1) },
                             }.Row(0),
-                            new Panel { Children = { blocks, hint, text } }.Row(1),
+                            new Panel { Children = { list, hint, text } }.Row(1),
                         },
-                    }.Col(2),
-                    side.Col(4),
+                    }.Col(0),
+                    side.Col(2),
                 },
             };
 
@@ -89,24 +90,19 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Import
                 edit.Content = isVisible ? "Done" : "Edit text";
                 // Only visible controls can have the focus, and it is arranged later
                 if (isVisible) Dispatcher.UIThread.Post(() => editor.Focus(), DispatcherPriority.Loaded);
-                import.Refresh();
+                blocks.Refresh();
             }
             void Update()
             {
-                var isPreview = import.Preview is not null;
-                if (isPreview && text.IsVisible)
-                {
-                    text.IsVisible = false;
-                    edit.Content = "Edit text";
-                }
-                title.Text = import.Error ?? (isPreview ? Path.GetFileNameWithoutExtension(import.Preview!.Name) : "Script of the project");
-                title.Foreground = import.Error is null ? Palette.Text : Palette.Error;
-                use.IsVisible = close.IsVisible = isPreview;
+                var isPreview = blocks.Preview is not null;
+                title.Text = blocks.Error ?? (isPreview ? Path.GetFileNameWithoutExtension(blocks.Preview!.Name) : "Script of the project");
+                title.Foreground = blocks.Error is null ? Palette.Text : Palette.Error;
+                use.IsVisible = isPreview && blocks.Error is null;
                 edit.IsVisible = !isPreview;
-                hint.IsVisible = import.Items.Count == 0 && !isPreview;
+                hint.IsVisible = blocks.Items.Count == 0 && !isPreview;
             }
-            import.ItemsChanged += Update;
-            import.SelectionChanged += UpdateSide;
+            blocks.ItemsChanged += Update;
+            blocks.SelectionChanged += UpdateSide;
 
             editor.Document.Changed += _ =>
             {
@@ -121,13 +117,18 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Import
             };
 
             // The other areas change the project very often, for example while something is dragged
+            bool IsVisiblePage() => vm.OpenArea == Area.Files && vm.Files.Opened?.Kind == Kind;
+            vm.Files.OpenedChanged += () =>
+            {
+                if (text.IsVisible) ShowEditor(false);
+            };
             vm.Document.Changed += change =>
             {
-                if (change.HasFlag(Change.Structure) && vm.OpenArea == Area.Import) import.Refresh();
+                if (change.HasFlag(Change.Structure) && IsVisiblePage()) blocks.Refresh();
             };
             vm.OpenAreaChanged += () =>
             {
-                if (vm.OpenArea == Area.Import) import.Refresh();
+                if (IsVisiblePage()) blocks.Refresh();
             };
             Update();
             UpdateSide();
@@ -137,23 +138,23 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Import
         {
             var project = vm.Document.Project;
             if (!string.IsNullOrWhiteSpace(project.Script) && TopLevel.GetTopLevel(this) is Window window
-                && await Dialogs.Show(window, "Import", "Do you want to replace the current script of the project? Your choices of templates stay.", "Replace", "Cancel") != 0) return;
-            vm.Import.UsePreview();
+                && await Dialogs.Show(window, "Script", "Do you want to replace the current script of the project? Your choices of templates stay.", "Replace", "Cancel") != 0) return;
+            vm.Blocks.UsePreview();
         }
 
         #region Side
 
         private void UpdateSide()
         {
-            var item = vm.Import.Selected;
+            var item = vm.Blocks.Selected;
             side.Content = item is null ? CreateOverview() : panels.Select(x => x.Create(item)).FirstOrDefault(x => x is not null);
         }
 
         /// <summary>What is in the script, and what is made from each kind of block</summary>
         private StackPanel CreateOverview()
         {
-            var import = vm.Import;
-            var items = import.Items;
+            var blocks = vm.Blocks;
+            var items = blocks.Items;
             var found = PanelParts.CreatePanel("Found in this script");
             void Add(int count, string one, string many)
             {
@@ -169,7 +170,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Import
             var templates = PanelParts.CreatePanel("What the blocks become");
             foreach (var block in BlockKinds.All)
             {
-                var list = PanelParts.CreateTemplateList(vm.Document.Project, null, import.GetBlockTemplate(block), x => import.SetBlockTemplate(block, x ?? ""));
+                var list = PanelParts.CreateTemplateList(vm.Document.Project, null, blocks.GetBlockTemplate(block), x => blocks.SetBlockTemplate(block, x ?? ""));
                 templates.Children.Add(PanelParts.CreateRow(block == BlockKinds.Picture ? "Picture" : block, list));
             }
             return new StackPanel { Children = { found, templates } };

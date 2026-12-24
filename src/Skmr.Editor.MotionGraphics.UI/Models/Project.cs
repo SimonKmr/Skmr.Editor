@@ -59,8 +59,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         /// <summary>Name of the template for single blocks that do not use the one of their kind</summary>
         public Dictionary<string, string> ItemTemplates { get; } = [];
 
-        /// <summary>Paths of the recordings that belong to the project</summary>
-        public List<string> Videos { get; } = [];
+        /// <summary>Paths of the recordings, sounds, pictures and scripts that belong to the project</summary>
+        public List<string> Files { get; } = [];
 
         public Project()
         {
@@ -114,7 +114,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
             ["fps"] = Fps,
             ["length"] = Main.Length,
             ["layers"] = new JArray(Main.Layers.Select(SaveLayer)),
-            ["videos"] = new JArray(Videos),
+            ["files"] = new JArray(Files),
         }.ToString();
 
         public static JObject SaveComposition(Composition composition) => new()
@@ -171,8 +171,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
                 LoadNames(json["scriptFiles"], project.ScriptFiles);
                 LoadNames(json["blockTemplates"], project.BlockTemplates);
                 LoadNames(json["itemTemplates"], project.ItemTemplates);
-                // Older projects do not contain videos
-                if (json["videos"] is not null) project.Videos.AddRange(Get<string[]>(json, "videos"));
+                // Older projects only contain videos, or no files at all
+                if ((json["files"] ?? json["videos"])?.ToObject<string[]>(serializer) is string[] files) project.Files.AddRange(files);
                 return project;
             }
             catch (Exception e) when (e is JsonException or ArgumentException or InvalidCastException or OverflowException)

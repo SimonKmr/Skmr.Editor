@@ -9,7 +9,7 @@ using Skmr.Editor.UI.Components.Controls;
 using System;
 using System.Diagnostics;
 
-namespace Skmr.Editor.MotionGraphics.UI.Views.Import
+namespace Skmr.Editor.MotionGraphics.UI.Views.Files
 {
     /// <summary>A small preview of a template with its content, which can be played.</summary>
     internal class GraphicPreview : UserControl

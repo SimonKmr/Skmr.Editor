@@ -5,13 +5,13 @@ using System.IO.Enumeration;
 using System.Linq;
 using System.Text;
 
-namespace Skmr.Editor.MotionGraphics.UI.Import
+namespace Skmr.Editor.MotionGraphics.UI.Files
 {
     /// <param name="Path">Complete path of the file</param>
     /// <param name="Folder">Inside of the opened folder, empty for the folder itself</param>
     public record SourceFile(string Path, string Folder, FileKind Kind)
     {
-        public string Name { get; } = System.IO.Path.GetFileName(Path);
+        public string Name => System.IO.Path.GetFileName(Path);
     }
 
     /// <summary>
@@ -47,6 +47,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Import
                 ShouldRecursePredicate = (ref FileSystemEntry entry) => !entry.FileName.StartsWith("."),
             };
         }
+
+        public bool Contains(string path) => Files.Any(x => x.Path == path);
 
         /// <summary>
         /// Finds the file of a link. The name is enough, like in Obsidian it does not matter in which folder the file is.

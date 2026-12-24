@@ -1,6 +1,7 @@
 ﻿using Skmr.Editor.Analyzer.Video;
 using Skmr.Editor.Data.Analysis;
 using Skmr.Editor.Engine.Video;
+using Skmr.Editor.MotionGraphics.UI.Files;
 using Skmr.Editor.MotionGraphics.UI.Videos;
 using System;
 using System.Collections.Generic;
@@ -15,13 +16,12 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
     /// <param name="Create">null if only things are measured that every video has</param>
     public record Game(string Name, Func<IVision>? Create);
 
-    /// <summary>The recordings of the project and their analysis</summary>
+    /// <summary>The recordings of the project and of the opened folder, and their analysis</summary>
     public class VideosViewModel
     {
         private static readonly TimeSpan analysisInterval = TimeSpan.FromSeconds(0.2);
-        private static readonly StringComparer pathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
-        private readonly DocumentViewModel document;
+        private readonly FilesViewModel files;
 
         // Decoding uses all processors, more at once would only take more memory
         private readonly SemaphoreSlim loading = new(2);
@@ -29,6 +29,9 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         private VideoViewModel? running;
         private CancellationTokenSource? cancellation;
         private VideoViewModel[] videos = [];
+
+        // Of the folder, only the opened one and the ones that are analyzed
+        private VideoViewModel[] others = [];
 
         public static IReadOnlyList<Game> Games { get; } =
         [
@@ -41,13 +44,17 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         /// <summary>Used by the next analyses</summary>
         public Game Game { get; set; } = Games[0];
 
+        /// <summary>The ones that belong to the project</summary>
         public IReadOnlyList<VideoViewModel> Videos => videos;
+
+        /// <summary>null if the opened file is not a video</summary>
         public VideoViewModel? Selected { get; private set; }
         public bool IsAnalyzing => running is not null;
 
-        /// <summary>Videos were added or removed</summary>
-        public event Action? ListChanged;
         public event Action? SelectionChanged;
+
+        /// <summary><see cref="Videos"/> changed</summary>
+        public event Action? VideosChanged;
 
         /// <summary>The playhead of the selected video moved</summary>
         public event Action? PositionChanged;
@@ -55,65 +62,36 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         /// <summary>Anything else about a video changed</summary>
         public event Action<VideoViewModel>? VideoChanged;
 
-        public VideosViewModel(DocumentViewModel document)
+        public VideosViewModel(FilesViewModel files)
         {
-            this.document = document;
-            document.Changed += change =>
-            {
-                if (change.HasFlag(Change.Structure)) Update();
-            };
+            this.files = files;
+            files.ListChanged += Update;
+            files.OpenedChanged += Update;
         }
 
-        // Also after undo or when another project was opened. Videos that remain keep their state.
+        /// <returns>null if the file does not belong to the project</returns>
+        public VideoViewModel? Find(string path) => videos.FirstOrDefault(x => x.Path == path);
+
+        // Videos that remain keep their state
         private void Update()
         {
-            var paths = document.Project.Videos;
-            if (paths.SequenceEqual(videos.Select(x => x.Path))) return;
+            var old = videos.Concat(others).ToArray();
+            var oldVideos = videos;
+            VideoViewModel Get(SourceFile file) => old.FirstOrDefault(x => FilesViewModel.PathComparer.Equals(x.Path, file.Path)) ?? new VideoViewModel(file.Path);
 
-            var old = videos;
-            videos = paths.Select(path => old.FirstOrDefault(x => x.Path == path) ?? new VideoViewModel(path)).ToArray();
-            foreach (var video in old.Except(videos)) Cancel(video);
+            videos = files.ProjectFiles.Where(x => x.Kind == FileKind.Video).Select(Get).ToArray();
+            var selected = files.Opened is { Kind: FileKind.Video } opened
+                ? videos.FirstOrDefault(x => FilesViewModel.PathComparer.Equals(x.Path, opened.Path)) ?? Get(opened) : null;
+            others = old.Append(selected).OfType<VideoViewModel>().Distinct().Except(videos)
+                .Where(x => x == selected || x.State != AnalysisState.None && !oldVideos.Contains(x)).ToArray();
 
-            if (Selected is null || !videos.Contains(Selected))
-            {
-                var index = Math.Max(0, Array.IndexOf(old, Selected));
-                Selected = videos.ElementAtOrDefault(Math.Min(index, videos.Length - 1));
-                SelectionChanged?.Invoke();
-            }
-            ListChanged?.Invoke();
-            foreach (var video in videos.Except(old)) _ = Load(video);
-        }
-
-        /// <summary>Videos that are already there are only selected.</summary>
-        public void Add(IEnumerable<string> paths)
-        {
-            string? last = null;
-            foreach (var path in paths)
-            {
-                last = document.Project.Videos.FirstOrDefault(x => pathComparer.Equals(x, path));
-                if (last is not null) continue;
-                document.Project.Videos.Add(last = path);
-            }
-            if (last is null) return;
-
-            document.Commit();
-            document.Notify(Change.Structure);
-            Select(videos.First(x => x.Path == last));
-        }
-
-        /// <summary>The files are not deleted.</summary>
-        public void Remove(VideoViewModel video)
-        {
-            document.Project.Videos.Remove(video.Path);
-            document.Commit();
-            document.Notify(Change.Structure);
-        }
-
-        public void Select(VideoViewModel video)
-        {
-            if (video == Selected) return;
-            Selected = video;
-            SelectionChanged?.Invoke();
+            var known = videos.Concat(others).ToArray();
+            foreach (var video in old.Except(known)) Cancel(video);
+            var isSelectionChanged = Selected != selected;
+            Selected = selected;
+            if (isSelectionChanged) SelectionChanged?.Invoke();
+            foreach (var video in known.Except(old)) _ = Load(video);
+            VideosChanged?.Invoke();
         }
 
         public void GoTo(int position)
@@ -133,7 +111,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             try
             {
                 // Removed again in the meantime
-                if (!videos.Contains(video)) return;
+                if (!videos.Contains(video) && !others.Contains(video)) return;
 
                 (video.Info, video.Thumbnail) = await Task.Run(() =>
                 {

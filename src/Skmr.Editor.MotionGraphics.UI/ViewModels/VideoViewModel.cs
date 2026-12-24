@@ -23,7 +23,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public double Share { get; } = Values.Count == 0 ? 0 : Values.Count(x => x > 0) / (double)Values.Count;
     }
 
-    /// <summary>A video of the project. Only <see cref="VideosViewModel"/> changes it.</summary>
+    /// <summary>A video of the project or of the opened folder. Only <see cref="VideosViewModel"/> changes it.</summary>
     public class VideoViewModel(string path)
     {
         /// <summary>Positions of the playhead per second</summary>

@@ -1,6 +1,7 @@
 ﻿using Skmr.Editor.Engine.Audio;
 using Skmr.Editor.MotionGraphics.UI.Models;
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
 using System.Threading.Tasks;
@@ -8,7 +9,7 @@ using System.Threading.Tasks;
 namespace Skmr.Editor.MotionGraphics.UI.Sound
 {
     /// <summary>
-    /// Plays the sound of a project and repeats it at the end. Used by the UI thread, only the mixing happens in others.
+    /// Plays the sound of a project, or of single files. Used by the UI thread, only the mixing happens in others.
     /// </summary>
     internal class SoundPlayer
     {
@@ -30,14 +31,20 @@ namespace Skmr.Editor.MotionGraphics.UI.Sound
         /// <summary><see cref="Error"/> changed</summary>
         public event Action? ErrorChanged;
 
-        public async void Start(Project project, int frame)
+        /// <summary>Repeats the sound of the project at the end.</summary>
+        public void Start(Project project, int frame)
+            => Start(ProjectSound.CreateClips(project), ProjectSound.ToSamples(project, frame), ProjectSound.ToSamples(project, project.Length));
+
+        /// <param name="position">In samples per channel</param>
+        /// <param name="length">After it the sound is repeated, null for silence</param>
+        public async void Start(IReadOnlyList<AudioClip> clips, long position, long? length)
         {
             Stop();
             SetError(null);
             if (!OperatingSystem.IsWindows()) return;
 
             var current = session = new object();
-            var first = CreateMixer(project, current);
+            var first = CreateMixer(clips, current);
             if (first.Clips.Count == 0) return;
 
             IsStarting = true;
@@ -47,14 +54,21 @@ namespace Skmr.Editor.MotionGraphics.UI.Sound
             IsStarting = false;
             if (!hasSound) return;
 
-            var position = ProjectSound.ToSamples(project, frame);
-            var length = ProjectSound.ToSamples(project, project.Length);
             try
             {
                 output = new WaveOutput(AudioMixer.SampleRate, samples =>
                 {
-                    ReadRepeated(mixer!, position, length, samples);
-                    position = (position + samples.Length / AudioMixer.Channels) % length;
+                    var count = samples.Length / AudioMixer.Channels;
+                    if (length is long end)
+                    {
+                        ReadRepeated(mixer!, position, end, samples);
+                        position = (position + count) % end;
+                    }
+                    else
+                    {
+                        mixer!.Read(position, samples);
+                        position += count;
+                    }
                 });
             }
             catch (Win32Exception e)
@@ -69,7 +83,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Sound
         {
             if (session is null || !OperatingSystem.IsWindows()) return true;
 
-            var next = CreateMixer(project, session);
+            var next = CreateMixer(ProjectSound.CreateClips(project), session);
             if (output is null) return next.Clips.Count == 0 || Error is not null;
             mixer = next;
             return true;
@@ -83,10 +97,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Sound
             IsStarting = false;
         }
 
-        private AudioMixer CreateMixer(Project project, object current)
+        private AudioMixer CreateMixer(IReadOnlyList<AudioClip> clips, object current)
         {
             var context = System.Threading.SynchronizationContext.Current;
-            return new AudioMixer(ProjectSound.CreateClips(project))
+            return new AudioMixer(clips)
             {
                 ClipFailed = (clip, e) => context?.Post(_ =>
                 {

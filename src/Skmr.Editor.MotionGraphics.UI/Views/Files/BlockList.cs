@@ -4,7 +4,7 @@ using Avalonia.Layout;
 using Avalonia.Markup.Declarative;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
-using Skmr.Editor.MotionGraphics.UI.Import;
+using Skmr.Editor.MotionGraphics.UI.Files;
 using Skmr.Editor.MotionGraphics.UI.ViewModels;
 using Skmr.Editor.UI.Components;
 using System;
@@ -13,7 +13,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 
-namespace Skmr.Editor.MotionGraphics.UI.Views.Import
+namespace Skmr.Editor.MotionGraphics.UI.Views.Files
 {
     /// <summary>The blocks of the script with what is made from them</summary>
     internal class BlockList : UserControl
@@ -21,11 +21,11 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Import
         private const int ThumbnailWidth = 96;
         private const int MaximumThumbnails = 500;
 
-        private readonly ImportViewModel vm;
+        private readonly ScriptBlocksViewModel vm;
         private readonly StackPanel list = new() { Spacing = 6, Margin = new(20, 8, 20, 40), MaxWidth = 900 };
         private readonly Dictionary<string, Task<Bitmap?>> thumbnails = [];
 
-        public BlockList(ImportViewModel vm)
+        public BlockList(ScriptBlocksViewModel vm)
         {
             this.vm = vm;
             var background = new Border { Background = Palette.Background, Child = list };
@@ -52,7 +52,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Import
             foreach (var row in list.Children.OfType<Border>()) row.BorderBrush = Equals(row.Tag, vm.Selected) ? Palette.Accent : Brushes.Transparent;
         }
 
-        private Border CreateRow(ImportItem item)
+        private Border CreateRow(ScriptItem item)
         {
             var isHeading = item is HeadingItem;
             var tag = item switch
@@ -104,7 +104,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Import
             return row;
         }
 
-        private static Border CreateTag(string text, ImportItem item) => new()
+        private static Border CreateTag(string text, ScriptItem item) => new()
         {
             Background = item is GraphicItem ? Palette.Selected : Palette.Track,
             CornerRadius = new(8),
