@@ -8,6 +8,18 @@ MotionGraphics UI is Graphical User Interface for Skmr.Editor . It allows users 
 ## Building
 Open `Skmr.Editor.sln` in Visual Studio, select `Skmr.Editor.MotionGraphics.UI` as startup project and start it. The engine contains a C++ project, therefore `dotnet build` is not enough.
 
+## Areas
+The menu at the left side switches between the areas of the editor. A click on the open area closes it, which leaves more space for the preview.
+
+| Area | Content | Shortcut |
+|---|---|---|
+| Elements | Adds elements to the composition | `Ctrl` + `1` |
+| Properties | Everything about the selected layer | `Ctrl` + `2` |
+| Composition | Size, frame rate and length | `Ctrl` + `3` |
+| Export | Saves the composition as a video, editing remains possible meanwhile | `Ctrl` + `4` |
+
+A new area needs an entry in `Area` and in the list in `MainView`. Each part of the editor has its own view model, `MainViewModel` only connects them.
+
 ## Timeline
 | Action | Input |
 |---|---|

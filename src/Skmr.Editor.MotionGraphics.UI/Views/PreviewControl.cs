@@ -37,7 +37,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 Children = { new Border { Child = image, Margin = new(8) }, error },
             };
 
-            vm.Changed += change =>
+            vm.Document.Changed += change =>
             {
                 if (change != Change.Selection) Invalidate();
             };
@@ -58,7 +58,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
 
         private void Draw()
         {
-            var project = vm.Project;
+            var project = vm.Document.Project;
             var size = new PixelSize(project.Width, project.Height);
             if (bitmap?.PixelSize != size)
             {
@@ -73,7 +73,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 using var buffer = bitmap.Lock();
                 var info = new SKImageInfo(size.Width, size.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
                 using var surface = SKSurface.Create(info, buffer.Address, buffer.RowBytes);
-                project.CreateSequence().DrawOn(vm.CurrentFrame, surface.Canvas);
+                project.CreateSequence().DrawOn(vm.Playback.CurrentFrame, surface.Canvas);
 
                 // Like in the exported video, which has no transparency
                 surface.Canvas.DrawColor(SKColors.Black, SKBlendMode.DstOver);

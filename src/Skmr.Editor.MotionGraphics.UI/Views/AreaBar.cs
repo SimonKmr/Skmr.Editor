@@ -1,0 +1,73 @@
+﻿using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Shapes;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Skmr.Editor.MotionGraphics.UI.ViewModels;
+using System;
+using System.Collections.Generic;
+
+namespace Skmr.Editor.MotionGraphics.UI.Views
+{
+    /// <param name="Icon">Lines in a square with a size of 20</param>
+    /// <param name="Content">Shown while the area is open</param>
+    internal record AreaItem(Area Area, string Icon, Control Content)
+    {
+        public string Name => Area.ToString();
+    }
+
+    /// <summary>The narrow menu at the left side that switches between the areas.</summary>
+    internal class AreaBar : StackPanel
+    {
+        public AreaBar(MainViewModel vm, IReadOnlyList<AreaItem> items)
+        {
+            Background = Palette.Background;
+
+            var updates = new List<Action>();
+            for (int i = 0; i < items.Count; i++)
+            {
+                var item = items[i];
+                var icon = new Path
+                {
+                    Data = Geometry.Parse(item.Icon),
+                    Width = 20,
+                    Height = 20,
+                    StrokeThickness = 1.5,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                };
+                var text = new TextBlock { Text = item.Name, FontSize = 9, HorizontalAlignment = HorizontalAlignment.Center };
+                var button = new Border
+                {
+                    Height = 52,
+                    Background = Brushes.Transparent,
+                    BorderThickness = new Thickness(2, 0, 0, 0),
+                    Cursor = new Cursor(StandardCursorType.Hand),
+                    Child = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center, Children = { icon, text } },
+                };
+                ToolTip.SetTip(button, $"{item.Name} (Ctrl+{i + 1}), click again to close");
+                button.PointerPressed += (_, e) =>
+                {
+                    vm.Toggle(item.Area);
+                    e.Handled = true;
+                };
+                Children.Add(button);
+
+                updates.Add(() =>
+                {
+                    var isOpen = vm.OpenArea == item.Area;
+                    icon.Stroke = text.Foreground = isOpen ? Palette.Text : Palette.DimText;
+                    button.BorderBrush = isOpen ? Palette.Accent : Brushes.Transparent;
+                    button.Background = isOpen ? Palette.Item : Brushes.Transparent;
+                });
+            }
+
+            void Update()
+            {
+                foreach (var update in updates) update();
+            }
+            vm.OpenAreaChanged += Update;
+            Update();
+        }
+    }
+}

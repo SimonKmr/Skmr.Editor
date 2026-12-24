@@ -23,6 +23,17 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
 
         private static IBrush Create(byte r, byte g, byte b) => new ImmutableSolidColorBrush(new Color(255, r, g, b));
 
+        public static TextBlock CreateTitle(string text) => new()
+        {
+            Text = text,
+            FontSize = 12,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = Text,
+            Margin = new(8, 10, 8, 4),
+        };
+
+        public static ComboBox CreateComboBox() => new() { FontSize = 11, MinHeight = 0, Height = 22, Padding = new(6, 0), Width = 123 };
+
         /// <summary>Buttons do not take the focus, otherwise the space key would press them instead of playing.</summary>
         public static Button CreateButton(string text, string? toolTip, Action click)
         {

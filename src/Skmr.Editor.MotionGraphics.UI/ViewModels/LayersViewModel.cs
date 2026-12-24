@@ -1,0 +1,153 @@
+﻿using Skmr.Editor.MotionGraphics.UI.Models;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Skmr.Editor.MotionGraphics.UI.ViewModels
+{
+    /// <summary>The selected layer and everything that can be done with whole layers</summary>
+    public class LayersViewModel
+    {
+        private readonly DocumentViewModel document;
+
+        public Layer? Selected { get; private set; }
+
+        /// <summary>A layer was added or deleted</summary>
+        public event Action? ListChanged;
+
+        public LayersViewModel(DocumentViewModel document)
+        {
+            this.document = document;
+            document.Opened += () => Selected = document.Project.Layers.FirstOrDefault();
+            document.Restored += OnRestored;
+        }
+
+        // Finds the same layers in the new project
+        private void OnRestored(Project old)
+        {
+            var layers = document.Project.Layers;
+            if (old.Layers.Count == layers.Count)
+            {
+                for (int i = 0; i < layers.Count; i++) layers[i].IsExpanded = old.Layers[i].IsExpanded;
+            }
+
+            var index = Selected is null ? -1 : old.Layers.IndexOf(Selected);
+            Selected = layers.ElementAtOrDefault(Math.Min(index, layers.Count - 1));
+        }
+
+        public Layer Add(string type)
+        {
+            var layer = document.Project.CreateLayer(type);
+            Insert(layer, Selected is null ? 0 : document.Project.Layers.IndexOf(Selected));
+            return layer;
+        }
+
+        public void Duplicate()
+        {
+            if (Selected is null) return;
+            Insert(document.Project.LoadLayer(Project.SaveLayer(Selected)), document.Project.Layers.IndexOf(Selected));
+        }
+
+        private void Insert(Layer layer, int index)
+        {
+            layer.Name = GetFreeName(layer.Name);
+            document.Project.Layers.Insert(Math.Max(0, index), layer);
+            Selected = layer;
+            ListChanged?.Invoke();
+            document.Commit();
+            document.Notify(Change.Values | Change.Structure | Change.Selection);
+        }
+
+        private string GetFreeName(string name)
+        {
+            var parts = name.Split(' ');
+            if (parts.Length > 1 && int.TryParse(parts[^1], out _)) name = string.Join(' ', parts[..^1]);
+
+            var result = name;
+            for (int i = 2; document.Project.Layers.Any(x => x.Name == result); i++) result = $"{name} {i}";
+            return result;
+        }
+
+        public void Delete()
+        {
+            if (Selected is null) return;
+
+            var index = document.Project.Layers.IndexOf(Selected);
+            document.Project.Layers.RemoveAt(index);
+            Selected = document.Project.Layers.ElementAtOrDefault(Math.Min(index, document.Project.Layers.Count - 1));
+            ListChanged?.Invoke();
+            document.Commit();
+            document.Notify(Change.Values | Change.Structure | Change.Selection);
+        }
+
+        /// <param name="offset">Negative to move the layer to the front</param>
+        public void Move(int offset)
+        {
+            if (Selected is null) return;
+
+            var index = document.Project.Layers.IndexOf(Selected);
+            var target = Math.Clamp(index + offset, 0, document.Project.Layers.Count - 1);
+            if (target == index) return;
+
+            document.Project.Layers.RemoveAt(index);
+            document.Project.Layers.Insert(target, Selected);
+            document.Commit();
+            document.Notify(Change.Values | Change.Structure);
+        }
+
+        public void Select(Layer? layer)
+        {
+            if (layer == Selected) return;
+            Selected = layer;
+            document.Notify(Change.Selection);
+        }
+
+        public void ToggleVisibility(Layer layer)
+        {
+            layer.IsVisible = !layer.IsVisible;
+            document.Commit();
+            document.Notify(Change.Values);
+        }
+
+        public void ToggleExpanded(Layer layer)
+        {
+            layer.IsExpanded = !layer.IsExpanded;
+            document.Notify(Change.Structure);
+        }
+
+        public void Rename(Layer layer, string name)
+        {
+            if (string.IsNullOrWhiteSpace(name) || layer.Name == name) return;
+            layer.Name = name.Trim();
+            document.Commit();
+            document.Notify(Change.Structure);
+        }
+
+        /// <summary>Moves the layer together with its keyframes.</summary>
+        public void MoveTime(Layer layer, int offset)
+        {
+            // At least one frame remains in the composition
+            offset = Math.Clamp(offset, 1 - layer.End, document.Project.Length - 1 - layer.Start);
+
+            // Keyframes can not be before the first frame
+            var first = layer.AnimatedProperties.SelectMany(x => x.Keyframes).Select(x => x.Frame).DefaultIfEmpty(int.MaxValue).Min();
+            if (offset < 0 && first != int.MaxValue) offset = Math.Max(offset, -first);
+
+            layer.Start += offset;
+            layer.End += offset;
+            foreach (var property in layer.AnimatedProperties)
+            {
+                foreach (var keyframe in property.Keyframes) keyframe.Frame += offset;
+                property.Update();
+            }
+            document.Notify(Change.Values);
+        }
+
+        public void Trim(Layer layer, int? start = null, int? end = null)
+        {
+            if (start is int s) layer.Start = Math.Clamp(s, Math.Min(0, layer.Start), layer.End - 1);
+            if (end is int e) layer.End = Math.Clamp(e, layer.Start + 1, Math.Max(document.Project.Length, layer.End));
+            document.Notify(Change.Values);
+        }
+    }
+}

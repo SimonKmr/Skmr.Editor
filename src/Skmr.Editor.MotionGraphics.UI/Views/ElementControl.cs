@@ -13,7 +13,7 @@ using System.Collections.Generic;
 
 namespace Skmr.Editor.MotionGraphics.UI.Views
 {
-    /// <summary>Shows the composition and all properties of the selected layer.</summary>
+    /// <summary>Shows all properties of the selected layer.</summary>
     internal class ElementControl : UserControl
     {
         private readonly MainViewModel vm;
@@ -27,9 +27,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             Background = Palette.Background;
             Content = new ScrollViewer { Content = panel };
 
-            vm.Changed += change =>
+            vm.Document.Changed += change =>
             {
-                if (change.HasFlag(Change.Structure) || shown != vm.SelectedLayer) Rebuild();
+                if (change.HasFlag(Change.Structure) || shown != vm.Layers.Selected) Rebuild();
                 else foreach (var refresh in refreshActions) refresh();
             };
             Rebuild();
@@ -39,12 +39,15 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
         {
             panel.Children.Clear();
             refreshActions.Clear();
-            shown = vm.SelectedLayer;
+            shown = vm.Layers.Selected;
 
-            AddProject();
-            if (shown is null) return;
+            if (shown is null)
+            {
+                panel.Children.Add(Palette.CreateTitle("No layer is selected"));
+                return;
+            }
 
-            AddTitle(shown.Name == shown.Type ? shown.Name : $"{shown.Name} ({shown.Type})");
+            panel.Children.Add(Palette.CreateTitle(shown.Name == shown.Type ? shown.Name : $"{shown.Name} ({shown.Type})"));
             foreach (var property in shown.Properties)
             {
                 switch (property)
@@ -56,41 +59,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             }
         }
 
-        private void AddTitle(string text) => panel.Children.Add(new TextBlock
-        {
-            Text = text,
-            FontSize = 12,
-            FontWeight = FontWeight.SemiBold,
-            Foreground = Palette.Text,
-            Margin = new(8, 10, 8, 4),
-        });
-
         private void AddRow(string name, Control editor) => panel.Children.Add(new PropertyRow(name, editor) { Margin = new(4, 0) });
-
-        private void AddProject()
-        {
-            AddTitle("Composition");
-            var project = vm.Project;
-
-            NumberBox Create(int value, int maximum) => new() { Width = 60, IsInteger = true, Minimum = 1, Maximum = maximum, Value = value };
-            var width = Create(project.Width, Project.MaximumSize);
-            var height = Create(project.Height, Project.MaximumSize);
-            var fps = Create(project.Fps, 1000);
-            var length = Create(project.Length, Project.MaximumLength);
-
-            foreach (var box in new[] { width, height, fps, length })
-            {
-                box.Completed += () =>
-                {
-                    if ((project.Width, project.Height, project.Fps, project.Length) == ((int)width.Value, (int)height.Value, (int)fps.Value, (int)length.Value)) return;
-                    vm.SetFormat((int)width.Value, (int)height.Value, (int)fps.Value, (int)length.Value);
-                };
-            }
-
-            AddRow("Size", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3, Children = { width, height } });
-            AddRow("Frames per second", fps);
-            AddRow("Length in frames", length);
-        }
 
         private void AddAnimated(Layer layer, AnimatedProperty property)
         {
@@ -106,8 +75,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             void Resize(int count)
             {
                 list.Resize(count);
-                vm.Commit();
-                vm.Notify(Change.Values | Change.Structure);
+                vm.Document.Commit();
+                vm.Document.Notify(Change.Values | Change.Structure);
             }
 
             var remove = Palette.CreateButton("−", "Remove the last one", () => Resize(list.Items.Count - 1));
@@ -123,30 +92,23 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             void Set(object? value)
             {
                 setting.Value = value;
-                vm.Notify(Change.Values);
+                vm.Document.Notify(Change.Values);
             }
 
             void SetAndCommit(object? value)
             {
                 if (Equals(setting.Value, value)) return;
                 Set(value);
-                vm.Commit();
+                vm.Document.Commit();
             }
 
             var type = Nullable.GetUnderlyingType(setting.Type) ?? setting.Type;
 
             if (type.IsEnum)
             {
-                var box = new ComboBox
-                {
-                    ItemsSource = Enum.GetValues(type),
-                    SelectedItem = setting.Value,
-                    FontSize = 11,
-                    MinHeight = 0,
-                    Height = 22,
-                    Padding = new(6, 0),
-                    Width = 123,
-                };
+                var box = Palette.CreateComboBox();
+                box.ItemsSource = Enum.GetValues(type);
+                box.SelectedItem = setting.Value;
                 box.SelectionChanged += (_, _) => SetAndCommit(box.SelectedItem);
                 return box;
             }
@@ -162,7 +124,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             {
                 var box = new NumberBox { Width = 60, Minimum = 0, Value = System.Convert.ToDouble(setting.Value) };
                 box.ValueChanged += x => Set((float)x);
-                box.Completed += vm.Commit;
+                box.Completed += vm.Document.Commit;
                 return box;
             }
 
@@ -171,7 +133,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 var color = (RGBA)setting.Value!;
                 var box = new ColorBox { Value = [color.r, color.g, color.b, color.a] };
                 box.ValueChanged += x => Set(new RGBA((byte)x[0], (byte)x[1], (byte)x[2], (byte)x[3]));
-                box.Completed += vm.Commit;
+                box.Completed += vm.Document.Commit;
                 return box;
             }
 
@@ -200,7 +162,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             void Apply()
             {
                 if ((box.Text ?? "") != setting.Value as string) set(box.Text ?? "");
-                vm.Commit();
+                vm.Document.Commit();
             }
             box.LostFocus += (_, _) => Apply();
             box.KeyDown += (_, e) =>

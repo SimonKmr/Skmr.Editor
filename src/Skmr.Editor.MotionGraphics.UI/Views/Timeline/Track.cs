@@ -52,7 +52,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
 
         public void Update()
         {
-            rows = vm.GetRows().ToArray();
+            rows = vm.Timeline.GetRows().ToArray();
             InvalidateMeasure();
             InvalidateVisual();
         }
@@ -79,7 +79,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
                 var (layer, property) = rows[i];
                 var y = i * RowHeight;
 
-                if (layer == vm.SelectedLayer && property is null)
+                if (layer == vm.Layers.Selected && property is null)
                 {
                     context.FillRectangle(Palette.Background, new Rect(0, y, Bounds.Width, RowHeight));
                 }
@@ -90,10 +90,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
             }
 
             // Everything after the end of the composition
-            var end = scale.ToX(vm.Project.Length);
+            var end = scale.ToX(vm.Document.Project.Length);
             if (end < Bounds.Width) context.FillRectangle(Palette.WithAlpha(12), new Rect(end, 0, Bounds.Width - end, Bounds.Height));
 
-            var playhead = Math.Round(scale.ToX(vm.CurrentFrame)) + 0.5;
+            var playhead = Math.Round(scale.ToX(vm.Playback.CurrentFrame)) + 0.5;
             context.DrawLine(new Pen(Palette.Accent), new Point(playhead, 0), new Point(playhead, Bounds.Height));
 
             if (mode == DragMode.Selection && isMoved)
@@ -103,7 +103,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
 
             if (isMoved && GetDraggedFrame() is int frame)
             {
-                var text = Ruler.CreateText($"{Ruler.FormatTime(frame, vm.Project.Fps)}  ({frame})", Palette.Text);
+                var text = Ruler.CreateText($"{Ruler.FormatTime(frame, vm.Document.Project.Fps)}  ({frame})", Palette.Text);
                 var point = new Point(
                     Math.Min(position.X + 12, Bounds.Width - text.Width - 6),
                     position.Y > RowHeight ? position.Y - 20 : position.Y + 16);
@@ -123,7 +123,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
         private void DrawLayer(DrawingContext context, Layer layer, double y)
         {
             var bar = GetBar(layer, y);
-            var brush = layer == vm.SelectedLayer ? Palette.Accent : Palette.Layer;
+            var brush = layer == vm.Layers.Selected ? Palette.Accent : Palette.Layer;
             using (context.PushOpacity(layer.IsVisible ? 1 : 0.35))
             {
                 context.FillRectangle(brush, bar, 3);
@@ -150,7 +150,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
             {
                 var x = scale.ToX(keyframe.Frame);
                 if (x < -KeyframeRadius || x > Bounds.Width + KeyframeRadius) continue;
-                var isSelected = vm.SelectedKeyframes.Contains(keyframe);
+                var isSelected = vm.Keyframes.Selected.Contains(keyframe);
                 context.DrawGeometry(isSelected ? Palette.Accent : Palette.Keyframe, null, CreateShape(keyframe.Easing, x, center));
             }
         }
@@ -218,12 +218,12 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
             pressed = position = point.Position;
             isMoved = false;
 
-            if (GetRow(pressed) is TimelineRow row) vm.SelectLayer(row.Layer);
+            if (GetRow(pressed) is TimelineRow row) vm.Layers.Select(row.Layer);
             pressedKeyframe = GetKeyframe(pressed);
 
             if (point.Properties.IsRightButtonPressed)
             {
-                if (pressedKeyframe is not null && !vm.SelectedKeyframes.Contains(pressedKeyframe)) vm.SelectKeyframes([pressedKeyframe]);
+                if (pressedKeyframe is not null && !vm.Keyframes.Selected.Contains(pressedKeyframe)) vm.Keyframes.Select([pressedKeyframe]);
                 OpenMenu();
                 e.Handled = true;
                 return;
@@ -236,12 +236,12 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
             var isAdding = (e.KeyModifiers & (KeyModifiers.Shift | KeyModifiers.Control | KeyModifiers.Meta)) != 0;
             if (pressedKeyframe is not null)
             {
-                if (e.ClickCount == 2) vm.GoTo(pressedKeyframe.Frame);
+                if (e.ClickCount == 2) vm.Playback.GoTo(pressedKeyframe.Frame);
 
-                wasSelected = vm.SelectedKeyframes.Contains(pressedKeyframe);
-                if (!wasSelected) vm.SelectKeyframes([pressedKeyframe], add: isAdding);
+                wasSelected = vm.Keyframes.Selected.Contains(pressedKeyframe);
+                if (!wasSelected) vm.Keyframes.Select([pressedKeyframe], add: isAdding);
                 mode = DragMode.Keyframes;
-                originalFrames = vm.SelectedKeyframes.ToDictionary(x => x, x => x.Frame);
+                originalFrames = vm.Keyframes.Selected.ToDictionary(x => x, x => x.Frame);
                 return;
             }
 
@@ -255,8 +255,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
             }
 
             mode = DragMode.Selection;
-            originalSelection = isAdding ? [.. vm.SelectedKeyframes] : [];
-            vm.SelectKeyframes(originalSelection.ToArray());
+            originalSelection = isAdding ? [.. vm.Keyframes.Selected] : [];
+            vm.Keyframes.Select(originalSelection.ToArray());
         }
 
         protected override void OnPointerMoved(PointerEventArgs e)
@@ -283,34 +283,34 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
             switch (mode)
             {
                 case DragMode.Keyframes:
-                    if (isSnapping) offset = SnapOffset(originalFrames[pressedKeyframe!], offset, vm.GetSnapFrames(vm.SelectedKeyframes));
-                    vm.MoveKeyframes(originalFrames, offset);
+                    if (isSnapping) offset = SnapOffset(originalFrames[pressedKeyframe!], offset, vm.Timeline.GetSnapFrames(vm.Keyframes.Selected));
+                    vm.Keyframes.Move(originalFrames, offset);
                     break;
 
                 case DragMode.Layer:
-                    var layerTargets = vm.GetSnapFrames(pressedLayer!.AnimatedProperties.SelectMany(x => x.Keyframes).ToHashSet(), true, pressedLayer).ToArray();
+                    var layerTargets = vm.Timeline.GetSnapFrames(pressedLayer!.AnimatedProperties.SelectMany(x => x.Keyframes).ToHashSet(), true, pressedLayer).ToArray();
                     if (isSnapping)
                     {
                         // Either of both ends
                         var snapped = SnapOffset(originalStart, offset, layerTargets);
                         offset = snapped != offset ? snapped : SnapOffset(originalEnd, offset, layerTargets);
                     }
-                    vm.MoveLayerTime(pressedLayer, originalStart + offset - pressedLayer.Start);
+                    vm.Layers.MoveTime(pressedLayer, originalStart + offset - pressedLayer.Start);
                     break;
 
                 case DragMode.LayerStart:
-                    if (isSnapping) offset = SnapOffset(originalStart, offset, vm.GetSnapFrames([], true, pressedLayer));
-                    vm.TrimLayer(pressedLayer!, start: originalStart + offset);
+                    if (isSnapping) offset = SnapOffset(originalStart, offset, vm.Timeline.GetSnapFrames([], true, pressedLayer));
+                    vm.Layers.Trim(pressedLayer!, start: originalStart + offset);
                     break;
 
                 case DragMode.LayerEnd:
-                    if (isSnapping) offset = SnapOffset(originalEnd, offset, vm.GetSnapFrames([], true, pressedLayer));
-                    vm.TrimLayer(pressedLayer!, end: originalEnd + offset);
+                    if (isSnapping) offset = SnapOffset(originalEnd, offset, vm.Timeline.GetSnapFrames([], true, pressedLayer));
+                    vm.Layers.Trim(pressedLayer!, end: originalEnd + offset);
                     break;
 
                 case DragMode.Selection:
                     var area = new Rect(pressed, position).Normalize();
-                    vm.SelectKeyframes(originalSelection.Concat(GetKeyframes(area)).ToArray());
+                    vm.Keyframes.Select(originalSelection.Concat(GetKeyframes(area)).ToArray());
                     break;
             }
             InvalidateVisual();
@@ -339,8 +339,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
             // Only a click without moving removes something from the selection
             if (mode == DragMode.Keyframes && !isMoved)
             {
-                if (e.KeyModifiers == KeyModifiers.None) vm.SelectKeyframes([pressedKeyframe!]);
-                else if (wasSelected) vm.ToggleKeyframeSelection(pressedKeyframe!);
+                if (e.KeyModifiers == KeyModifiers.None) vm.Keyframes.Select([pressedKeyframe!]);
+                else if (wasSelected) vm.Keyframes.ToggleSelection(pressedKeyframe!);
             }
             CompleteDrag();
         }
@@ -357,8 +357,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
             mode = DragMode.None;
             if (isMoved)
             {
-                if (completed == DragMode.Keyframes) vm.CompleteMove();
-                else vm.Commit();
+                if (completed == DragMode.Keyframes) vm.Keyframes.CompleteMove();
+                else vm.Document.Commit();
             }
             isMoved = false;
             InvalidateVisual();
@@ -392,23 +392,23 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline
                 menu.Items.Add(item);
             }
 
-            var hasSelection = vm.SelectedKeyframes.Count > 0;
-            var frame = Math.Clamp((int)Math.Round(scale.ToFrame(pressed.X)), 0, vm.Project.Length - 1);
+            var hasSelection = vm.Keyframes.Selected.Count > 0;
+            var frame = Math.Clamp((int)Math.Round(scale.ToFrame(pressed.X)), 0, vm.Document.Project.Length - 1);
             if (pressedKeyframe is null && GetRow(pressed)?.Property is AnimatedProperty property)
             {
-                Add("Add keyframe here", null, property.GetKeyframe(frame) is null, () => vm.ToggleKeyframe(property, frame));
+                Add("Add keyframe here", null, property.GetKeyframe(frame) is null, () => vm.Keyframes.Toggle(property, frame));
                 menu.Items.Add(new Separator());
             }
 
-            Add("Linear", null, hasSelection, () => vm.SetEasing(Easing.Linear));
-            Add("Easy ease", "F9", hasSelection, () => vm.SetEasing(Easing.EaseInOut));
-            Add("Ease in", null, hasSelection, () => vm.SetEasing(Easing.EaseIn));
-            Add("Ease out", null, hasSelection, () => vm.SetEasing(Easing.EaseOut));
-            Add("Hold", null, hasSelection, () => vm.SetEasing(Easing.Hold));
+            Add("Linear", null, hasSelection, () => vm.Keyframes.SetEasing(Easing.Linear));
+            Add("Easy ease", "F9", hasSelection, () => vm.Keyframes.SetEasing(Easing.EaseInOut));
+            Add("Ease in", null, hasSelection, () => vm.Keyframes.SetEasing(Easing.EaseIn));
+            Add("Ease out", null, hasSelection, () => vm.Keyframes.SetEasing(Easing.EaseOut));
+            Add("Hold", null, hasSelection, () => vm.Keyframes.SetEasing(Easing.Hold));
             menu.Items.Add(new Separator());
-            Add("Copy", "Ctrl+C", hasSelection, vm.CopyKeyframes);
-            Add("Paste at playhead", "Ctrl+V", true, vm.PasteKeyframes);
-            Add("Delete", "Delete", hasSelection, vm.DeleteKeyframes);
+            Add("Copy", "Ctrl+C", hasSelection, vm.Keyframes.Copy);
+            Add("Paste at playhead", "Ctrl+V", true, vm.Keyframes.Paste);
+            Add("Delete", "Delete", hasSelection, vm.Keyframes.Delete);
             menu.Open(this);
         }
 
