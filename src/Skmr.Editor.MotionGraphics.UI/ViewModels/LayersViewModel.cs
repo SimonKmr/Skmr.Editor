@@ -1,7 +1,10 @@
-﻿using Skmr.Editor.MotionGraphics.UI.Models;
+﻿using Skmr.Editor.Engine.Video;
+using Skmr.Editor.MotionGraphics.Elements;
+using Skmr.Editor.MotionGraphics.UI.Models;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 {
@@ -123,6 +126,32 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             document.Notify(Change.Structure);
         }
 
+        /// <summary>
+        /// Sets the file of a video layer and gives the layer the length of the video, as far as the composition allows it.
+        /// </summary>
+        public async Task SetVideo(Layer layer, string path)
+        {
+            var video = (Video)layer.Element;
+            video.VideoPath = path;
+            document.Notify(Change.Values);
+
+            try
+            {
+                // Large files take a moment
+                var file = await Task.Run(() => VideoFile.Open(path));
+                if (video.VideoPath != path || !document.Project.Layers.Contains(layer)) return;
+
+                var length = Math.Max(1, Math.Round((file.Duration.TotalSeconds - video.VideoStart) * document.Project.Fps));
+                layer.End = (int)Math.Min(layer.Start + length, Math.Max(document.Project.Length, layer.Start + 1));
+            }
+            catch (Exception)
+            {
+                // The preview shows the reason
+            }
+            document.Commit();
+            document.Notify(Change.Values);
+        }
+
         /// <summary>Moves the layer together with its keyframes.</summary>
         public void MoveTime(Layer layer, int offset)
         {
@@ -143,9 +172,21 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             document.Notify(Change.Values);
         }
 
+        /// <summary>Changes the visible range, the content stays where it is.</summary>
         public void Trim(Layer layer, int? start = null, int? end = null)
         {
-            if (start is int s) layer.Start = Math.Clamp(s, Math.Min(0, layer.Start), layer.End - 1);
+            if (start is int s)
+            {
+                s = Math.Clamp(s, Math.Min(0, layer.Start), layer.End - 1);
+                if (layer.Element is Video video)
+                {
+                    // There is nothing to show before the video begins
+                    var fps = (float)document.Project.Fps;
+                    s = Math.Max(s, layer.Start - (int)Math.Round(video.VideoStart * fps));
+                    video.VideoStart = Math.Max(0, video.VideoStart + (s - layer.Start) / fps);
+                }
+                layer.Start = s;
+            }
             if (end is int e) layer.End = Math.Clamp(e, layer.Start + 1, Math.Max(document.Project.Length, layer.End));
             document.Notify(Change.Values);
         }

@@ -30,7 +30,7 @@ namespace Skmr.Editor.Engine.Containers.Mkv
         /// <summary>Zero if the file does not contain it</summary>
         public TimeSpan Duration { get; }
 
-        public MkvReader(string path) : this(File.OpenRead(path))
+        public MkvReader(string path) : this(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
         {
         }
 

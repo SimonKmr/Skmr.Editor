@@ -1,6 +1,7 @@
 ﻿using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 using Newtonsoft.Json.Linq;
+using Skmr.Editor.MotionGraphics.Elements;
 using Skmr.Editor.MotionGraphics.Sequences;
 using System;
 using System.Collections.Generic;
@@ -34,7 +35,15 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         public Sequence CreateSequence()
         {
             var sequence = new Sequence(Width, Height) { EndFrame = Length };
-            foreach (var layer in Enumerable.Reverse(Layers)) sequence.Add(layer);
+            foreach (var layer in Enumerable.Reverse(Layers))
+            {
+                if (layer.Element is Video video)
+                {
+                    video.FirstFrame = layer.Start;
+                    video.Fps = Fps;
+                }
+                sequence.Add(layer);
+            }
             return sequence;
         }
 

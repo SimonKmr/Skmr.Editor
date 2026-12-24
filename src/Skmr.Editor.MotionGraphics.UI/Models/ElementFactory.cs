@@ -6,6 +6,7 @@ using Skmr.Editor.MotionGraphics.Elements.Patterns;
 using Skmr.Editor.MotionGraphics.Enums;
 using Skmr.Editor.MotionGraphics.Structs;
 using Skmr.Editor.MotionGraphics.Structs.Noise;
+using Skmr.Editor.MotionGraphics.UI.Videos;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -38,6 +39,15 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
             [nameof(Image)] = (w, h) => new Image
             {
                 Position = Vector(w / 2f, h / 2f),
+                Alpha = new StaticAttribute<AByte>(new AByte(255)),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+            [nameof(Video)] = (w, h) => new Video
+            {
+                OpenSource = EngineVideoSource.Open,
+                Position = Vector(w / 2f, h / 2f),
+                Resolution = Vector(w, h),
                 Alpha = new StaticAttribute<AByte>(new AByte(255)),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
