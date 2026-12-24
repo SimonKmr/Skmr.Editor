@@ -1,19 +1,25 @@
 ﻿using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using System;
 using System.Globalization;
+using System.Linq;
 
 namespace Skmr.Editor.MotionGraphics.UI.Views.Element
 {
     /// <summary>
     /// A number that is changed by dragging it sideways, or by clicking on it and typing.
-    /// The mouse cursor stays where it is while dragging, so that the edge of the screen is no limit.
+    /// The mouse cursor is hidden and stays where it is while dragging, so that the edge of the screen is no limit.
     /// </summary>
     internal class NumberBox : TextBox
     {
         private const double DragThreshold = 3;
+
+        private static readonly Cursor dragCursor = new(StandardCursorType.SizeWestEast);
+        private static readonly Cursor textCursor = new(StandardCursorType.Ibeam);
 
         private double value;
         private Point? pressed;
@@ -60,13 +66,28 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Element
             Height = 20;
             Padding = new(5, 1);
             VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center;
-            Cursor = new Cursor(StandardCursorType.SizeWestEast);
+            Cursor = dragCursor;
             ShowValue();
 
             // Before the text box starts to select text
             AddHandler(PointerPressedEvent, OnPressed, RoutingStrategies.Tunnel);
             AddHandler(PointerMovedEvent, OnMoved, RoutingStrategies.Tunnel);
             AddHandler(PointerReleasedEvent, OnReleased, RoutingStrategies.Tunnel);
+        }
+
+        protected override void OnLoaded(RoutedEventArgs e)
+        {
+            base.OnLoaded(e);
+
+            // The template sets its own cursor for the text, which would hide the one of this control
+            var content = this.GetVisualDescendants().OfType<ScrollContentPresenter>().FirstOrDefault();
+            content?.Bind(CursorProperty, this.GetObservable(CursorProperty));
+        }
+
+        protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+        {
+            base.OnPropertyChanged(change);
+            if (change.Property == IsFocusedProperty) Cursor = IsFocused ? textCursor : dragCursor;
         }
 
         private void ShowValue() => Text = value.ToString(IsInteger ? "0" : "0.##", CultureInfo.InvariantCulture);
@@ -100,6 +121,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Element
             isDragging |= Math.Abs(e.GetPosition(this).X - start.X) >= DragThreshold;
             if (!isDragging) return;
 
+            // A cursor that moves stays visible, otherwise it would appear somewhere else afterwards
+            if (heldCursor is not null) MouseCursor.IsVisible = false;
+
             var distance = GetDistance(e) * Step * (e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? 10 : 1);
             draggedValue = Math.Clamp(draggedValue + distance, Minimum, Maximum);
             Change(draggedValue);
@@ -129,6 +153,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Element
         {
             if (pressed is null) return;
             pressed = null;
+            MouseCursor.IsVisible = true;
             e.Pointer.Capture(null);
             e.Handled = true;
 
@@ -147,6 +172,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Element
             base.OnPointerCaptureLost(e);
             if (pressed is null) return;
             pressed = null;
+            MouseCursor.IsVisible = true;
             if (isDragging) Completed?.Invoke();
         }
 
