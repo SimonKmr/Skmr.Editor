@@ -23,9 +23,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             Background = Palette.Background;
 
             var updates = new List<Action>();
-            for (int i = 0; i < items.Count; i++)
+            foreach (var item in items)
             {
-                var item = items[i];
                 var icon = new Path
                 {
                     Data = Geometry.Parse(item.Icon),
@@ -44,13 +43,15 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                     Cursor = new Cursor(StandardCursorType.Hand),
                     Child = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center, Children = { icon, text } },
                 };
-                ToolTip.SetTip(button, $"{item.Name} (Ctrl+{i + 1}), click again to close");
+                ToolTip.SetTip(button, $"{item.Name} (Ctrl+{(int)item.Area}), click again to close");
                 button.PointerPressed += (_, e) =>
                 {
                     vm.Toggle(item.Area);
                     e.Handled = true;
                 };
                 Children.Add(button);
+                // The workspace belongs to the whole project, the areas below it are its tools
+                if (item.Area == Area.Workspaces) Children.Add(new Border { Height = 1, Margin = new(12, 4), Background = Palette.Border });
 
                 updates.Add(() =>
                 {

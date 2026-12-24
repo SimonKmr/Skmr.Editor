@@ -2,8 +2,8 @@
 
 namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 {
-    /// <summary>The parts of the editor that can be opened with the menu at the left side</summary>
-    public enum Area { Videos, MotionGraphics, Export }
+    /// <summary>The parts of the editor that can be opened with the menu at the left side, or with Ctrl and their number</summary>
+    public enum Area { Workspaces, Videos, MotionGraphics, Export }
 
     /// <summary>
     /// Connects the parts of the editor. Each of them has its own view model, this one only knows which area is open.
@@ -11,6 +11,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
     public class MainViewModel
     {
         public DocumentViewModel Document { get; }
+        public WorkspacesViewModel Workspaces { get; }
         public VideosViewModel Videos { get; }
         public PlaybackViewModel Playback { get; }
         public LayersViewModel Layers { get; }
@@ -21,11 +22,15 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         /// <summary>null when the area is closed to have more space for the preview</summary>
         public Area? OpenArea { get; private set; } = Area.MotionGraphics;
 
+        /// <summary>false when the area replaces the preview and the timeline</summary>
+        public bool IsCompositionVisible => OpenArea is not (Area.Workspaces or Area.Videos);
+
         public event Action? OpenAreaChanged;
 
         public MainViewModel()
         {
             Document = new();
+            Workspaces = new(Document);
             Videos = new(Document);
             Playback = new(Document);
             Layers = new(Document);
@@ -37,9 +42,8 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public void Open(Area? area)
         {
             if (OpenArea == area) return;
-            // The composition is not visible there
-            if (area == Area.Videos && Playback.IsPlaying) Playback.TogglePlaying();
             OpenArea = area;
+            if (!IsCompositionVisible && Playback.IsPlaying) Playback.TogglePlaying();
             OpenAreaChanged?.Invoke();
         }
 

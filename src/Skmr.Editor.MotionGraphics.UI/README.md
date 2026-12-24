@@ -13,11 +13,14 @@ The menu at the left side switches between the areas of the editor. A click on t
 
 | Area | Content | Shortcut |
 |---|---|---|
+| Workspaces | The kind of video the project is made for. It is saved with the project and can be changed at any time, so far it does not change the other areas | `Ctrl` + `0` |
 | Videos | The recordings of the project and what the analyzer found in them. Replaces preview and timeline while it is open | `Ctrl` + `1` |
 | Motion Graphics | Size, frame rate and length of the composition, adding elements, and everything about the selected layer | `Ctrl` + `2` |
 | Export | Saves the composition as a video, editing remains possible meanwhile | `Ctrl` + `3` |
 
 A new area needs an entry in `Area` and in the list in `MainView`. Each part of the editor has its own view model, `MainViewModel` only connects them.
+
+![Workspaces](Images/Workspaces.png)
 
 ## Recordings
 ![Recordings](Images/Videos.png)

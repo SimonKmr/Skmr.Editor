@@ -38,6 +38,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             // New areas only have to be added here and to the enum
             AreaItem[] areas =
             [
+                new(Area.Workspaces, "Workspaces", "M0,0 M20,20 M2,3 H18 V17 H2 Z M2,8 H18 M8,8 V17", new WorkspacesControl(vm.Workspaces), IsFullSize: true),
                 new(Area.Videos, "Videos", "M0,0 M20,20 M2,3 H18 V17 H2 Z M8,7 L13,10 L8,13 Z", new VideosControl(vm.Videos), IsFullSize: true),
                 new(Area.MotionGraphics, "Motion Graphics", "M0,0 M20,20 M2,2 H8 V8 H2 Z M2,12 H8 V18 H2 Z M12,2 H18 V8 H12 Z M15,12 V18 M12,15 H18", new MotionGraphicsControl(vm)),
                 new(Area.Export, "Export", "M0,0 M20,20 M10,13 V2 M6,6 L10,2 L14,6 M3,11 V18 H17 V11", new ExportControl(vm.Document, vm.Export)),
@@ -74,7 +75,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 TopLevel.GetTopLevel(this)?.FocusManager?.ClearFocus();
                 foreach (var area in areas) area.Content.IsVisible = area.Area == vm.OpenArea;
 
-                var isFullSize = areas.Any(x => x.IsFullSize && x.Area == vm.OpenArea);
+                var isFullSize = !vm.IsCompositionVisible;
                 fullPanel.IsVisible = isFullSize;
                 timeline.IsVisible = preview.IsVisible = !isFullSize;
                 areaPanel.IsVisible = vm.OpenArea is not null && !isFullSize;
@@ -184,7 +185,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             {
                 action ??= isCommand ? GetUndoCommand(e.Key, isShift) : null;
                 if (vm.OpenArea == Area.Videos) action ??= isCommand ? null : GetVideosCommand(e.Key, isShift);
-                else action ??= isCommand ? GetEditCommand(e.Key) : GetTimelineCommand(e.Key, isShift, isAlt);
+                else if (vm.IsCompositionVisible) action ??= isCommand ? GetEditCommand(e.Key) : GetTimelineCommand(e.Key, isShift, isAlt);
             }
 
             if (action is null) return;
@@ -198,7 +199,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             Key.O => Open,
             Key.S => async () => await Save(isShift),
             Key.M => () => vm.Open(Area.Export),
-            >= Key.D1 and <= Key.D9 when Enum.IsDefined((Area)(key - Key.D1)) => () => vm.Toggle((Area)(key - Key.D1)),
+            >= Key.D0 and <= Key.D9 when Enum.IsDefined((Area)(key - Key.D0)) => () => vm.Toggle((Area)(key - Key.D0)),
             _ => null,
         };
 
