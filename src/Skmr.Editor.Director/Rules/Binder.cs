@@ -9,7 +9,7 @@ namespace Skmr.Editor.Director.Rules
         // Also those that are only planned, so that files do not have to be changed later
         private static readonly HashSet<string> reservedWords =
         [
-            "var", "track", "scene", "label", "range", "true", "false", "count", "visible",
+            "var", "track", "scene", "label", "range", "true", "false", "count", "visible", "max_length",
             "let", "filter", "film", "per", "mark", "drop", "show", "at", "for", "if", "else", "live",
             "order", "time", "start", "end", "duration", "number", "highest", "lowest", "average", "first", "share",
         ];
@@ -36,6 +36,9 @@ namespace Skmr.Editor.Director.Rules
         public List<Variable> Variables { get; } = [];
         public List<SceneRule> Scenes { get; } = [];
 
+        /// <summary>null if the file does not contain one</summary>
+        public FilmRule? Film { get; private set; }
+
         /// <param name="allNames">Also those of statements that could not be read</param>
         public void Bind(IReadOnlyList<StatementSyntax> statements, IEnumerable<string> allNames)
         {
@@ -45,6 +48,13 @@ namespace Skmr.Editor.Director.Rules
                 var name = statement.Name.Text;
                 try
                 {
+                    if (statement is FilmSyntax film)
+                    {
+                        if (Film is not null) throw new RuleException(film.Name.Position, "There can only be one film");
+                        Film = BindFilm(film);
+                        continue;
+                    }
+
                     CheckName(statement.Name);
                     if (statement is VariableSyntax variable) names.Add(name, BindVariable(variable));
                     if (statement is TrackSyntax track) names.Add(name, BindTrack(track));
@@ -133,20 +143,31 @@ namespace Skmr.Editor.Director.Rules
         {
             var value = Bind(syntax.Value);
             if (Operations.ToTrack(value) is not { } track) throw new RuleException(syntax.Value.Position, $"A scene needs a number or bool, but this is {value.TypeName}");
-            if (syntax.Visible is null) return new SceneRule(syntax.Name.Text, Operations.IsPositive(track));
+            track = new TrackExpression<float>(track);
+            if (syntax.Visible is null) return new SceneRule(syntax.Name.Text, track, Operations.IsPositive(track));
 
-            sceneValue = new TrackExpression<float>(track);
+            sceneValue = track;
             try
             {
                 var visible = Bind(syntax.Visible);
                 return visible is Expression<bool> condition
-                    ? new SceneRule(syntax.Name.Text, condition)
+                    ? new SceneRule(syntax.Name.Text, track, condition)
                     : throw new RuleException(syntax.Visible.Position, $"visible needs a condition such as {SceneValue} > 0.5, but this is {visible.TypeName}");
             }
             finally
             {
                 sceneValue = null;
             }
+        }
+
+        private FilmRule BindFilm(FilmSyntax syntax)
+        {
+            if (syntax.MaxLength is null) return new FilmRule(null);
+
+            var value = Bind(syntax.MaxLength);
+            if (value is not FixedExpression<TimeSpan> { Value: { } length }) throw new RuleException(syntax.MaxLength.Position, "max_length needs a fixed Duration such as 8min");
+            if (length < TimeSpan.Zero) throw new RuleException(syntax.MaxLength.Position, "This can not be negative");
+            return new FilmRule(length);
         }
 
         private Expression Bind(ExpressionSyntax syntax) => syntax switch

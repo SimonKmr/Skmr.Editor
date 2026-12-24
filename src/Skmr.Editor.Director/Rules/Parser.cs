@@ -42,7 +42,8 @@ namespace Skmr.Editor.Director.Rules
             if (Accept("var")) return ReadVariable();
             if (Accept("track")) return ReadTrack();
             if (Accept("scene")) return ReadScene();
-            throw Unexpected("var, track or scene");
+            if (Current.Is("film")) return ReadFilm();
+            throw Unexpected("var, track, scene or film");
         }
 
         // After an error the rest of the statement is skipped, together with its block
@@ -157,6 +158,16 @@ namespace Skmr.Editor.Director.Rules
                 CheckNoFilter();
             }, "visible");
             return new SceneSyntax(name, value, visible);
+        }
+
+        private FilmSyntax ReadFilm()
+        {
+            var name = Next();
+            if (!Current.Is("{") && !(Current.Kind == TokenKind.NewLine && tokens[index + 1].Is("{"))) throw Unexpected("'{'");
+
+            ExpressionSyntax? maxLength = null;
+            ReadBlock(_ => maxLength = ReadExpression(), "max_length");
+            return new FilmSyntax(name, maxLength);
         }
 
         /// <summary>Reads the options in { }, the whole block can be left out</summary>

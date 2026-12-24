@@ -11,6 +11,7 @@ namespace Skmr.Editor.Director.Rules
         private readonly IReadOnlyList<DataInfo> data;
         private readonly IReadOnlyList<VariableSyntax> variables;
         private readonly IReadOnlyList<SceneRule> scenes;
+        private readonly FilmRule film;
 
         public string Text { get; }
 
@@ -33,6 +34,7 @@ namespace Skmr.Editor.Director.Rules
 
             variables = statements.OfType<VariableSyntax>().ToArray();
             scenes = binder.Scenes;
+            film = binder.Film ?? new FilmRule(null);
             Variables = binder.Variables;
             Problems = problems.OrderBy(x => x.Position).ToArray();
         }
@@ -53,9 +55,7 @@ namespace Skmr.Editor.Director.Rules
             if (Problems.Count > 0) throw new InvalidOperationException($"The rules contain problems: {Problems[0]}");
 
             var video = new VideoTracks(analysis);
-            var found = scenes.SelectMany(x => x.Find(video)).ToArray();
-            var clips = TimeRange.Merge(found.Select(x => x.Range).OrderBy(x => x.Start));
-            return new DirectorResult(found, clips);
+            return film.Choose(scenes.SelectMany(x => x.Find(video)).ToArray());
         }
     }
 }
