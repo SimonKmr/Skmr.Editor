@@ -2,7 +2,7 @@
 using Skmr.Editor.Data;
 using Skmr.Editor.Data.Colors;
 
-namespace Skmr.Editor.Engine.Codecs
+namespace Skmr.Editor.Engine.Codecs.Decoders
 {
     public class OpenH264Dec : IVideoDecoder
     {

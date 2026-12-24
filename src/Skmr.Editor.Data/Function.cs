@@ -1,6 +1,6 @@
 ﻿namespace Skmr.Editor.MotionGraphics
 {
-    public class Function
+    public static class Function
     {
         public static float Logistic(float x)
         {

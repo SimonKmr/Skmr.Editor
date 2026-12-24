@@ -62,5 +62,15 @@ namespace Skmr.Editor.Data.Colors
         {
             return new RGBA(0, 0, 0, 255);
         }
+
+        public static int SizeInBytes => 4;
+
+        public void WriteTo(Span<byte> destination, int start)
+        {
+            destination[start + 0] = r;
+            destination[start + 1] = g;
+            destination[start + 2] = b;
+            destination[start + 3] = a;
+        }
     }
 }

@@ -2,12 +2,12 @@
 using Skmr.Editor.Data.Interfaces;
 using Skmr.Editor.Engine.Codecs;
 
-namespace Skmr.Editor.MotionGraphics.Renderer
+namespace Skmr.Editor.Engine.Renderer
 {
-    public class Renderer(IRenderable<RGB> sequence, IVideoEncoder encoding)
+    public class Renderer(IRenderable<RGB> sequence, IVideoEncoder encoder)
     {
         public IRenderable<RGB> Sequence { get; private set; } = sequence;
-        public IVideoEncoder Encoding { get; private set; } = encoding;
+        public IVideoEncoder Encoder { get; private set; } = encoder;
         public int StartFrame { get; set; }
         public int EndFrame { get; set; }
         public int MaxThreads { get; private set; } = 4;
@@ -15,22 +15,36 @@ namespace Skmr.Editor.MotionGraphics.Renderer
 
         public void Render()
         {
-            Parallel.For(StartFrame, EndFrame, new ParallelOptions() { MaxDegreeOfParallelism = MaxThreads }, (i, state) =>
+            var frameIndex = 0;
+            for (int i = StartFrame; i < EndFrame; i++)
             {
-                RenderFrame(i);
-            });
+                RenderFrame(frameIndex);
+                frameIndex++;
+            }
+            Encoder.Flush();
+
+            // render remaining Frames
+            throw new NotImplementedException();
+
+            while (true)
+            {
+                var state = Encoder.TryEncode(null, out var result);
+                FrameRendered(frameIndex, result);
+                frameIndex++;
+            }
         }
 
-        public byte[] RenderFrame(int frame)
+        public byte[]? RenderFrame(int frame)
         {
             var currentFrame = Sequence.GetFrame(frame);
-            List<byte> bytes = new List<byte>();
-            foreach (var val in currentFrame.GetSpan().ToArray().Select(x => new byte[] { x.r, x.g, x.b }))
+            Encoder.TryEncode(currentFrame, out var result);
+
+            if (result is not null)
             {
-                bytes.AddRange(val);
+                FrameRendered(frame, result);
             }
 
-            return bytes.ToArray();
+            return result;
         }
     }
 }

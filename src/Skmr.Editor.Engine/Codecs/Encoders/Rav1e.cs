@@ -3,7 +3,7 @@ using Skmr.Editor.Data.Colors;
 using Skmr.Editor.Engine.Codecs.Apis.Rav1e;
 using System.Runtime.InteropServices;
 
-namespace Skmr.Editor.Engine.Codecs
+namespace Skmr.Editor.Engine.Codecs.Encoders
 {
     public class Rav1e : IVideoEncoder, IDisposable
     {

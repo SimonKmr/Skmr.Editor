@@ -1,14 +1,9 @@
-﻿using Newtonsoft.Json;
-using Skmr.Editor.MotionGraphics.IO;
-
-namespace Skmr.Editor.MotionGraphics
+﻿namespace Skmr.Editor.MotionGraphics
 {
-    [JsonObject(MemberSerialization.OptIn)]
     public class Keyframe<T>
     {
-        [JsonProperty] public T Value { get; set; }
-        [JsonProperty] public int Frame { get; set; }
-        [JsonProperty] [JsonConverter(typeof(TransitionConverter))] 
-        public Func<float, float> Transition { get; set; }
+        public required T Value { get; set; }
+        public required int Frame { get; set; }
+        public required Func<float, float> Transition { get; set; }
     }
 }
