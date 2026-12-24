@@ -12,6 +12,13 @@ namespace Skmr.Editor.MotionGraphics.Elements
     public class Text : IElement
     {
         [JsonProperty] public string SourceText { get; set; } = String.Empty;
+
+        /// <summary>Name of an installed font family, empty for the default font</summary>
+        [JsonProperty] public string Font { get; set; } = String.Empty;
+        [JsonProperty] public FontWeight FontWeight { get; set; } = FontWeight.Normal;
+        [JsonProperty] public bool IsItalic { get; set; } = false;
+
+        /// <summary>A font that is not installed, replaces the other settings of the font</summary>
         [JsonProperty] public string FontFile { get; set; } = String.Empty;
         [JsonProperty] public float TextSize { get; set; } = 64.0f;
         [JsonProperty] public bool IsStroke { get; set; } = false;
@@ -23,6 +30,24 @@ namespace Skmr.Editor.MotionGraphics.Elements
         public LetterAnimation CustomAnimation { get; set; }
 
         public delegate void LetterAnimation(SKCanvas canvas, Text ctx, int frame);
+
+        private SKTypeface? typeface;
+        private (string, string, FontWeight, bool)? typefaceSettings;
+
+        // The font is only loaded again when the settings change
+        internal SKTypeface? GetTypeface()
+        {
+            var settings = (FontFile, Font, FontWeight, IsItalic);
+            if (typefaceSettings != settings)
+            {
+                var slant = IsItalic ? SKFontStyleSlant.Italic : SKFontStyleSlant.Upright;
+                typeface = FontFile != String.Empty
+                    ? SKTypeface.FromFile(FontFile)
+                    : SKTypeface.FromFamilyName(Font == String.Empty ? null : Font, (int)FontWeight, (int)SKFontStyleWidth.Normal, slant);
+                typefaceSettings = settings;
+            }
+            return typeface;
+        }
 
         private static SKTextAlign ToSKTextAlign(HorizontalAlignment alignment)
         {
@@ -54,10 +79,7 @@ namespace Skmr.Editor.MotionGraphics.Elements
             {
                 //set default values of text
 
-                if (FontFile != String.Empty)
-                {
-                    paint.Typeface = SKTypeface.FromFile(FontFile);
-                }
+                paint.Typeface = GetTypeface();
 
                 paint.TextSize = TextSize;
                 paint.IsAntialias = true;

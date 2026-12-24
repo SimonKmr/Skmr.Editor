@@ -4,12 +4,14 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using SkiaSharp;
 using Skmr.Editor.Data.Colors;
 using Skmr.Editor.MotionGraphics.UI.Models;
 using Skmr.Editor.MotionGraphics.UI.ViewModels;
 using Skmr.Editor.MotionGraphics.UI.Views.Element;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Skmr.Editor.MotionGraphics.UI.Views
 {
@@ -140,7 +142,28 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 return box;
             }
 
+            if (setting.Name == "Font") return CreateFontList(setting, SetAndCommit);
+
             return CreateText(layer, setting, Set);
+        }
+
+        // The dialog for files shows nothing in the font folder of Windows, therefore installed fonts are listed here
+        private static Control CreateFontList(SettingProperty setting, Action<object?> set)
+        {
+            const string defaultFont = "Default";
+            var current = setting.Value as string ?? "";
+
+            // The project can use a font that is not installed on this computer
+            var fonts = SKFontManager.Default.FontFamilies.Append(current).Where(x => x.Length > 0)
+                .Distinct().Order(StringComparer.CurrentCultureIgnoreCase).Prepend(defaultFont).ToArray();
+
+            var box = Palette.CreateComboBox();
+            box.Width = 230;
+            box.MaxDropDownHeight = 400;
+            box.ItemsSource = fonts;
+            box.SelectedItem = current.Length == 0 ? defaultFont : current;
+            box.SelectionChanged += (_, _) => set(box.SelectedIndex <= 0 ? "" : box.SelectedItem);
+            return box;
         }
 
         private Control CreateText(Layer layer, SettingProperty setting, Action<object?> set)
