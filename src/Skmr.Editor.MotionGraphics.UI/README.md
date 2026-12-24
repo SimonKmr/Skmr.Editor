@@ -13,9 +13,8 @@ The menu at the left side switches between the areas of the editor. A click on t
 
 | Area | Content | Shortcut |
 |---|---|---|
-| Workspaces | The kind of video the project is made for. It is saved with the project and can be changed at any time, it decides which areas are available | `Ctrl` + `0` |
-| Import | A script with its pictures, and the motion graphics that are made from it. Only in the workspace `Video essay` | `Ctrl` + `4` |
-| Videos | The recordings of the project and what the analyzer found in them. Replaces preview and timeline while it is open | `Ctrl` + `1` |
+| Workspaces | The kind of video the project is made for. It is saved with the project and can be changed at any time, in `Video essay` every project has a script | `Ctrl` + `0` |
+| Files | Everything the video is made of: videos, sounds, pictures and scripts. Replaces preview and timeline while it is open | `Ctrl` + `1` |
 | Motion Graphics | Size, frame rate and length of the composition, adding elements, and everything about the selected layer | `Ctrl` + `2` |
 | Export | Saves the composition as a video, editing remains possible meanwhile | `Ctrl` + `3` |
 
@@ -23,10 +22,34 @@ A new area needs an entry in `Area` and in the list in `MainView`. Each part of 
 
 ![Workspaces](Images/Workspaces.png)
 
-## Import
-![Import](Images/Import.png)
+## Files
+![Files](Images/Files.png)
 
-Scripts are written in Markdown, in any program. `Open folder…` shows a folder with scripts and pictures, for example a vault of Obsidian. The files in it are never changed. A script is divided into blocks:
+There is a single list for all files. What is shown next to it depends on the kind of the opened file:
+
+| Kind | Page |
+|---|---|
+| Script (`.md`, `.txt`) | Its blocks, and the motion graphics that are made from them |
+| Video (`.mp4`, `.mkv`, `.mov`, `.m4v`) | A picture at the playhead, and the tracks of the analyzer |
+| Sound (`.wav`, `.m4a`) | Its waveform, can be played |
+| Picture | The picture |
+
+The upper part of the list contains the files of the project. Drop files or folders anywhere in the area, or select them with `Add files…`. The project only saves their paths, the files themselves are never changed or deleted.
+
+`Open folder…` shows a folder below them, with everything in it. Its files can be opened without adding them to the project, a right click adds them. Files with a format that can not be read, for example MP3, are listed as well and their page shows the reason.
+
+A new kind of file needs a page that implements `IFilePage` and an entry in `FilesControl`.
+
+| Action | Input |
+|---|---|
+| Move the playhead of a video or a sound | Click or drag in the ruler or below it, arrow keys (`Shift` for whole seconds), `Home`, `End` |
+| Play a sound | `Space` |
+| Remove the opened file from the project | `Delete` |
+
+### Scripts
+![Script](Images/Script.png)
+
+Scripts are written in Markdown, in any program. Open the folder in which you write them, for example a vault of Obsidian, and click on a script. `Use this script` makes it the script of the project, it is always the first one in the list then. It is divided into blocks:
 
 | In the script | Becomes |
 |---|---|
@@ -44,19 +67,12 @@ What a kind of block becomes can be changed while nothing is selected, and for a
 
 A template is a composition in which `{text}` and `{picture}` are replaced by the block. `Edit template` opens it in the area Motion Graphics, with the content of the selected block. The changes apply to all blocks that use the template. `Edit only this one` makes a copy for the block, which is independent afterwards.
 
-## Recordings
-![Recordings](Images/Videos.png)
-
-Drop videos or folders anywhere in the area `Videos`, or select them with `Add videos…`. They are saved in the project as paths, the files themselves are never changed or deleted.
+### Videos
+![Videos](Images/Videos.png)
 
 `Analyze` measures the motion of a video, and searches for features such as health bars if a game is selected with `Search features of`. The videos are analyzed one after the other and the editor can be used meanwhile. The result is saved next to the video as `<video>.analysis.json`, `samples/AnalyzerSample` uses the same file.
 
 The timeline shows every track of the analysis as a curve, with the name that it has in the [rules of the director](../Skmr.Editor.Director/RULES.md). The highest value of each curve reaches the upper end of its row, the number next to the name is the value at the playhead.
-
-| Action | Input |
-|---|---|
-| Move the playhead | Click or drag in the ruler or the curves, arrow keys (`Shift` for whole seconds), `Home`, `End` |
-| Remove the selected video from the project | `Delete` |
 
 ## Fonts
 `Font` of a text lists all installed fonts. `FontFile` is only needed for fonts that are not installed, it replaces the other font settings. The font folder of Windows can not be used there, because the file dialog shows no files in it.

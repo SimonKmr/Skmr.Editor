@@ -56,6 +56,12 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
             {
                 Background = Palette.Background,
                 ItemsSource = roots,
+                Resources =
+                {
+                    ["TreeViewItemBackgroundSelected"] = Palette.Selected,
+                    ["TreeViewItemBackgroundSelectedPointerOver"] = Palette.Selected,
+                    ["TreeViewItemBackgroundSelectedPressed"] = Palette.Selected,
+                },
                 ItemTemplate = new FuncTreeDataTemplate<Node>((node, _) => node is null ? new Panel() : CreateRow(node), node => node.Children),
             };
             // Only the project and the folder itself, not the folders in it
@@ -163,8 +169,17 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
                 if (node.File is null) return name;
                 content = new Grid { ColumnDefinitions = new ColumnDefinitions("22,*"), Children = { CreateIcon(node.File.Kind).Col(0), name.Col(1) } };
             }
-            if (node.File.Path != "") ToolTip.SetTip(content, node.File.Path);
-            return content;
+            if (node.File == FilesViewModel.ProjectScript) return content;
+            ToolTip.SetTip(content, node.File.Path);
+            // The menu also belongs to the empty space next to the name
+            var isInProject = project.Children.Contains(node);
+            var item = new MenuItem { Header = isInProject ? "Remove from project" : "Add to project" };
+            item.Click += (_, _) =>
+            {
+                if (isInProject) vm.Remove(node.File);
+                else vm.Add([node.File.Path]);
+            };
+            return new Border { Background = Brushes.Transparent, Child = content, ContextMenu = new ContextMenu { Items = { item } } };
         }
 
         private static TextBlock CreateRoot(string name) => new()

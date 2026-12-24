@@ -36,6 +36,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
             var game = Palette.CreateComboBox();
             game.ItemsSource = VideosViewModel.Games.Select(x => x.Name);
             game.SelectedIndex = 0;
+            game.VerticalAlignment = VerticalAlignment.Center;
             game.SelectionChanged += (_, _) => vm.Game = VideosViewModel.Games[game.SelectedIndex];
             var gameName = new TextBlock { Text = "Search features of", FontSize = 11, Foreground = Palette.DimText, VerticalAlignment = VerticalAlignment.Center };
             ToolTip.SetTip(gameName, "Used by the next analysis. Motion is always measured.");
