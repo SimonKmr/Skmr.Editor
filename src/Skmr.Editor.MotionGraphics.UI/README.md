@@ -1,4 +1,4 @@
-# MotionGraphics UI
+﻿# MotionGraphics UI
 This Projekt is in an early developement stage. Things are not done yet and up to change.
 
 MotionGraphics UI is Graphical User Interface for Skmr.Editor . It allows users without programming experience to use the Motion Graphics Library from Skmr Editor and work more percise and preview the changes before rendering the image sequence. The purpose of the Program is to automate the generation of many different versions based on data that is provided. For Example if you want to make graphics based on the weather you should only need to setup a template and each day you can generate a new report based on that template.
@@ -6,7 +6,7 @@ MotionGraphics UI is Graphical User Interface for Skmr.Editor . It allows users 
 ![Screenshot](Images/Screenshot.png)
 
 ## Building
-Open `Skmr.Editor.sln` in Visual Studio, select `Skmr.Editor.MotionGraphics.UI` as startup project and start it. The engine contains a C++ project, therefore `dotnet build` is not enough.
+Open `Skmr.Editor.sln` in Visual Studio, select `Skmr.Editor.MotionGraphics.UI` as startup project and start it. `dotnet build` works as well.
 
 ## Areas
 The menu at the left side switches between the areas of the editor. A click on the open area closes it, which leaves more space for the preview.
@@ -19,6 +19,13 @@ The menu at the left side switches between the areas of the editor. A click on t
 | Export | Saves the composition as a video, editing remains possible meanwhile | `Ctrl` + `4` |
 
 A new area needs an entry in `Area` and in the list in `MainView`. Each part of the editor has its own view model, `MainViewModel` only connects them.
+
+## Videos
+The element `Video` shows H.264 from MP4, MOV and Matroska files, with 8 bits and 4:2:0 as almost all recordings use it. The files are read by the engine, FFmpeg is not needed. Sound is not supported yet.
+
+`VideoStart` is the time in the video, in seconds, at which the layer begins. Trimming the beginning of the layer changes it, so that the picture stays at the same place in the timeline. The frame rates of video and composition can be different.
+
+The preview loads videos in the background and shows the previous picture until the new one is ready. The export waits for every frame.
 
 ## Timeline
 | Action | Input |

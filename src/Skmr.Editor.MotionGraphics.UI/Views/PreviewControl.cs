@@ -7,6 +7,7 @@ using Avalonia.Platform;
 using Avalonia.Threading;
 using SkiaSharp;
 using Skmr.Editor.MotionGraphics.UI.ViewModels;
+using Skmr.Editor.MotionGraphics.UI.Videos;
 using System;
 
 namespace Skmr.Editor.MotionGraphics.UI.Views
@@ -24,6 +25,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             TextWrapping = TextWrapping.Wrap,
             VerticalAlignment = VerticalAlignment.Bottom,
         };
+        private readonly PreviewVideos videos = new();
         private WriteableBitmap? bitmap;
         private bool isPending;
 
@@ -41,6 +43,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             {
                 if (change != Change.Selection) Invalidate();
             };
+            videos.Loaded += Invalidate;
             Invalidate();
         }
 
@@ -73,11 +76,12 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 using var buffer = bitmap.Lock();
                 var info = new SKImageInfo(size.Width, size.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
                 using var surface = SKSurface.Create(info, buffer.Address, buffer.RowBytes);
+                videos.Prepare(project);
                 project.CreateSequence().DrawOn(vm.Playback.CurrentFrame, surface.Canvas);
 
                 // Like in the exported video, which has no transparency
                 surface.Canvas.DrawColor(SKColors.Black, SKBlendMode.DstOver);
-                error.Text = null;
+                error.Text = videos.Error;
             }
             catch (Exception e)
             {

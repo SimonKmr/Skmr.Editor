@@ -1,16 +1,51 @@
 ﻿namespace Skmr.Editor.Engine.Containers.Mp4
 {
-    public class Mp4Reader : IVideoContainer
+    /// <summary>
+    /// Reads tracks and frames of MP4 and QuickTime files, independent of the codec.
+    /// Only the positions of the frames are kept in memory.
+    /// </summary>
+    public class Mp4Reader : IVideoContainer, IDisposable
     {
         //https://wiki.multimedia.cx/index.php/QuickTime_container
         //https://developer.apple.com/documentation/quicktime-file-format
         public string Path { get; }
-        public Atom[] Atoms { get; }
+
+        private readonly Stream stream;
+        private Atom[]? atoms;
+
+        /// <summary>The structure of the file, for which the complete file is loaded on the first use</summary>
+        public Atom[] Atoms => atoms ??= Read(Path);
+
+        public IReadOnlyList<Mp4SourceTrack> Tracks { get; }
 
         public Mp4Reader(string path)
         {
             Path = path;
-            Atoms = Read(path);
+            stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+
+            try
+            {
+                Tracks = Mp4MovieParser.ReadTracks(stream);
+            }
+            catch
+            {
+                stream.Dispose();
+                throw;
+            }
+        }
+
+        public byte[] ReadFrame(Mp4Frame frame)
+        {
+            var data = new byte[frame.Size];
+            stream.Position = frame.Position;
+            stream.ReadExactly(data);
+            return data;
+        }
+
+        public void Dispose()
+        {
+            stream.Dispose();
+            GC.SuppressFinalize(this);
         }
 
         public Atom[] Read(string path)
@@ -33,11 +68,18 @@
             return atoms.ToArray();
         }
 
+        /// <summary>
+        /// The frames of each video track one after another, as they are stored in the file.
+        /// </summary>
         public Stream[] GetVideoStreams()
         {
-            var leafs = GetLeafAtoms(Atoms);
-            var mdat = leafs.Where(x => x.Type == "mdat").First();
-            return new[] { new MemoryStream(mdat.Data) };
+            return Tracks.Where(x => x.IsVideo).Select(track =>
+            {
+                var result = new MemoryStream();
+                foreach (var frame in track.Frames) result.Write(ReadFrame(frame));
+                result.Position = 0;
+                return (Stream)result;
+            }).ToArray();
         }
 
         public void Write()

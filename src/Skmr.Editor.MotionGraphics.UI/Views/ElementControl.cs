@@ -54,7 +54,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 {
                     case AnimatedProperty animated: AddAnimated(shown, animated); break;
                     case ListProperty list: AddList(shown, list); break;
-                    case SettingProperty setting: AddRow(setting.Name, CreateSetting(setting)); break;
+                    case SettingProperty setting: AddRow(setting.Name, CreateSetting(shown, setting)); break;
                 }
             }
         }
@@ -87,7 +87,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
 
         #region Settings
 
-        private Control CreateSetting(SettingProperty setting)
+        private Control CreateSetting(Layer layer, SettingProperty setting)
         {
             void Set(object? value)
             {
@@ -122,9 +122,12 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
 
             if (type == typeof(float))
             {
-                var box = new NumberBox { Width = 60, Minimum = 0, Value = System.Convert.ToDouble(setting.Value) };
+                var box = new NumberBox { Width = 60, Minimum = 0, Step = setting.Name == "VideoStart" ? 0.05 : 1, Value = System.Convert.ToDouble(setting.Value) };
                 box.ValueChanged += x => Set((float)x);
                 box.Completed += vm.Document.Commit;
+
+                // The timeline can change it as well
+                refreshActions.Add(() => box.Value = System.Convert.ToDouble(setting.Value));
                 return box;
             }
 
@@ -137,12 +140,12 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 return box;
             }
 
-            return CreateText(setting, Set);
+            return CreateText(layer, setting, Set);
         }
 
-        private Control CreateText(SettingProperty setting, Action<object?> set)
+        private Control CreateText(Layer layer, SettingProperty setting, Action<object?> set)
         {
-            var isFile = setting.Name is "FontFile" or "ImagePath";
+            var isFile = setting.Name is "FontFile" or "ImagePath" or "VideoPath";
             var box = new TextBox
             {
                 Text = setting.Value as string,
@@ -161,7 +164,16 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
 
             void Apply()
             {
-                if ((box.Text ?? "") != setting.Value as string) set(box.Text ?? "");
+                var text = box.Text ?? "";
+                if (text != setting.Value as string)
+                {
+                    if (setting.Name == "VideoPath" && text.Length > 0)
+                    {
+                        _ = vm.Layers.SetVideo(layer, text);
+                        return;
+                    }
+                    set(text);
+                }
                 vm.Document.Commit();
             }
             box.LostFocus += (_, _) => Apply();
@@ -173,9 +185,12 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
 
             var browse = Palette.CreateButton("…", "Choose a file", async () =>
             {
-                var filter = setting.Name == "ImagePath"
-                    ? new FilePickerFileType("Images") { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp", "*.gif"] }
-                    : new FilePickerFileType("Fonts") { Patterns = ["*.ttf", "*.otf", "*.ttc"] };
+                var filter = setting.Name switch
+                {
+                    "ImagePath" => new FilePickerFileType("Images") { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp", "*.gif"] },
+                    "VideoPath" => new FilePickerFileType("Videos (H.264)") { Patterns = ["*.mp4", "*.mkv", "*.mov", "*.m4v"] },
+                    _ => new FilePickerFileType("Fonts") { Patterns = ["*.ttf", "*.otf", "*.ttc"] },
+                };
                 var files = await TopLevel.GetTopLevel(this)!.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { FileTypeFilter = [filter] });
                 if (files.Count == 0 || files[0].TryGetLocalPath() is not string path) return;
                 box.Text = path;
