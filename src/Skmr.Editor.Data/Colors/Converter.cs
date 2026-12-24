@@ -99,6 +99,23 @@ public static class Converter
         return new RGB(R, G, Bc);
     }
     
+    /// <summary>
+    /// Blends the color onto an opaque background. Expects alpha that is not premultiplied.
+    /// </summary>
+    public static RGB ToRgb(this RGBA color, RGB background)
+    {
+        return new RGB(
+            Blend(color.r, background.r, color.a),
+            Blend(color.g, background.g, color.a),
+            Blend(color.b, background.b, color.a));
+    }
+
+    private static byte Blend(byte foreground, byte background, byte alpha)
+    {
+        // Adding half of the divisor rounds to the nearest value
+        return (byte)((foreground * alpha + background * (255 - alpha) + 127) / 255);
+    }
+    
     public static RGB ToRgb(this YCbCr color)
     {
         double Y = color.y;
