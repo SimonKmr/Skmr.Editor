@@ -372,6 +372,15 @@ show MotionGraphics::AttentionBar {
 - Open: how values between two analyzed pictures (0.2 s apart) are filled, probably linear, and what a missing value shows. In `film` it is only possible if the curve goes across all clips.
 - Most of the work is in the presets, whose parameters have to follow a curve similar to keyframes.
 
+### Later: `join` instead of `gap`
+Noted as an extension, not decided and not tried in the prototype. A condition instead of a fixed length says when two pieces belong to the same scene, so the recording date can be used:
+```
+join when pause <= 3h && same(Date::Day(Track::Recorded))
+```
+- `pause` is the real time between the two pieces, `same(...)` compares a value before and after it. Within one video `join when pause <= 2s` is the same as `gap = 2s`.
+- A scene could then go across several videos, today it always ends with its video. Cuts would still belong to one video each.
+- Open: videos without a date, wrong dates and clocks that differ between cameras (correct them per video in the UI), time zones, time lapse and slow motion.
+
 ## Own language or an existing one
 | | Own language | IronPython, Python.NET |
 |---|---|---|
