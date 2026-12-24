@@ -24,7 +24,7 @@ A new area needs an entry in `Area` and in the list in `MainView`. Each part of 
 
 Drop videos or folders anywhere in the area `Videos`, or select them with `Add videos…`. They are saved in the project as paths, the files themselves are never changed or deleted.
 
-`Analyze` measures the motion of a video, and counts health bars if a game is selected. The videos are analyzed one after the other and the editor can be used meanwhile. The result is saved next to the video as `<video>.analysis.json`, `samples/AnalyzerSample` uses the same file.
+`Analyze` measures the motion of a video, and searches for features such as health bars if a game is selected with `Search features of`. The videos are analyzed one after the other and the editor can be used meanwhile. The result is saved next to the video as `<video>.analysis.json`, `samples/AnalyzerSample` uses the same file.
 
 The timeline shows every track of the analysis as a curve, with the name that it has in the [rules of the director](../Skmr.Editor.Director/RULES.md). The highest value of each curve reaches the upper end of its row, the number next to the name is the value at the playhead.
 
