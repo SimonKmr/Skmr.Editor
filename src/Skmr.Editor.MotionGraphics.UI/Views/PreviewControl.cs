@@ -3,9 +3,11 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using SkiaSharp;
-using Skmr.Editor.MotionGraphics.UI.ViewModels;
 using Skmr.Editor.MotionGraphics.UI.Videos;
+using Skmr.Editor.MotionGraphics.UI.ViewModels;
 using Skmr.Editor.MotionGraphics.UI.Views.Element;
+using Skmr.Editor.UI.Components;
+using Skmr.Editor.UI.Components.Controls;
 using System;
 
 namespace Skmr.Editor.MotionGraphics.UI.Views

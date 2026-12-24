@@ -2,10 +2,10 @@
 using System;
 using System.Runtime.InteropServices;
 
-namespace Skmr.Editor.MotionGraphics.UI.Views.Element
+namespace Skmr.Editor.UI.Components.Controls
 {
     /// <summary>Reads, moves and hides the mouse cursor, which Avalonia does not offer. Only available on Windows.</summary>
-    internal static class MouseCursor
+    public static class MouseCursor
     {
         /// <summary>In pixels of the screen, null when it is not available</summary>
         public static PixelPoint? Position

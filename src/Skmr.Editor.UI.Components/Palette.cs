@@ -3,9 +3,9 @@ using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using System;
 
-namespace Skmr.Editor.MotionGraphics.UI.Views
+namespace Skmr.Editor.UI.Components
 {
-    internal static class Palette
+    public static class Palette
     {
         public static IBrush Border { get; } = Create(0x20, 0x20, 0x20);
         public static IBrush Background { get; } = Create(0x10, 0x10, 0x10);

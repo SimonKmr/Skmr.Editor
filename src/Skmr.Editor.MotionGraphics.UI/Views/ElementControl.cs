@@ -9,6 +9,8 @@ using Skmr.Editor.Data.Colors;
 using Skmr.Editor.MotionGraphics.UI.Models;
 using Skmr.Editor.MotionGraphics.UI.ViewModels;
 using Skmr.Editor.MotionGraphics.UI.Views.Element;
+using Skmr.Editor.UI.Components;
+using Skmr.Editor.UI.Components.Controls;
 using System;
 using System.Collections.Generic;
 using System.Linq;

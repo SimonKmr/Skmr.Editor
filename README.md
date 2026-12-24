@@ -40,7 +40,7 @@ The director decides how a video is put together. It only knows the result of th
 
 ### UI
 
-A graphical editor for motion graphics with a preview, a timeline and video export. More about it in its [README](src/Skmr.Editor.MotionGraphics.UI/README.md).
+A graphical editor for motion graphics with a preview, a timeline and video export. More about it in its [README](src/Skmr.Editor.MotionGraphics.UI/README.md). Its generic parts, such as the timeline, are in [Skmr.Editor.UI.Components](src/Skmr.Editor.UI.Components/README.md).
 
 ## Images
 

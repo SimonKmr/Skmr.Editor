@@ -6,6 +6,8 @@ using Avalonia.Platform.Storage;
 using Skmr.Editor.MotionGraphics.UI.Export;
 using Skmr.Editor.MotionGraphics.UI.ViewModels;
 using Skmr.Editor.MotionGraphics.UI.Views.Element;
+using Skmr.Editor.UI.Components;
+using Skmr.Editor.UI.Components.Controls;
 using System;
 using System.IO;
 
