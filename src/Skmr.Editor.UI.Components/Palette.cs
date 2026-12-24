@@ -20,6 +20,13 @@ namespace Skmr.Editor.UI.Components
         public static IBrush Graph { get; } = new ImmutableSolidColorBrush(new Color(60, 0x78, 0x96, 0xF0));
         public static IBrush Error { get; } = Create(0xF0, 0x80, 0x80);
 
+        // Text of a programming language
+        public static IBrush Keyword { get; } = Create(0xC5, 0x8F, 0xE0);
+        public static IBrush Name { get; } = Create(0x7C, 0xC4, 0xD8);
+        public static IBrush Number { get; } = Create(0xE0, 0xB0, 0x70);
+        public static IBrush String { get; } = Create(0x9C, 0xC4, 0x88);
+        public static IBrush Comment { get; } = Create(0x70, 0x80, 0x70);
+
         public static IBrush WithAlpha(byte alpha) => new ImmutableSolidColorBrush(new Color(alpha, 255, 255, 255));
 
         private static IBrush Create(byte r, byte g, byte b) => new ImmutableSolidColorBrush(new Color(255, r, g, b));
