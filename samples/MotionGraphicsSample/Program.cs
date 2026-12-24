@@ -52,7 +52,7 @@ txtTitlePosition.Add(
     {
         Frame = 1,
         Transition = (Function.Cubic),
-        Value = new Vec2D(100, 220),
+        Value = new Vec2D(100, 113),
     });
 
 txtTitlePosition.Add(
@@ -60,7 +60,7 @@ txtTitlePosition.Add(
     {
         Frame = 40,
         Transition = Function.Linear,
-        Value = new Vec2D(50, 220),
+        Value = new Vec2D(50, 113),
     });
 
 txtTitle.Position = txtTitlePosition;
@@ -97,7 +97,7 @@ txtVsPosition.Add(
     {
         Frame = 40,
         Transition = Function.Cubic,
-        Value = new Vec2D(500 / 2, 300 + 20),
+        Value = new Vec2D(500 / 2, 280 + 20),
     });
 
 txtVsPosition.Add(
@@ -105,7 +105,7 @@ txtVsPosition.Add(
     {
         Frame = 80,
         Transition = Function.Linear,
-        Value = new Vec2D(500 / 2, 300),
+        Value = new Vec2D(500 / 2, 280),
     });
 
 txtVs.Position = txtVsPosition;
@@ -143,7 +143,7 @@ txtTeam01Position.Add(
     {
         Frame = 50,
         Transition = Function.Cubic,
-        Value = new Vec2D(25, resolution.h / 3 * 2 + 175),
+        Value = new Vec2D(25, resolution.h / 3 * 2 + 134),
     });
 
 txtTeam01Position.Add(
@@ -151,7 +151,7 @@ txtTeam01Position.Add(
     {
         Frame = 90,
         Transition = Function.Linear,
-        Value = new Vec2D(25, resolution.h / 3 * 2 + 175),
+        Value = new Vec2D(25, resolution.h / 3 * 2 + 134),
     });
 
 txtTeam01.Position = txtTeam01Position;
@@ -189,7 +189,7 @@ txtTeam02Position.Add(
     {
         Frame = 50,
         Transition = Function.Cubic,
-        Value = new Vec2D(175, resolution.h / 3 * 2 + 175),
+        Value = new Vec2D(175, resolution.h / 3 * 2 + 134),
     });
 
 txtTeam02Position.Add(
@@ -197,7 +197,7 @@ txtTeam02Position.Add(
     {
         Frame = 90,
         Transition = Function.Linear,
-        Value = new Vec2D(175, resolution.h / 3 * 2 + 175),
+        Value = new Vec2D(175, resolution.h / 3 * 2 + 134),
     });
 
 txtTeam02.Position = txtTeam02Position;
