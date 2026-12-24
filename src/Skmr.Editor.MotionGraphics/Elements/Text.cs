@@ -49,6 +49,17 @@ namespace Skmr.Editor.MotionGraphics.Elements
             return typeface;
         }
 
+        private static float GetCapitalHeight(SKPaint paint)
+        {
+            // Not every font contains this value
+            var height = paint.FontMetrics.CapHeight;
+            if (height > 0) return height;
+
+            var bounds = new SKRect();
+            paint.MeasureText("H", ref bounds);
+            return bounds.Height;
+        }
+
         private static SKTextAlign ToSKTextAlign(HorizontalAlignment alignment)
         {
             switch (alignment)
@@ -89,15 +100,15 @@ namespace Skmr.Editor.MotionGraphics.Elements
 
                 var pos = Position.GetFrame(frame);
 
-                switch (VerticalAlignment)
+                // Text is drawn from its baseline. The height of the capital letters is used,
+                // so that the text does not move when letters like g or p are added.
+                var height = GetCapitalHeight(paint);
+                var baseline = VerticalAlignment switch
                 {
-                    case VerticalAlignment.Top:
-                        pos.y -= (float)(TextSize / 0.75);
-                        break;
-                    case VerticalAlignment.Center:
-                        pos.y -= (float)(TextSize / 0.75) / 2;
-                        break;
-                }
+                    VerticalAlignment.Center => pos.y + height / 2,
+                    VerticalAlignment.Bottom => pos.y + height,
+                    _ => pos.y,
+                };
 
                 var rotation = Rotation.GetFrame(frame).value;
 
@@ -106,7 +117,7 @@ namespace Skmr.Editor.MotionGraphics.Elements
                 canvas.DrawText(
                     SourceText,
                     pos.x,
-                    pos.y,
+                    baseline,
                     paint);
                 canvas.Restore();
             }
