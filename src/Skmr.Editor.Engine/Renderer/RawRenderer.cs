@@ -24,7 +24,7 @@ namespace Skmr.Editor.Engine.Renderer
             var currentFrame = Sequence.GetFrame(frame);
             var pixels = currentFrame.GetSpan();
 
-            var result = new byte[pixels.Length * 3];
+            var result = new byte[pixels.Length * T.SizeInBytes];
             var destination = result.AsSpan();
 
             var position = 0;

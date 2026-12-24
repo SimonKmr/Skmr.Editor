@@ -382,8 +382,6 @@ seq.Add(mdkLogo);
 seq.Add(fncLogo);
 seq.Add(line);
 
-var json = seq.ToJson();
-
 var frames = 240;
 
 DateTime startTotal = DateTime.Now;
