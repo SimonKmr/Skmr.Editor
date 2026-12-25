@@ -2,7 +2,7 @@
 
 ## Engine
 
-The engine is the part that manages file input and output. It contains datastructures to read files and implements decoders to decode bitstreams of h264.
+The engine is the part that manages file input and output. It contains datastructures to read files and decodes H.264, H.265, VP8 and VP9 with the codecs in Rust of the folder [Codex](Codex/README.md). Videos are encoded as AV1 with rav1e.
 
 This will also be extendet for simple tasks to adjust the images like intrapolation for scaling images more effective.
 

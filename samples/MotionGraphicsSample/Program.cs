@@ -394,8 +394,8 @@ seq.EndFrame = frames;
 
 DateTime startTotal = DateTime.Now;
 
-using (var encoder = new OpenH264Enc(resolution.w, resolution.h, fps))
-using (var video = new Mp4Writer(File.Create(outputPath), resolution.w, resolution.h, fps, video: new H264Format()))
+using (var encoder = new Rav1e(resolution.w, resolution.h, fps))
+using (var video = new Mp4Writer(File.Create(outputPath), resolution.w, resolution.h, fps))
 {
     // The encoder needs RGB, transparent areas become black
     var renderer = new Renderer(new RgbaToRgbAdapter(seq), encoder);

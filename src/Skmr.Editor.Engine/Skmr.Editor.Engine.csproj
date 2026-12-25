@@ -178,9 +178,6 @@
     <None Update="Dlls\codex.dll">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
-    <None Update="Dlls\openh264-2.3.1-win64.dll">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </None>
     <None Update="Dlls\rav1e.dll">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>

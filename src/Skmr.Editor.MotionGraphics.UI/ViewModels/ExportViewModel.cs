@@ -12,7 +12,6 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         private readonly DocumentViewModel document;
         private CancellationTokenSource? cancellation;
 
-        public VideoCodec Codec { get; set; } = VideoCodec.H264;
         public VideoContainer Container { get; set; } = VideoContainer.Mp4;
 
         public bool IsRunning => cancellation is not null;
@@ -38,7 +37,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
                 return;
             }
             var project = Project.Load(document.Project.Save());
-            var settings = new ExportSettings(path, Codec, Container);
+            var settings = new ExportSettings(path, Container);
             using var source = new CancellationTokenSource();
             cancellation = source;
             Report(0, "Starting");

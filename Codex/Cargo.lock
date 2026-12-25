@@ -25,6 +25,7 @@ name = "codex-library"
 version = "0.1.0"
 dependencies = [
  "codex-common",
+ "codex-h264",
  "codex-hevc",
  "codex-vp8",
  "codex-vp9",

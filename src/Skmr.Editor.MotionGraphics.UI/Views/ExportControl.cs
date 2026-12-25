@@ -24,7 +24,6 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             this.document = document;
             this.vm = vm;
 
-            var codec = CreateBox(["H.264", "AV1 (slow)"], x => vm.Codec = (VideoCodec)x);
             var container = CreateBox(["MP4", "MKV"], x => vm.Container = (VideoContainer)x);
             var progress = new ProgressBar { Minimum = 0, Maximum = 1, Margin = new(8, 8, 8, 0) };
             var status = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 11, Foreground = Palette.DimText, Margin = new(8, 0) };
@@ -40,12 +39,12 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             Content = new StackPanel
             {
                 Spacing = 4,
-                Children = { Palette.CreateTitle("Export video"), new PropertyRow("Codec", codec), new PropertyRow("File format", container), button, progress, status },
+                Children = { Palette.CreateTitle("Export video"), new PropertyRow("File format", container), button, progress, status },
             };
 
             void Update()
             {
-                codec.IsEnabled = container.IsEnabled = !vm.IsRunning;
+                container.IsEnabled = !vm.IsRunning;
                 button.Content = vm.IsRunning ? "Cancel" : "Export…";
                 progress.Value = vm.Progress;
                 status.Text = vm.Status;

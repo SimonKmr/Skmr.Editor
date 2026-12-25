@@ -4,10 +4,13 @@ using Skmr.Editor.Engine.Containers;
 
 namespace Skmr.Editor.Engine.Video
 {
-    /// <summary>For H.265, VP8 and VP9. The format is taken from the first picture, because it is not always in the container.</summary>
+    /// <summary>For H.264, H.265, VP8 and VP9. The format is taken from the first picture, because it is not always in the container.</summary>
     internal class CodexConfiguration : VideoConfiguration
     {
-        // In H.265 these are the types of all units with pictures at which decoding can start
+        // H.264: the types of all units with pictures, decoding can start at the last one
+        private const int FirstPicture = 1, InstantRefresh = 5;
+
+        // H.265: the types of all units with pictures at which decoding can start
         private const int FirstRandomAccess = 16, LastRandomAccess = 21, FirstWithoutPicture = 32;
 
         private readonly CodexCodec codec;
@@ -15,19 +18,24 @@ namespace Skmr.Editor.Engine.Video
         private readonly VideoColor color;
         private readonly int lengthSize;
 
-        /// <param name="data">The content of hvcC for H.265</param>
+        /// <param name="data">The content of avcC or hvcC for H.264 and H.265</param>
         /// <param name="samples">
         /// Parts of the video in the order in which they are decoded. The first one with a picture is used, others can be damaged.
         /// </param>
         public CodexConfiguration(CodexCodec codec, byte[] data, VideoColor color, IEnumerable<IEnumerable<byte[]>> samples)
         {
-            const int headerSize = 23;
-            if (codec == CodexCodec.Hevc && data.Length < headerSize) throw new InvalidDataException("The H.265 configuration of the video is invalid");
+            var (headerSize, lengthPosition) = codec switch
+            {
+                CodexCodec.H264 => (7, 4),
+                CodexCodec.Hevc => (23, 21),
+                _ => (0, 0),
+            };
+            if (data.Length < headerSize) throw new InvalidDataException("The configuration of the video is invalid");
 
             this.codec = codec;
             this.color = color;
-            this.data = codec == CodexCodec.Hevc ? data : [];
-            lengthSize = codec == CodexCodec.Hevc ? (data[21] & 0b11) + 1 : 0;
+            this.data = headerSize > 0 ? data : [];
+            lengthSize = headerSize > 0 ? (data[lengthPosition] & 0b11) + 1 : 0;
 
             var isUnsupported = false;
             foreach (var frames in samples)
@@ -75,15 +83,23 @@ namespace Skmr.Editor.Engine.Video
 
         public override bool IsEntryPoint(byte[] frame)
         {
-            if (codec != CodexCodec.Hevc) return true;
+            if (lengthSize == 0) return true;
 
             for (long position = 0; position + lengthSize < frame.Length;)
             {
                 long length = 0;
                 for (int i = 0; i < lengthSize; i++) length = length << 8 | frame[position++];
 
-                var type = frame[position] >> 1 & 0b111111;
-                if (type < FirstWithoutPicture) return type is >= FirstRandomAccess and <= LastRandomAccess;
+                if (codec == CodexCodec.H264)
+                {
+                    var type = frame[position] & 0b11111;
+                    if (type is >= FirstPicture and <= InstantRefresh) return type == InstantRefresh;
+                }
+                else
+                {
+                    var type = frame[position] >> 1 & 0b111111;
+                    if (type < FirstWithoutPicture) return type is >= FirstRandomAccess and <= LastRandomAccess;
+                }
                 position += length;
             }
             return false;

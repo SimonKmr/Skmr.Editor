@@ -3,7 +3,7 @@ using Skmr.Editor.Data.Colors;
 using Skmr.Editor.Engine.Codecs;
 using Skmr.Editor.Engine.Codecs.Encoders;
 using Skmr.Editor.Engine.Containers.Formats;
-using Skmr.Editor.Engine.Containers.Mp4;
+using Skmr.Editor.Engine.Containers.Mkv;
 using System;
 using System.Collections.Concurrent;
 using System.IO;
@@ -35,8 +35,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Cameras
         private readonly BlockingCollection<(CameraFrame Frame, long Time)> waiting = new(MaximumWaiting);
         private readonly Task<string?> writing;
         private FileStream? stream;
-        private Mp4Writer? writer;
-        private OpenH264Enc? encoder;
+        private MkvWriter? writer;
+        private Vp8Enc? encoder;
         private (CameraFrame Frame, long Time)? last;
         private long length;
         private volatile bool isCancelled;
@@ -127,9 +127,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Cameras
 
             // The size has to be even
             var (width, height) = (frame.Width / 2 * 2, frame.Height / 2 * 2);
-            encoder = new OpenH264Enc(width, height, FramesPerSecond, (int)(width * height * FramesPerSecond * BitsPerPixel));
+            encoder = new Vp8Enc(width, height, FramesPerSecond, (int)(width * height * FramesPerSecond * BitsPerPixel));
             stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
-            writer = new Mp4Writer(stream, width, height, TimeScale, video: new H264Format());
+            writer = new MkvWriter(stream, width, height, TimeScale, video: new Vp8Format());
             // A file begins with its first picture, which would move all others
             Encode(frame, 0);
         }

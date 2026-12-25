@@ -17,6 +17,9 @@
         /// </summary>
         bool CanReorderFrames { get; }
 
+        /// <summary>For Matroska, only needed if the codec does not store it itself</summary>
+        VideoColor Color => new();
+
         /// <summary>
         /// Converts the output of the encoder. The configuration has to be available after the first key frame.
         /// </summary>

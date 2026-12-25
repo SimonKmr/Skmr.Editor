@@ -3,10 +3,10 @@ using Skmr.Editor.Engine.Containers;
 
 namespace Skmr.Editor.Engine.Codecs.Decoders
 {
-    public enum CodexCodec { Hevc = 1, Vp8, Vp9 }
+    public enum CodexCodec { Hevc = 1, Vp8, Vp9, H264 }
 
     /// <summary>
-    /// Decodes H.265, VP8 and VP9 with the library Codex of this repository. Pictures are returned in the order
+    /// Decodes H.264, H.265, VP8 and VP9 with the library Codex of this repository. Pictures are returned in the order
     /// in which they are displayed.
     /// </summary>
     public class CodexDec : IPictureDecoder
@@ -31,7 +31,7 @@ namespace Skmr.Editor.Engine.Codecs.Decoders
         /// <summary>Of the last picture</summary>
         public ColorFormat ColorFormat { get; private set; }
 
-        /// <param name="configuration">The content of hvcC for H.265, not used for the others</param>
+        /// <param name="configuration">The content of avcC or hvcC for H.264 and H.265, not used for the others</param>
         /// <param name="color">Used if the video itself does not contain it</param>
         public unsafe CodexDec(CodexCodec codec, ReadOnlySpan<byte> configuration, VideoColor color)
         {
@@ -68,11 +68,11 @@ namespace Skmr.Editor.Engine.Codecs.Decoders
             return TryGetPicture(out picture);
         }
 
-        private void Check(DecodingStatus status)
+        private void Check(CodexStatus status)
         {
-            if (status == DecodingStatus.Success) return;
+            if (status == CodexStatus.Success) return;
             Errors |= (int)status;
-            IsUnsupported |= status == DecodingStatus.Unsupported;
+            IsUnsupported |= status == CodexStatus.Unsupported;
         }
 
         private bool TryGetPicture(out DecodedPicture picture)
@@ -82,7 +82,7 @@ namespace Skmr.Editor.Engine.Codecs.Decoders
 
             if (source.matrix == RgbMatrix)
             {
-                Check(DecodingStatus.Unsupported);
+                Check(CodexStatus.Unsupported);
                 return false;
             }
 

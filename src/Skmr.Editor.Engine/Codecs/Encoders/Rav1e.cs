@@ -7,6 +7,9 @@ namespace Skmr.Editor.Engine.Codecs.Encoders
 {
     public class Rav1e : IVideoEncoder, IDisposable
     {
+        private const string FastestSpeed = "10";
+        private const int MaximumTiles = 16;
+
         private IntPtr context;
         private IntPtr config;
         private bool isDisposed = false;
@@ -63,6 +66,13 @@ namespace Skmr.Editor.Engine.Codecs.Encoders
             if (statusCodeColorDescription != 0)
             {
                 throw new Exception("Error while setting the color description");
+            }
+
+            //Everything else takes too long for a whole video. Without tiles, only one core is used most of the time
+            if (Functions.rav1e_config_parse(config, "speed", FastestSpeed) != 0 ||
+                Functions.rav1e_config_parse(config, "tiles", Math.Min(Environment.ProcessorCount, MaximumTiles).ToString()) != 0)
+            {
+                throw new Exception("Error while setting the speed");
             }
 
             //Creates a context out of the config

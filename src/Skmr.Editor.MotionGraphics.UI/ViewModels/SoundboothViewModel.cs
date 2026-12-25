@@ -420,7 +420,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             }
         }
 
-        private static string GetVideoPath(string path) => Path.ChangeExtension(path, ".mp4");
+        private static string GetVideoPath(string path) => Path.ChangeExtension(path, ".mkv");
 
         /// <returns>The first words of a text</returns>
         private static string GetStart(string text, int length)

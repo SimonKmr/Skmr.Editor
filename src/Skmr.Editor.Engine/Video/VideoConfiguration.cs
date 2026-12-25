@@ -11,9 +11,6 @@ namespace Skmr.Editor.Engine.Video
 
         public abstract IPictureDecoder CreateDecoder();
 
-        /// <summary>Converts a frame of the container for the decoder.</summary>
-        public virtual byte[] Convert(byte[] frame, bool isKeyFrame) => frame;
-
         /// <summary>Whether the frame is only needed for decoding and never displayed</summary>
         public virtual bool IsHidden(byte[] frame) => false;
 
