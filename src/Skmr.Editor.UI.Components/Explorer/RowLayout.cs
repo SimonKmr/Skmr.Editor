@@ -76,7 +76,8 @@ namespace Skmr.Editor.UI.Components.Explorer
             tree.ContainerPrepared += PrepareRow;
             tree.SelectionChanged += (_, _) =>
             {
-                if (!isUpdating && tree.SelectedItem is Node { IsFolder: false } node) explorer.Select(node.Item!);
+                // The event is also raised by another click on the same row
+                if (!isUpdating && tree.SelectedItem is Node { IsFolder: false } node && !explorer.IsSelected(node.Item!)) explorer.Select(node.Item!);
             };
             object? pressed = null;
             tree.AddHandler(PointerPressedEvent, (_, _) => pressed = tree.SelectedItem, RoutingStrategies.Tunnel);

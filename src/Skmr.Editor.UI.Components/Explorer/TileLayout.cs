@@ -40,7 +40,7 @@ namespace Skmr.Editor.UI.Components.Explorer
             closed.IntersectWith(explorer.Sections);
             foreach (var section in explorer.Sections)
             {
-                var items = section.Items.Where(search.Matches).ToArray();
+                var items = section.Items.Where(x => x.Category is not null && search.Matches(x)).ToArray();
                 if (items.Length > 0 || section.IsVisibleWhenEmpty && !search.IsFiltering) sections.Children.Add(CreateSection(section, items));
             }
             UpdateSelection();
