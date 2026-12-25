@@ -66,14 +66,16 @@ pub(crate) struct Effort {
     has_split: bool,
     /// Distance in pixels with which the search for motion starts
     search_step: i32,
+    /// The same for golden and altref, which start with the result for the last frame
+    other_search_step: i32,
 }
 
 impl Speed {
     fn effort(self) -> Effort {
         match self {
-            Speed::Best => Effort { chroma_modes: 4, luma_modes: 4, block_modes: 10, inter_modes: 6, has_split: true, search_step: 32 },
-            Speed::Good => Effort { chroma_modes: 2, luma_modes: 2, block_modes: 3, inter_modes: 3, has_split: true, search_step: 16 },
-            Speed::Fast => Effort { chroma_modes: 1, luma_modes: 1, block_modes: 1, inter_modes: 1, has_split: false, search_step: 8 },
+            Speed::Best => Effort { chroma_modes: 4, luma_modes: 4, block_modes: 10, inter_modes: 6, has_split: true, search_step: 32, other_search_step: 32 },
+            Speed::Good => Effort { chroma_modes: 2, luma_modes: 2, block_modes: 3, inter_modes: 3, has_split: true, search_step: 16, other_search_step: 2 },
+            Speed::Fast => Effort { chroma_modes: 1, luma_modes: 1, block_modes: 1, inter_modes: 1, has_split: false, search_step: 8, other_search_step: 1 },
         }
     }
 }

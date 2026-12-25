@@ -63,7 +63,7 @@ pub struct Stream {
     mode_probs: ModeProbs,
     filter_level: u8,
     /// Of the last frame if it was not a keyframe
-    intra_share: Option<f64>,
+    novelty: Option<f64>,
 }
 
 impl Stream {
@@ -82,7 +82,7 @@ impl Stream {
             key_probs: (Probs::default(), mode_probs(true)),
             mode_probs: mode_probs(false),
             filter_level: 0,
-            intra_share: None,
+            novelty: None,
         }
     }
 
@@ -100,12 +100,12 @@ impl Stream {
     /// None if the frame would be better as keyframe because the scene changed.
     pub fn encode(&mut self, kind: Kind, quantizer: u8, effort: Effort) -> Result<Option<Vec<u8>>> {
         let is_keyframe = kind == Kind::Key;
-        let (mut picture, intra_share) = self.decide(is_keyframe, quantizer, effort);
-        // With a lot of noise most macroblocks can be intra all the time, therefore only a sudden change counts
-        if !is_keyframe && self.intra_share.is_some_and(|before| intra_share > before + 0.4) {
+        let (mut picture, novelty) = self.decide(is_keyframe, quantizer, effort);
+        // With a lot of noise the prediction never helps, therefore only a sudden change counts
+        if !is_keyframe && self.novelty.is_some_and(|before| novelty > 0.85_f64.max(before + 0.15)) {
             return Ok(None);
         }
-        self.intra_share = (!is_keyframe).then_some(intra_share);
+        self.novelty = (!is_keyframe).then_some(novelty);
         self.choose_filter(&mut picture, is_keyframe, quantizer);
         let data = self.write(kind, quantizer)?;
 
@@ -125,7 +125,8 @@ impl Stream {
     }
 
     /// Chooses modes and coefficients for all macroblocks, and returns the picture before the loop filter
-    /// and the share of intra macroblocks.
+    /// and how large the difference to the last frames is, from 0 to 1. That is what remains after the prediction,
+    /// compared to a prediction only from the same frame.
     fn decide(&mut self, is_keyframe: bool, quantizer: u8, effort: Effort) -> (Picture, f64) {
         let mut references: Vec<(u8, &Picture)> = Vec::new();
         if let (Some(all), false) = (&self.references, is_keyframe) {
@@ -157,7 +158,7 @@ impl Stream {
         let (mut coder, mut intra, mut inter) = (Coder::new(), IntraSearch::new(), InterSearch::new());
         let mut best = Candidate::new();
         let mut macroblocks = Vec::with_capacity(self.columns * self.rows);
-        let mut intra_count = 0;
+        let (mut inter_sum, mut intra_sum) = (0, 0);
         for row in 0..self.rows {
             surroundings.start_row();
             let mut left = Context::default();
@@ -171,6 +172,8 @@ impl Stream {
                     let before = self.vectors_before(column, row);
                     let estimate = inter.search(&frame, &position, &mut coder, &mut best, &before);
                     let intra_estimate = intra.estimate(&frame, &position, &picture);
+                    inter_sum += estimate.min(intra_estimate);
+                    intra_sum += intra_estimate;
                     with_intra = !best.modes.is_skipped || intra_estimate < estimate;
                     with_blocks = intra_estimate < estimate * 2;
                 }
@@ -178,7 +181,6 @@ impl Stream {
                     intra.search(&frame, &position, &mut coder, &mut picture, &mut best, with_blocks);
                 }
 
-                intra_count += (best.modes.reference == 0) as usize;
                 let has_y2 = best.modes.has_y2();
                 best.levels.update_contexts(&mut contexts[column], &mut left, has_y2);
                 store(&best.picture, &mut picture, column, row);
@@ -187,9 +189,8 @@ impl Stream {
             }
             row_above.save(&picture, row);
         }
-        let share = intra_count as f64 / macroblocks.len() as f64;
         self.macroblocks = macroblocks;
-        (picture, share)
+        (picture, inter_sum as f64 / intra_sum.max(1) as f64)
     }
 
     /// Vectors of the last frame at the same place, and right and below where the current frame has none yet

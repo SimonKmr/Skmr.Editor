@@ -131,7 +131,7 @@ fn whole(frame: &FrameSettings, position: &Position, before: &[Mv]) -> Vec<Choic
         };
         known.into_iter().for_each(&mut add);
         let starts = known.into_iter().chain([near.best, found]).chain(before.iter().copied());
-        if let Some((mv, _)) = target.search(starts, frame.effort.search_step) {
+        if let Some((mv, _)) = target.search(starts, if index == 0 { frame.effort.search_step } else { frame.effort.other_search_step }) {
             add(mv);
             found = mv;
         }

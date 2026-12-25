@@ -149,12 +149,16 @@ pub fn area<'a>(source: &'a Pixels, left: i32, top: i32, size: usize, copy: &'a 
 /// Pixels outside of the picture are the same as the nearest one inside.
 #[cold]
 fn copy_with_border(source: &Pixels, left: i32, top: i32, size: usize, copy: &mut [u8; ROWS * ROWS]) {
-    let inside = |value: i32, size: usize| value.clamp(0, size as i32 - 1) as usize;
+    // How many pixels of every row are left of the picture, and up to where they are inside
+    let before = (-left).clamp(0, size as i32) as usize;
+    let end = (source.width as i32 - left).clamp(0, size as i32) as usize;
     for (y, row) in copy.chunks_exact_mut(ROWS).take(size).enumerate() {
-        let start = inside(top + y as i32, source.height) * source.width;
+        let start = (top + y as i32).clamp(0, source.height as i32 - 1) as usize * source.width;
         let from = &source.data[start..start + source.width];
-        for (x, pixel) in row[..size].iter_mut().enumerate() {
-            *pixel = from[inside(left + x as i32, source.width)];
+        if before < end {
+            row[before..end].copy_from_slice(&from[(left + before as i32) as usize..(left + end as i32) as usize]);
         }
+        row[..before].fill(from[0]);
+        row[end.max(before)..size].fill(from[source.width - 1]);
     }
 }

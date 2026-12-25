@@ -10,9 +10,10 @@ const HEIGHT: usize = 90;
 fn frame(time: usize, scene: usize) -> Frame {
     let plane = |width: usize, height: usize| {
         let value = |x: usize, y: usize| {
+            let (x, y) = if scene % 2 == 0 { (x, y) } else { (y * 3, x * 2) };
             let (x, y, t) = (x as f64, y as f64, time as f64);
             let wave = ((x + t * 0.75) / (5 + scene * 3) as f64).sin() * ((y - t * 0.25) / (9 - scene * 2) as f64).cos();
-            let detail = ((x + t * 0.75) * (y + scene as f64) * 0.37).sin();
+            let detail = ((x + t * 0.75) * 0.9 + (y - t * 0.25) * 1.3).sin();
             (110.0 + scene as f64 * 20.0 + 70.0 * wave + 12.0 * detail) as u16
         };
         Plane { width, height, data: (0..width * height).map(|i| value(i % width, i / width)).collect() }
@@ -55,10 +56,10 @@ fn quality_decides_between_size_and_errors() {
         (size(&packets), psnr(&frames, &packets))
     });
     assert!(results.windows(2).all(|pair| pair[0].0 > pair[1].0 && pair[0].1 > pair[1].1), "{results:?}");
-    assert!(results[0].1 > 45.0 && results[1].1 > 31.0 && results[2].1 > 27.0, "{results:?}");
+    assert!(results[0].1 > 45.0 && results[1].1 > 35.0 && results[2].1 > 28.0, "{results:?}");
     // Motion compensation has to work, otherwise every frame would be as large as the first one
     let packets = encode(Settings::default(), &frames);
-    assert!(size(&packets[1..]) < packets[0].data.len() * 4, "{}, {}", packets[0].data.len(), size(&packets));
+    assert!(size(&packets[1..]) < packets[0].data.len() * 2, "{}, {}", packets[0].data.len(), size(&packets));
 }
 
 #[test]
