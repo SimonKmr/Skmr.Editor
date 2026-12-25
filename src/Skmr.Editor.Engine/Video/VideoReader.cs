@@ -15,8 +15,8 @@ namespace Skmr.Editor.Engine.Video
         private DecodedPicture current;
 
         // OpenH264 returns some pictures too early, for example with the B-frames of iPhones. These wait here,
-        // sorted by their index, until the ones before them were returned. If too many wait, one is missing.
-        private const int MaximumEarlyPictures = 4;
+        // sorted by their index, until the ones before them were returned. If more wait than H.264 allows, one is missing.
+        private const int MaximumEarlyPictures = 16;
         private readonly SortedList<int, DecodedPicture> earlyPictures = [];
         private DecodedPicture unusedPicture;
         private int nextIndex;
@@ -88,7 +88,15 @@ namespace Skmr.Editor.Engine.Video
 
             while (earlyPictures.Count == 0 || earlyPictures.Keys[0] != nextIndex && earlyPictures.Count < MaximumEarlyPictures)
             {
-                if (!TryDecodeNext(out picture)) break;
+                try
+                {
+                    if (!TryDecodeNext(out picture)) break;
+                }
+                catch (InvalidDataException) when (earlyPictures.Count > 0)
+                {
+                    // The file is incomplete, but these pictures are not
+                    break;
+                }
 
                 hasPicture = true;
                 picture = picture with { Rotation = File.Rotation };
