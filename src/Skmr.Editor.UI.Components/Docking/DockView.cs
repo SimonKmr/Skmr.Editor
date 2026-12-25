@@ -18,13 +18,15 @@ namespace Skmr.Editor.UI.Components.Docking
     public sealed class DockView : UserControl
     {
         private const double RowGap = 4, ColumnGap = 1, SplitterSize = 7;
+        // More than there are areas normally. Layouts that were replaced by others are not needed anymore
+        private const int MaximumTrees = 8;
         // A panel is placed next to another one if it is dropped this close to its border
         private const double SideShare = 0.25;
 
         private readonly Dictionary<string, DockItem> items;
-        private readonly List<Action> limits = [];
-        private readonly Dictionary<DockGroup, DockGroupView> groups = [];
-        private readonly Panel tree = new();
+        // The one of the current layout is the last one
+        private readonly List<Tree> trees = [];
+        private readonly Panel area = new();
         // They stay part of the window, so that nothing has to be created again
         private readonly Panel parking = new() { IsVisible = false };
         private readonly Canvas overlay = new() { IsHitTestVisible = false };
@@ -32,8 +34,7 @@ namespace Skmr.Editor.UI.Components.Docking
         private readonly TextBlock dragName = new() { FontSize = 12, Foreground = Palette.Text };
         private readonly Border dragLabel;
 
-        // The parts of the layout that are shown. If they are still the same, only the tabs have to change
-        private List<object> shown = [];
+        private Tree current;
         private DockItem? dragged;
         private (DockGroup Group, DockSide Side, int? Index)? target;
 
@@ -55,6 +56,7 @@ namespace Skmr.Editor.UI.Components.Docking
         {
             this.items = items.ToDictionary(x => x.Id);
             Layout = layout;
+            current = GetTree(layout);
             dragLabel = new Border
             {
                 Background = Palette.Popup,
@@ -69,7 +71,7 @@ namespace Skmr.Editor.UI.Components.Docking
             Focusable = false;
             overlay.Children.AddRange([zone, dragLabel]);
             parking.Children.AddRange(this.items.Values.Select(x => x.Content));
-            Content = new Panel { Children = { tree, parking, overlay } };
+            Content = new Panel { Children = { area, parking, overlay } };
         }
 
         public void Show(DockLayout layout, bool hasTabs, IReadOnlyList<DockChoice> choices)
@@ -78,8 +80,28 @@ namespace Skmr.Editor.UI.Components.Docking
             Layout.Changed -= Update;
             if (Layout != layout) Active = null;
             (Layout, HasTabs, Choices) = (layout, hasTabs, choices);
+            current = GetTree(layout);
+            foreach (var tree in trees) tree.View.IsVisible = tree == current;
             Layout.Changed += Update;
             Update();
+        }
+
+        private Tree GetTree(DockLayout layout)
+        {
+            var tree = trees.Find(x => x.Layout == layout) ?? new Tree(layout);
+            if (trees.Remove(tree)) trees.Add(tree);
+            else
+            {
+                trees.Add(tree);
+                area.Children.Add(tree.View);
+            }
+            if (trees.Count > MaximumTrees)
+            {
+                foreach (var group in trees[0].Groups.Values) group.Clear();
+                area.Children.Remove(trees[0].View);
+                trees.RemoveAt(0);
+            }
+            return tree;
         }
 
         internal DockItem? GetItem(string id) => items.GetValueOrDefault(id);
@@ -98,7 +120,8 @@ namespace Skmr.Editor.UI.Components.Docking
         private void Update()
         {
             var parts = GetParts(Layout.Root).ToList();
-            if (!parts.SequenceEqual(shown))
+            var groups = current.Groups;
+            if (!parts.SequenceEqual(current.Parts))
             {
                 // The contents have to leave the old groups before they can get a new place
                 foreach (var old in groups.Where(x => !parts.Contains(x.Key)).ToArray())
@@ -106,16 +129,17 @@ namespace Skmr.Editor.UI.Components.Docking
                     old.Value.Clear();
                     groups.Remove(old.Key);
                 }
-                foreach (var grid in shown.OfType<Grid>()) grid.Children.Clear();
+                foreach (var grid in current.Grids) grid.Children.Clear();
                 foreach (var view in groups.Values) (view.Parent as Panel)?.Children.Remove(view);
-                tree.Children.Clear();
-                limits.Clear();
-                tree.Children.Add(Create(Layout.Root));
-                shown = parts;
+                current.Grids.Clear();
+                current.Limits.Clear();
+                current.View.Children.Clear();
+                current.View.Children.Add(Create(Layout.Root));
+                current.Parts = parts;
             }
             if (Active is not null && !Layout.VisiblePanels.Contains(Active)) Active = null;
             foreach (var view in groups.Values) view.Update();
-            foreach (var limit in limits) limit();
+            foreach (var limit in current.Limits) limit();
             InvalidateMeasure();
         }
 
@@ -126,7 +150,7 @@ namespace Skmr.Editor.UI.Components.Docking
         {
             if (node is DockSplit split) return CreateGrid(split);
             var group = (DockGroup)node;
-            if (!groups.TryGetValue(group, out var view)) groups.Add(group, view = new DockGroupView(this, group));
+            if (!current.Groups.TryGetValue(group, out var view)) current.Groups.Add(group, view = new DockGroupView(this, group));
             return view;
         }
 
@@ -162,9 +186,14 @@ namespace Skmr.Editor.UI.Components.Docking
                 // Below the splitters
                 grid.Children.Insert(i, child);
             }
-            void Limit() => LimitSizes(split, definitions, split.IsVertical ? grid.Bounds.Height : grid.Bounds.Width);
+            var tree = current;
+            void Limit()
+            {
+                if (tree == current) LimitSizes(split, definitions, split.IsVertical ? grid.Bounds.Height : grid.Bounds.Width);
+            }
             grid.SizeChanged += (_, _) => Limit();
-            limits.Add(Limit);
+            tree.Grids.Add(grid);
+            tree.Limits.Add(Limit);
             return grid;
         }
 
@@ -223,7 +252,7 @@ namespace Skmr.Editor.UI.Components.Docking
 
         private double GetMinimum(DockNode node, bool isVertical)
         {
-            if (node is DockGroup group) return isVertical ? groups[group].MinimumSize.Height : groups[group].MinimumSize.Width;
+            if (node is DockGroup group) return isVertical ? current.Groups[group].MinimumSize.Height : current.Groups[group].MinimumSize.Width;
             var split = (DockSplit)node;
             var minimums = split.Children.Select(x => GetMinimum(x, isVertical));
             return split.IsVertical == isVertical ? minimums.Sum() + (split.Children.Count - 1) * (isVertical ? RowGap : ColumnGap) : minimums.Max();
@@ -248,7 +277,7 @@ namespace Skmr.Editor.UI.Components.Docking
         {
             if (Active == panel || !HasTabs) return;
             Active = panel;
-            foreach (var view in groups.Values) view.UpdateFrame();
+            foreach (var view in current.Groups.Values) view.UpdateFrame();
         }
 
         /// <returns>null if no panel uses the key</returns>
@@ -274,6 +303,22 @@ namespace Skmr.Editor.UI.Components.Docking
 
         #endregion
 
+        /// <summary>
+        /// The controls for a layout. They are kept while another one is shown, because it takes long to add many controls to the window.
+        /// Only panels that are also used by the other layout have to move.
+        /// </summary>
+        private sealed class Tree(DockLayout layout)
+        {
+            public DockLayout Layout => layout;
+            public Panel View { get; } = new();
+            public Dictionary<DockGroup, DockGroupView> Groups { get; } = [];
+            public List<Grid> Grids { get; } = [];
+            public List<Action> Limits { get; } = [];
+
+            /// <summary>The parts of the layout. If they are still the same, only the tabs have to change</summary>
+            public List<object> Parts { get; set; } = [];
+        }
+
         #region Drag
 
         internal void StartDrag(DockItem item)
@@ -292,7 +337,7 @@ namespace Skmr.Editor.UI.Components.Docking
             Canvas.SetLeft(dragLabel, position.X + 12);
             Canvas.SetTop(dragLabel, position.Y + 14);
 
-            foreach (var (group, view) in groups)
+            foreach (var (group, view) in current.Groups)
             {
                 if (view.TranslatePoint(default, this) is not { } origin) continue;
                 var bounds = new Rect(origin, view.Bounds.Size);
