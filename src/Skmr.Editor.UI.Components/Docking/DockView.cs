@@ -22,6 +22,7 @@ namespace Skmr.Editor.UI.Components.Docking
         private const double SideShare = 0.25;
 
         private readonly Dictionary<string, DockItem> items;
+        private readonly List<Action> limits = [];
         private readonly Dictionary<DockGroup, DockGroupView> groups = [];
         private readonly Panel tree = new();
         // They stay part of the window, so that nothing has to be created again
@@ -108,11 +109,13 @@ namespace Skmr.Editor.UI.Components.Docking
                 foreach (var grid in shown.OfType<Grid>()) grid.Children.Clear();
                 foreach (var view in groups.Values) (view.Parent as Panel)?.Children.Remove(view);
                 tree.Children.Clear();
+                limits.Clear();
                 tree.Children.Add(Create(Layout.Root));
                 shown = parts;
             }
             if (Active is not null && !Layout.VisiblePanels.Contains(Active)) Active = null;
             foreach (var view in groups.Values) view.Update();
+            foreach (var limit in limits) limit();
             InvalidateMeasure();
         }
 
@@ -140,8 +143,7 @@ namespace Skmr.Editor.UI.Components.Docking
                     else grid.ColumnDefinitions.Add(new ColumnDefinition(gap));
                     grid.Children.Add(CreateSplitter(split, definitions, i * 2 - 1));
                 }
-                var size = split.Children[i].Size;
-                var length = new GridLength(size.Value, size.IsShare ? GridUnitType.Star : GridUnitType.Pixel);
+                var length = GetLength(split.Children[i]);
                 var child = Create(split.Children[i]);
                 if (split.IsVertical)
                 {
@@ -162,8 +164,11 @@ namespace Skmr.Editor.UI.Components.Docking
             }
             void Limit() => LimitSizes(split, definitions, split.IsVertical ? grid.Bounds.Height : grid.Bounds.Width);
             grid.SizeChanged += (_, _) => Limit();
+            limits.Add(Limit);
             return grid;
         }
+
+        private static GridLength GetLength(DockNode node) => new(node.Size.Value, node.Size.IsShare ? GridUnitType.Star : GridUnitType.Pixel);
 
         private GridSplitter CreateSplitter(DockSplit split, List<DefinitionBase> definitions, int index)
         {
@@ -187,14 +192,17 @@ namespace Skmr.Editor.UI.Components.Docking
 
             DockSize GetSize(DefinitionBase definition)
             {
-                var length = definition is RowDefinition row ? row.Height : ((ColumnDefinition)definition).Width;
-                return new(Math.Max(length.Value, 0.001), length.IsStar);
+                var (length, actual) = definition is RowDefinition row ? (row.Height, row.ActualHeight) : (((ColumnDefinition)definition).Width, ((ColumnDefinition)definition).ActualWidth);
+                // In a small window there can be less than what is set
+                return new(Math.Max(length.IsStar ? length.Value : Math.Min(length.Value, actual), 0.001), length.IsStar);
             }
         }
 
         /// <summary>In small windows parts with a fixed size become smaller before the others disappear.</summary>
         private void LimitSizes(DockSplit split, List<DefinitionBase> definitions, double available)
         {
+            // Not visible yet
+            if (available <= 0) return;
             var minimums = split.Children.Select(x => GetMinimum(x, split.IsVertical)).ToArray();
             available -= (split.Children.Count - 1) * (split.IsVertical ? RowGap : ColumnGap);
             // Then everything has to become smaller
@@ -207,8 +215,9 @@ namespace Skmr.Editor.UI.Components.Docking
             for (int i = 0; i < definitions.Count; i++)
             {
                 var maximum = minimums[i] + (wanted.Sum() > room && wanted[i] > 0 ? wanted[i] * room / wanted.Sum() : room);
-                if (definitions[i] is RowDefinition row) (row.MinHeight, row.MaxHeight) = (minimums[i], maximum);
-                else if (definitions[i] is ColumnDefinition column) (column.MinWidth, column.MaxWidth) = (minimums[i], maximum);
+                var length = GetLength(split.Children[i]);
+                if (definitions[i] is RowDefinition row) (row.Height, row.MinHeight, row.MaxHeight) = (length, minimums[i], maximum);
+                else if (definitions[i] is ColumnDefinition column) (column.Width, column.MinWidth, column.MaxWidth) = (length, minimums[i], maximum);
             }
         }
 

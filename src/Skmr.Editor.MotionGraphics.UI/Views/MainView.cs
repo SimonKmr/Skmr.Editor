@@ -223,7 +223,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                     name,
                     new Separator(),
                     CreateItem("_Load layout…", null, LoadLayout),
-                    CreateItem("_Save layout", null, () => SaveLayout(vm.Layouts.FilePath)),
+                    CreateItem("_Save layout", null, () => SaveLayout(vm.Layouts.SavePath)),
                     CreateItem("Save layout _as…", null, () => SaveLayout(null)),
                     new Separator(),
                     resetItem,

@@ -47,6 +47,9 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         /// <summary>Why the file could not be read. The default layout is used instead</summary>
         public string? Error { get; private set; }
 
+        /// <summary>Where <see cref="Save"/> can write without a question. Not if the content could not be read, it would be lost.</summary>
+        public string? SavePath => Error is not null && File.Exists(FilePath) ? null : FilePath;
+
         /// <summary>Something is different from the file</summary>
         public bool IsChanged { get; private set; }
 
@@ -61,11 +64,6 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             this.document = document;
             Set(new Dictionary<Area, DockLayout>());
             document.Opened += Load;
-            document.Changed += change =>
-            {
-                // Also after undo
-                if (change.HasFlag(Change.Structure) && document.Project.Layout != FilePath) Load();
-            };
         }
 
         private static DockGroup Fixed(double size, string panel) => new(panel) { Size = new(size) };
@@ -130,7 +128,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         /// <summary>The default arrangement of all areas, the project does not use a file anymore.</summary>
         public void ResetAll()
         {
-            SetFile(null);
+            document.SetLayout(null);
             Load();
         }
 
@@ -146,7 +144,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         {
             // The project stays as it is if the file is not valid
             Read(path);
-            SetFile(path);
+            document.SetLayout(path);
             Load();
         }
 
@@ -159,17 +157,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             var json = new JsonObject { ["version"] = Version, ["areas"] = areas };
             File.WriteAllText(path, json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
             (FilePath, Error, IsChanged) = (path, null, false);
-            SetFile(path);
-        }
-
-        private void SetFile(string? path)
-        {
-            if (document.Project.Layout == path) return;
-            // Before the change is announced, otherwise it would be loaded again
-            FilePath = path;
-            document.Project.Layout = path;
-            document.Commit();
-            document.Notify(Change.Structure);
+            document.SetLayout(path);
         }
 
         private void Load()
@@ -180,7 +168,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             {
                 try
                 {
-                    loaded = Read(Find(FilePath));
+                    loaded = Read(FilePath);
                 }
                 catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
                 {
@@ -189,14 +177,6 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             }
             Set(loaded);
             Loaded?.Invoke();
-        }
-
-        /// <summary>The layout can have been copied together with the project.</summary>
-        private string Find(string path)
-        {
-            if (File.Exists(path) || Path.GetDirectoryName(document.FilePath) is not { } folder) return path;
-            var copy = Path.Combine(folder, Path.GetFileName(path));
-            return File.Exists(copy) ? copy : path;
         }
 
         private static Dictionary<Area, DockLayout> Read(string path)
