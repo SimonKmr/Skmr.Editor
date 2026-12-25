@@ -34,6 +34,13 @@
             }
         }
 
+        /// <summary>Date, device and position of the recording</summary>
+        public RecordingInfo ReadRecording()
+        {
+            stream.Position = 0;
+            return Mp4RecordingParser.Read(Mp4MovieParser.ReadMovie(stream));
+        }
+
         public byte[] ReadFrame(Mp4Frame frame)
         {
             var data = new byte[frame.Size];

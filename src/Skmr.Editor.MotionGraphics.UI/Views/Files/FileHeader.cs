@@ -1,19 +1,26 @@
-﻿using Avalonia.Controls;
+﻿using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Markup.Declarative;
 using Avalonia.Media;
 using Skmr.Editor.MotionGraphics.UI.ViewModels;
 using Skmr.Editor.UI.Components;
+using System.Linq;
 
 namespace Skmr.Editor.MotionGraphics.UI.Views.Files
 {
     /// <summary>The upper part of a page: name and details of the file, the tools of the page, and whether it belongs to the project</summary>
     internal class FileHeader : UserControl
     {
+        // So much space always stays for the name, otherwise the tools move below it
+        private const double MinimumNameWidth = 200, Spacing = 8;
+
         private readonly FilesViewModel vm;
+        private readonly StackPanel tools = new() { Orientation = Orientation.Horizontal, Spacing = Spacing };
+        private readonly StackPanel buttons = new() { Orientation = Orientation.Horizontal, Spacing = Spacing, Margin = new(8) };
         private readonly TextBlock details = new() { FontSize = 11, Foreground = Palette.DimText, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new(8, 0, 8, 8) };
 
-        public FileHeader(FilesViewModel vm, params Control[] tools)
+        public FileHeader(FilesViewModel vm, FileDetailsViewModel metadata, params Control[] pageTools)
         {
             this.vm = vm;
             var name = Palette.CreateTitle("");
@@ -26,17 +33,19 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
             });
             project.Background = Palette.Item;
 
-            var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new(8), Children = { project } };
-            bar.Children.InsertRange(0, tools);
+            tools.Children.AddRange(pageTools);
+            buttons.Children.AddRange([project, DetailsView.CreateButton(metadata)]);
 
             Background = Palette.Background;
             Content = new Grid
             {
-                ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+                ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"),
+                RowDefinitions = new RowDefinitions("Auto,Auto"),
                 Children =
                 {
                     new StackPanel { Children = { name, details } }.Col(0),
-                    bar.Col(1),
+                    tools,
+                    buttons.Col(2),
                 },
             };
 
@@ -51,6 +60,20 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
             vm.OpenedChanged += Update;
             vm.ListChanged += Update;
             Update();
+        }
+
+        protected override Size MeasureOverride(Size availableSize)
+        {
+            var width = MinimumNameWidth;
+            foreach (var control in tools.Children.Append(buttons).Where(x => x.IsVisible))
+            {
+                control.Measure(Size.Infinity);
+                width += control.DesiredSize.Width + Spacing;
+            }
+            var isBelow = tools.Children.Count > 0 && width > availableSize.Width;
+            tools.Row(isBelow ? 1 : 0).Col(isBelow ? 0 : 1).ColSpan(isBelow ? 3 : 1);
+            tools.Margin = isBelow ? new(8, 0, 8, 8) : new(8, 8, 0, 8);
+            return base.MeasureOverride(availableSize);
         }
 
         /// <param name="format">null while it is not known</param>

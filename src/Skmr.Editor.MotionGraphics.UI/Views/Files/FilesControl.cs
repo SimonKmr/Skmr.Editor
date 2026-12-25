@@ -23,7 +23,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
         {
             vm = main.Files;
             list = new ExplorerView(new FileExplorer(vm, main.Videos, this), ExplorerLayout.Rows);
-            pages = [new ScriptPage(main), new VideoPage(vm, main.Videos), new AudioPage(vm, main.Sounds), new PicturePage(vm)];
+            pages = [new ScriptPage(main), new VideoPage(vm, main.Videos, main.Details), new AudioPage(vm, main.Sounds, main.Details), new PicturePage(vm, main.Details)];
 
             var hint = new TextBlock
             {

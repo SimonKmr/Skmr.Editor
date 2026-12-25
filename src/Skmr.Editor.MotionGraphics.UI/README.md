@@ -43,6 +43,8 @@ The upper part of the list contains the files of the project. Drop files or fold
 
 `Search` and the buttons below it show only the files with this name or kind, in the project and in all folders. The explorer of the Nonlinear Editor has the same ones. Folders with many files list the first 200, the search finds the others.
 
+`Details` shows the metadata of the opened file, and stays switched on for all others: size and date, when, where and with which device it was recorded, and the codec, resolution, frame rate, bit rate and colors of a video, or the exposure of a photo. Values that the file does not contain are left out. A right click copies a value. For videos they are next to the picture, the timeline below keeps the complete width.
+
 A new kind of file needs a page that implements `IFilePage` and an entry in `FilesControl`.
 
 | Action | Input |
