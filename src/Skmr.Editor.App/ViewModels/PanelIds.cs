@@ -16,7 +16,7 @@ namespace Skmr.Editor.App.ViewModels
 
         public const string FileList = "files", File = "file";
         public const string Passages = "passages", Reader = "reader", Takes = "takes";
-        public const string Material = "material", Plan = "plan", PlanSettings = "planSettings", Example = "example";
+        public const string Material = "material", Plan = "plan", Rules = "rules", PlanSettings = "planSettings", Example = "example";
         public const string Workspaces = "workspaces", Export = "export";
 
         /// <summary>The project shows a motion graphic only in its own area, everywhere else it means the video.</summary>

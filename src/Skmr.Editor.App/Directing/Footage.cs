@@ -1,4 +1,4 @@
-﻿using Skmr.Editor.Data.Analysis;
+﻿using Skmr.Editor.Director;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -18,38 +18,17 @@ namespace Skmr.Editor.App.Directing
         // Shorter parts would only be a flash
         public const double MinimumLength = 1;
 
-        // Compared to the average of the video
-        private const double MaximumMotion = 2.5;
-
-        /// <summary>Everything between cuts and hectic movements, if the video was analyzed. Otherwise the whole video.</summary>
-        /// <param name="length">In seconds</param>
-        /// <param name="motion">One value for every analyzed picture, null if it is unknown</param>
-        public static IReadOnlyList<Shot> FindShots(double length, VideoAnalysis? analysis, IReadOnlyList<float?>? motion)
-        {
-            if (analysis is null || motion is null || motion.Count == 0) return [new(0, length)];
-            // Also works for videos in which nothing moves at all
-            var limit = Math.Max(2, (motion.Average() ?? 0) * MaximumMotion);
-            var interval = analysis.Interval.TotalSeconds;
-            var result = new List<Shot>();
-            double start = 0;
-            for (int i = 0; i < motion.Count; i++)
-            {
-                if (motion[i] is not float value || value <= limit) continue;
-                // The value describes the change since the picture before it
-                var time = analysis.Frames[i].Time.TotalSeconds;
-                Add(time - interval);
-                start = time;
-            }
-            Add(length);
-            return result.Count > 0 ? result : [new(0, length)];
-
-            void Add(double end)
-            {
-                end = Math.Min(end, length);
-                if (end - start >= MinimumLength) result.Add(new(start, end));
-            }
-        }
+        /// <param name="scenes">Parts without anything that does not belong to them, see <see cref="RuleScene"/></param>
+        /// <returns>Without overlaps, and only what is long enough</returns>
+        public static IReadOnlyList<Shot> FindShots(IEnumerable<RuleScene> scenes)
+            => [.. TimeRange.Merge(scenes.Where(x => x.IsInFilm).Select(x => new TimeRange(TimeSpan.FromSeconds(x.Shot.Start), TimeSpan.FromSeconds(x.Shot.End))).OrderBy(x => x.Start))
+                .Select(x => new Shot(x.Start.TotalSeconds, x.End.TotalSeconds)).Where(x => x.Length >= MinimumLength)];
     }
+
+    /// <summary>What a rule found in a video</summary>
+    /// <param name="Name">Of the rule</param>
+    /// <param name="IsInFilm">false if the rules leave it out because there is too much</param>
+    public record RuleScene(string Name, Shot Shot, bool IsInFilm);
 
     /// <summary>Chooses parts of the videos, so that they change and nothing is repeated until everything was used.</summary>
     internal class Footage(IReadOnlyList<FootageVideo> videos)

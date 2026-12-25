@@ -130,6 +130,7 @@ namespace Skmr.Editor.App.Views
                 new(PanelIds.Preview, "Preview", new PreviewControl(vm.Document, vm.Playback, vm.RenderCache)) { GetCommand = CreateCommands(GetPlaybackCommand) },
                 new(PanelIds.Passages, "Script", new PassageList(vm)) { GetCommand = CreateCommands((key, _) => GetSoundboothCommand(key)), MinimumSize = new(200, 120) },
                 new(PanelIds.Plan, "Plan", new PlanView(vm)) { GetCommand = CreateCommands((key, _) => ExampleControl.GetPlanCommand(vm.Director, key)), MinimumSize = new(300, 120) },
+                new(PanelIds.Rules, "Rules", new RulesView(vm)) { MinimumSize = new(300, 160) },
                 new(PanelIds.FileList, "Files", files.List) { GetCommand = CreateCommands((key, _) => files.GetListCommand(key)), MinimumSize = new(200, 120) },
                 new(PanelIds.Takes, "Takes", new TakeList(vm.Soundbooth)) { GetCommand = CreateCommands((key, _) => GetSoundboothCommand(key)), MinimumSize = new(240, 100) },
                 new(PanelIds.Explorer, "Explorer", new ExplorerView(new ClipExplorer(vm, clipTimeline), ExplorerLayout.Tiles)) { MinimumSize = new(140, 120) },

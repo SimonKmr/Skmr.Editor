@@ -6,9 +6,11 @@ using Avalonia.Media;
 using Skmr.Editor.App.ViewModels;
 using Skmr.Editor.App.Views.Files;
 using Skmr.Editor.UI.Components;
+using Skmr.Editor.UI.Components.Controls;
 using Skmr.Editor.UI.Components.Timeline;
 using System;
 using System.IO;
+using System.Linq;
 
 namespace Skmr.Editor.App.Views.Director
 {
@@ -35,11 +37,34 @@ namespace Skmr.Editor.App.Views.Director
             var play = Palette.CreateButton("▶  Play", "Play or stop (Space)", vm.Playback.TogglePlaying);
             play.Background = Palette.Item;
             vm.Playback.IsPlayingChanged += () => play.Content = vm.Playback.IsPlaying ? "■  Stop" : "▶  Play";
-            var analyze = Palette.CreateButton("Analyze", "Finds cuts and hectic movements, so that only the calm parts are used", () =>
+            var analyze = Palette.CreateButton("Analyze", "Measures the video, so that the rules can choose its best parts", () =>
             {
                 if (vm.SelectedVideo is { } selected) main.Videos.Analyze(selected);
             });
             analyze.Background = Palette.Item;
+
+            var curves = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            var shownCurves = Array.Empty<string>();
+            void UpdateCurves()
+            {
+                // The buttons stay while a slider is dragged
+                string[] names = [.. analysis.Curves.Select(x => x.Name)];
+                if (!names.SequenceEqual(shownCurves))
+                {
+                    shownCurves = names;
+                    curves.Children.Clear();
+                    foreach (var name in names)
+                    {
+                        var button = Palette.CreateButton(name[(name.LastIndexOf(':') + 1)..].TrimEnd(')'), $"Shows or hides the curve {name}", () =>
+                        {
+                            if (analysis.Curves.FirstOrDefault(x => x.Name == name) is { } curve) analysis.ToggleCurve(curve);
+                        });
+                        curves.Children.Add(button);
+                    }
+                }
+                for (int i = 0; i < names.Length; i++) Palette.SetAccent((Button)curves.Children[i], analysis.IsCurveVisible(analysis.Curves[i]));
+            }
+            analysis.CurvesChanged += UpdateCurves;
 
             Background = Palette.Border;
             Focusable = false;
@@ -50,7 +75,7 @@ namespace Skmr.Editor.App.Views.Director
                 {
                     CreateBar("Video", videoDetails, play).Row(0),
                     video.Row(1),
-                    CreateBar("Analysis", sourceDetails, analyze).Row(2),
+                    CreateBar("Analysis", sourceDetails, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 }.With(curves, analyze)).Row(2),
                     new Border { Background = Palette.Background, Child = hint }.Row(3),
                     source.Row(3),
                     new SourceBand(vm, analysis, video, source, HeaderWidth).Row(0).RowSpan(4),
@@ -81,7 +106,7 @@ namespace Skmr.Editor.App.Views.Director
 
         private static TextBlock CreateText() => new() { FontSize = 12, Foreground = Palette.DimText, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
 
-        private static Border CreateBar(string name, TextBlock details, Button button)
+        private static Border CreateBar(string name, TextBlock details, Control button)
         {
             var title = Palette.CreateTitle(name);
             title.Margin = new(8, 0, 12, 0);

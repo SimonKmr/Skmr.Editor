@@ -1,6 +1,4 @@
 ﻿using Avalonia.Threading;
-using Skmr.Editor.Analyzer.Video;
-using Skmr.Editor.Data.Analysis;
 using Skmr.Editor.MotionGraphics.Elements;
 using Skmr.Editor.App.Directing;
 using Skmr.Editor.App.Files;
@@ -24,7 +22,6 @@ namespace Skmr.Editor.App.ViewModels
         private readonly DispatcherTimer update;
         private IReadOnlyDictionary<Layer, PlanPlace> places = new Dictionary<Layer, PlanPlace>();
         private Dictionary<string, double?> lengths = [];
-        private readonly Dictionary<VideoViewModel, (VideoAnalysis Analysis, IReadOnlyList<Shot> Shots)> shots = [];
         private int selectedPassage;
         private int selectedColumn;
         private Layer? selectedClip;
@@ -57,6 +54,9 @@ namespace Skmr.Editor.App.ViewModels
 
         public GraphicPictures Pictures { get; }
 
+        /// <summary>Decide which parts of the videos can fill gaps</summary>
+        public RulesViewModel Rules { get; }
+
         /// <summary>The passages, the contents, the settings or the selection changed</summary>
         public event Action? Changed;
 
@@ -69,14 +69,11 @@ namespace Skmr.Editor.App.ViewModels
             Playback = new(Example);
             Clips = new(Example, new LayersViewModel(Example), Playback, media, blocks);
             Pictures = new(document);
+            Rules = new(document, videos);
             update = new DispatcherTimer(TimeSpan.FromMilliseconds(UpdateDelay), DispatcherPriority.Background, (_, _) => UpdateExample());
             update.Stop();
 
-            document.Opened += () =>
-            {
-                (selectedPassage, selectedColumn, selectedClip) = (0, 0, null);
-                shots.Clear();
-            };
+            document.Opened += () => (selectedPassage, selectedColumn, selectedClip) = (0, 0, null);
             document.Changed += change =>
             {
                 if (isActive && (change & (Change.Values | Change.Structure)) != 0) Refresh();
@@ -86,9 +83,9 @@ namespace Skmr.Editor.App.ViewModels
                 // Pictures and waveforms do not change the video
                 if (isActive && lengths.Any(x => x.Value != GetLength(x.Key))) RequestUpdate();
             };
-            videos.VideoChanged += video =>
+            Rules.ResultsChanged += () =>
             {
-                if (isActive && video.State == AnalysisState.None && (!shots.TryGetValue(video, out var old) || old.Analysis != video.Analysis)) RequestUpdate();
+                if (isActive) RequestUpdate();
             };
         }
 
@@ -313,15 +310,12 @@ namespace Skmr.Editor.App.ViewModels
 
         #region Example
 
-        /// <returns>The usable parts of a video, everything if it was not analyzed</returns>
+        /// <returns>The usable parts of a video, everything if it was not analyzed or there are no rules</returns>
         public IReadOnlyList<Shot> GetShots(string path)
         {
             if (GetLength(path) is not double length) return [];
-            if (videos.Videos.FirstOrDefault(x => FilesViewModel.PathComparer.Equals(x.Path, path)) is not { Analysis: VideoAnalysis analysis } video) return [new(0, length)];
-            if (shots.TryGetValue(video, out var old) && old.Analysis == analysis) return old.Shots;
-            var result = FootageVideo.FindShots(length, analysis, video.Tracks.FirstOrDefault(x => x.Info.Name == Motion.MeasurementName)?.Values);
-            shots[video] = (analysis, result);
-            return result;
+            if (videos.Videos.FirstOrDefault(x => FilesViewModel.PathComparer.Equals(x.Path, path)) is not { } video || Rules.Get(video) is not { } rules) return [new(0, length)];
+            return [.. rules.Shots.Select(x => x with { End = Math.Min(x.End, length) }).Where(x => x.Length >= FootageVideo.MinimumLength)];
         }
 
         private double? GetLength(string path) => media.Get(path) is { Error: null, Duration: TimeSpan duration } ? duration.TotalSeconds : null;
@@ -332,7 +326,7 @@ namespace Skmr.Editor.App.ViewModels
             double? GetKnownLength(string path) => lengths.TryGetValue(path, out var length) ? length : lengths[path] = GetLength(path);
             string[] Find(FileKind kind) => [.. files.ProjectFiles.Where(x => x.Kind == kind && IsUsed(x.Path)).Select(x => x.Path)];
             // The ones whose length is not known yet follow later
-            var footage = Find(FileKind.Video).Where(x => GetKnownLength(x) >= FootageVideo.MinimumLength).Select(x => new FootageVideo(x, GetShots(x))).ToArray();
+            var footage = Find(FileKind.Video).Where(x => GetKnownLength(x) >= FootageVideo.MinimumLength).Select(x => new FootageVideo(x, GetShots(x))).Where(x => x.Shots.Count > 0).ToArray();
             var music = Find(FileKind.Audio);
             foreach (var path in music) GetKnownLength(path);
             return new(Passages, GetExampleContents, GetKnownLength, footage, music, IsUsed(PlanMaterial.Voice));

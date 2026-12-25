@@ -4,7 +4,9 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Skmr.Editor.MotionGraphics.Elements;
+using Skmr.Editor.App.Directing;
 using Skmr.Editor.App.Models;
+using Skmr.Editor.Director.Rules;
 using Skmr.Editor.App.ViewModels;
 using Skmr.Editor.App.Views.Files;
 using Skmr.Editor.App.Views.Timeline.Videos;
@@ -13,15 +15,27 @@ using Skmr.Editor.UI.Components.Timeline;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 
 namespace Skmr.Editor.App.Views.Director
 {
+    /// <summary>A value over the time of the video that can be shown</summary>
+    /// <param name="IsRule">Defined in the rules, otherwise it is measured</param>
+    internal record AnalysisCurve(string Name, bool IsRule, AnalysisTrack Track);
+
     /// <summary>What is known about the whole video that the selected clip shows a part of. Another part can be chosen in it.</summary>
     internal class AnalysisTimeline : ITimeline
     {
+        // There is less space than in the area Files
+        private const double CurveHeight = 48;
+
         private readonly DirectorViewModel vm;
         private VideoViewModel? shown;
         private IReadOnlyList<AnalysisTrack> tracks = [];
+        private VideoRules? rules;
+
+        // Only the ones that were switched, by their names
+        private readonly Dictionary<string, bool> switched = [];
         private string? waiting;
 
         private Layer? Clip => vm.SelectedVideo is null ? null : vm.SelectedClip;
@@ -41,10 +55,30 @@ namespace Skmr.Editor.App.Views.Director
         public IReadOnlyList<ITimelineRow> Rows { get; private set; } = [];
         public event Action<TimelineChange>? Changed;
 
+        /// <summary>First the measured ones, then those of the rules</summary>
+        public IReadOnlyList<AnalysisCurve> Curves { get; private set; } = [];
+
+        /// <summary>Other curves exist, or others are visible</summary>
+        public event Action? CurvesChanged;
+
+        /// <summary>The first one of both kinds, until something else was chosen</summary>
+        public bool IsCurveVisible(AnalysisCurve curve) => switched.TryGetValue(curve.Name, out var isVisible) ? isVisible : Curves.First(x => x.IsRule == curve.IsRule) == curve;
+
+        public void ToggleCurve(AnalysisCurve curve)
+        {
+            switched[curve.Name] = !IsCurveVisible(curve);
+            CreateRows();
+            Changed?.Invoke(TimelineChange.Rows | TimelineChange.Content);
+        }
+
         public AnalysisTimeline(MainViewModel main)
         {
             vm = main.Director;
             vm.ExampleChanged += () => Update(TimelineChange.Content);
+            vm.Rules.ResultsChanged += () =>
+            {
+                if (vm.IsActive) Update(TimelineChange.Content);
+            };
             vm.Example.Changed += change =>
             {
                 if (change == Change.Frame && shown is not null) Changed?.Invoke(TimelineChange.Position);
@@ -59,20 +93,35 @@ namespace Skmr.Editor.App.Views.Director
         {
             var video = vm.SelectedVideo;
             var state = video is null ? null : $"{video.State} {video.AnalysisError}";
-            if (video != shown || tracks != (video?.Tracks ?? []) || state != waiting)
+            var found = video is null ? null : vm.Rules.Get(video);
+            if (video != shown || found != rules || tracks != (video?.Tracks ?? []) || state != waiting)
             {
                 if (video != shown) change |= TimelineChange.Subject;
-                (shown, tracks, waiting) = (video, video?.Tracks ?? [], state);
-                var rows = new List<ITimelineRow>();
-                if (video is not null)
-                {
-                    foreach (var track in tracks) rows.Add(new GraphRow(video, track, () => Position));
-                    rows.Add(new ShotRow(vm, video));
-                }
-                Rows = rows;
+                (shown, tracks, rules, waiting) = (video, video?.Tracks ?? [], found, state);
+                Curves = [.. tracks.Select(x => new AnalysisCurve(GraphRow.GetName(x, false), false, x)), .. (rules?.Tracks ?? []).Select(x => new AnalysisCurve(GraphRow.GetName(x, true), true, x))];
+                CreateRows();
                 change |= TimelineChange.Rows;
             }
             Changed?.Invoke(change);
+        }
+
+        private void CreateRows()
+        {
+            var rows = new List<ITimelineRow>();
+            if (shown is not null)
+            {
+                // The result comes first, so that it is visible without scrolling
+                if (rules is null) rows.Add(new SceneRow(shown, "Shots", [], isKnown: false));
+                // In the order of the rules, also those that found nothing
+                else foreach (var name in vm.Rules.Valid!.Definitions.Where(x => x.Kind == DefinitionKind.Scene).Select(x => x.Name)) rows.Add(new SceneRow(shown, name, [.. rules.Scenes.Where(x => x.Name == name)]));
+                foreach (var curve in Curves.Where(IsCurveVisible))
+                {
+                    var limits = vm.Rules.Valid?.Limits.Where(x => x.Track == curve.Name).DistinctBy(x => x.Variable).ToArray();
+                    rows.Add(new GraphRow(shown, curve.Track, () => Position, curve.IsRule, limits) { Height = CurveHeight });
+                }
+            }
+            Rows = rows;
+            CurvesChanged?.Invoke();
         }
 
         public void GoTo(int position) { }
@@ -118,42 +167,6 @@ namespace Skmr.Editor.App.Views.Director
             public void Cancel()
             {
                 if (isMoved && vm.Passages.Count > passage) vm.SetContent(vm.Passages[passage], column, before);
-            }
-        }
-    }
-
-    /// <summary>The parts of the video that can fill gaps</summary>
-    internal class ShotRow : ITimelineRow
-    {
-        private readonly DirectorViewModel vm;
-        private readonly VideoViewModel video;
-
-        public double Height => 30;
-        public Control Header { get; }
-
-        public ShotRow(DirectorViewModel vm, VideoViewModel video)
-        {
-            (this.vm, this.video) = (vm, video);
-            Header = new TextBlock { Text = "Shots", FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = Palette.Text, Margin = new(8, 0), VerticalAlignment = VerticalAlignment.Center };
-            ToolTip.SetTip(Header, "Between cuts and hectic movements, gaps are only filled with these parts");
-        }
-
-        public void Refresh() { }
-
-        public void Draw(DrawingContext context, Rect area, TimelineScale scale)
-        {
-            var shots = vm.GetShots(video.Path);
-            for (int i = 0; i < shots.Count; i++)
-            {
-                var left = scale.ToX(shots[i].Start * VideoViewModel.PositionsPerSecond);
-                var bar = new Rect(left, area.Top + 3, Math.Max(2, scale.ToX(shots[i].End * VideoViewModel.PositionsPerSecond) - left - 1), area.Height - 7);
-                if (bar.Right < 0 || bar.Left > area.Width) continue;
-                context.DrawRectangle(Palette.Graphic, null, bar, 3, 3);
-                if (bar.Width < 24) continue;
-                var name = video.Analysis is null ? video.State == AnalysisState.None ? "Not analyzed yet, the whole video can be used" : VideoTexts.GetState(video) : (i + 1).ToString(CultureInfo.InvariantCulture);
-                var text = new FormattedText(name, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Typeface.Default, 10, Palette.Text);
-                using var clip = context.PushClip(bar);
-                context.DrawText(text, new Point(Math.Max(0, bar.Left) + 5, bar.Center.Y - text.Height / 2));
             }
         }
     }
