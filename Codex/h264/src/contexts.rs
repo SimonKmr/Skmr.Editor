@@ -113,7 +113,7 @@ const LPS: [[u8; 4]; 64] = [
 ];
 
 /// Slope and offset of the start values in tables 9-12 to 9-33 of the specification. These numbers were taken from the file
-/// common_tables.cpp of OpenH264, Copyright (c) 2013 Cisco Systems, license BSD-2-Clause.
+/// common_tables.cpp of OpenH264, see LICENSE-OpenH264.
 #[rustfmt::skip]
 static INIT: [[(i8, i8); COUNT]; 4] = [
     // I slices
