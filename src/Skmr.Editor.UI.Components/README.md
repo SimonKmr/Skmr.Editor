@@ -36,6 +36,8 @@ editor.Document.Text = "# Title";
 window.Content = editor.View;
 ```
 
+For code, `HasLineNumbers` and `HighlightsCaretLine` can be switched on. `Marks` underlines errors and shows their messages below the mouse, `Notes` draws something at the right side of a line, and `Complete` returns what can be written at the caret (`Ctrl` + `Space`, `Enter` or `Tab` takes it, `Esc` closes the list). `Document.Update` takes over a text that was changed somewhere else, for example by a slider. The rules in `Skmr.Editor.App` use all of it.
+
 `MarkdownParser` reads headings, paragraphs, lists, tasks, quotes, code and dividers. Tables and pictures remain normal text, and links can not be clicked yet.
 
 Everything that belongs to a certain kind of content stays in the program, for example the rows for layers, keyframes and curves in `Skmr.Editor.App`.

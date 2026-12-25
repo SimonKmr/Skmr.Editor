@@ -21,6 +21,7 @@ namespace Skmr.Editor.UI.Components.Text
     public class TextEditor : Control
     {
         private const double Padding = 16;
+        private static readonly IBrush caretLine = Palette.WithAlpha(12);
         private const string Indentation = "    ";
 
         private readonly DispatcherTimer blinking = new() { Interval = TimeSpan.FromMilliseconds(530) };
@@ -39,8 +40,15 @@ namespace Skmr.Editor.UI.Components.Text
         private bool isSelecting;
         private bool isScrollPending;
 
+        // Only contains the list, everything else is drawn
+        private readonly Panel view = new();
+        private readonly CompletionList completions;
+        private IReadOnlyList<TextMark> marks = [];
+        private IReadOnlyList<TextNote> notes = [];
+        private string? markMessage;
+
         /// <summary>Contains the editor, add it to the window instead of the editor itself.</summary>
-        public Control View => scroll;
+        public Control View => view;
 
         public TextDocument Document { get; } = new();
 
@@ -52,6 +60,33 @@ namespace Skmr.Editor.UI.Components.Text
 
         /// <summary>Shown as long as there is no text</summary>
         public string Hint { get; init; } = "";
+
+        public bool HighlightsCaretLine { get; init; }
+
+        /// <summary>What can be written at a position, null if this is not supported. It is asked again after every typed character.</summary>
+        public Func<TextPosition, TextCompletions>? Complete { get; init; }
+
+        /// <summary>They belong to the current text and have to be set again after a change.</summary>
+        public IReadOnlyList<TextMark> Marks
+        {
+            get => marks;
+            set
+            {
+                marks = value;
+                InvalidateVisual();
+            }
+        }
+
+        /// <summary>Like <see cref="Marks"/></summary>
+        public IReadOnlyList<TextNote> Notes
+        {
+            get => notes;
+            set
+            {
+                notes = value;
+                InvalidateVisual();
+            }
+        }
 
         public TextPosition Caret => caret;
         public TextRange Selection => TextRange.Between(anchor, caret);
@@ -85,7 +120,14 @@ namespace Skmr.Editor.UI.Components.Text
             Focusable = true;
             Cursor = new Cursor(StandardCursorType.Ibeam);
             scroll = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = this };
-            scroll.ScrollChanged += (_, _) => InvalidateVisual();
+            scroll.ScrollChanged += (_, e) =>
+            {
+                InvalidateVisual();
+                if (e.OffsetDelta != default) completions!.Hide();
+            };
+            view.Children.Add(scroll);
+            completions = new CompletionList(this, view);
+            completions.Chosen += Apply;
             Document.Changed += _ =>
             {
                 caret = Document.Clamp(caret);
@@ -160,10 +202,13 @@ namespace Skmr.Editor.UI.Components.Text
             {
                 var layout = lines.GetLayout(i);
                 var position = origin + new Point(0, lines.GetTop(i));
+                if (HighlightsCaretLine && IsFocused && i == caret.Line) context.FillRectangle(caretLine, new Rect(0, position.Y, Bounds.Width, layout.Height));
                 if (!selection.IsEmpty && i >= selection.Start.Line && i <= selection.End.Line) DrawSelection(context, i, layout, position, selection);
                 layout.Draw(context, position);
                 if (HasLineNumbers) DrawNumber(context, i, layout, position.Y);
+                foreach (var mark in marks.Where(x => x.Range.Start.Line == i)) DrawMark(context, mark, layout, position);
             }
+            foreach (var note in notes) DrawNote(context, note, first, last, origin);
 
             if (Hint.Length > 0 && Document.End == default)
             {
@@ -197,6 +242,121 @@ namespace Skmr.Editor.UI.Components.Text
             context.DrawText(number, new Point(GetNumbersWidth() - number.Width, y + (row.Height - number.Height) / 2));
         }
 
+        // The document can already be shorter than the range
+        private static IReadOnlyList<Rect> GetParts(TextMark mark, TextLayout layout, int length)
+        {
+            var start = Math.Min(mark.Range.Start.Column, length);
+            var end = mark.Range.End.Line > mark.Range.Start.Line ? length : Math.Min(mark.Range.End.Column, length);
+            if (end > start) return [.. layout.HitTestTextRange(start, end - start)];
+            // Something is missing after the last character
+            var place = layout.HitTestTextPosition(start);
+            return [new Rect(place.X, place.Y, 7, place.Height)];
+        }
+
+        private void DrawMark(DrawingContext context, TextMark mark, TextLayout layout, Point position)
+        {
+            foreach (var part in GetParts(mark, layout, Document.Lines[mark.Range.Start.Line].Length))
+            {
+                var y = position.Y + part.Bottom - 3;
+                var geometry = new StreamGeometry();
+                using (var g = geometry.Open())
+                {
+                    g.BeginFigure(new Point(position.X + part.X, y), false);
+                    for (int i = 1; i * 2 <= Math.Max(6, part.Width); i++) g.LineTo(new Point(position.X + part.X + i * 2, y + (i % 2 == 0 ? 0 : 2)));
+                    g.EndFigure(false);
+                }
+                context.DrawGeometry(null, new Pen(Palette.Error), geometry);
+            }
+        }
+
+        private void DrawNote(DrawingContext context, TextNote note, int first, int last, Point origin)
+        {
+            var end = Math.Min(note.Line + note.Rows, Document.Lines.Count);
+            if (note.Line < 0 || note.Line >= Document.Lines.Count || end <= first || note.Line > last) return;
+            var left = Bounds.Width - Padding - note.Width;
+            var bottom = 0.0;
+            for (int i = note.Line; i < end; i++)
+            {
+                var layout = lines.GetLayout(i);
+                if (origin.X + layout.WidthIncludingTrailingWhitespace + Padding > left)
+                {
+                    if (i == note.Line) return;
+                    break;
+                }
+                bottom = origin.Y + lines.GetTop(i) + layout.Height;
+            }
+            var area = new Rect(left, origin.Y + lines.GetTop(note.Line), note.Width, 0);
+            area = area.WithHeight(bottom - area.Y);
+            using var clip = context.PushClip(area);
+            note.Draw(context, area);
+        }
+
+        private void UpdateToolTip(Point point)
+        {
+            var origin = GetOrigin();
+            var index = lines.GetIndex(point.Y - origin.Y);
+            var position = origin + new Point(0, lines.GetTop(index));
+            var mark = marks.FirstOrDefault(x => x.Range.Start.Line == index
+                && GetParts(x, lines.GetLayout(index), Document.Lines[index].Length).Any(y => y.Translate(position).Contains(point)));
+            if (mark?.Message == markMessage) return;
+            markMessage = mark?.Message;
+            ToolTip.SetIsOpen(this, false);
+            ToolTip.SetTip(this, markMessage);
+        }
+
+        #endregion
+
+        #region Completions
+
+        /// <param name="isTyping">Not as long as nothing of a name was written</param>
+        private void ShowCompletions(bool isTyping)
+        {
+            if (Complete is null || !Selection.IsEmpty)
+            {
+                completions.Hide();
+                return;
+            }
+            var result = Complete(caret);
+            var typed = Document.GetText(new TextRange(result.Range.Start, caret));
+            var isComplete = isTyping && result.Items is [var only] && only.Text == Document.GetText(result.Range);
+            if (result.Items.Count == 0 || isComplete || isTyping && typed.Length == 0)
+            {
+                completions.Hide();
+                return;
+            }
+            var place = lines.GetCaret(result.Range.Start);
+            completions.Show(result, place.Translate(GetOrigin()));
+        }
+
+        private void Apply(TextCompletion completion)
+        {
+            if (completions.Shown is not { } shown) return;
+            completions.Hide();
+            preferredX = null;
+            Document.EndTyping();
+            var end = Document.Replace(shown.Range, completion.Text);
+            SetCaret(end, false);
+            var index = completion.Argument is null ? -1 : completion.Text.LastIndexOf(completion.Argument, StringComparison.Ordinal);
+            if (index < 0) return;
+            var start = shown.Range.Start with { Column = shown.Range.Start.Column + index };
+            SetCaret(start, false);
+            SetCaret(start with { Column = start.Column + completion.Argument!.Length }, true);
+        }
+
+        private Action? GetCompletionCommand(Key key, bool isCommand)
+        {
+            if (isCommand && key == Key.Space && Complete is not null) return () => ShowCompletions(false);
+            if (completions.Selected is not { } selected || isCommand) return null;
+            return key switch
+            {
+                Key.Up => () => completions.Move(-1),
+                Key.Down => () => completions.Move(1),
+                Key.Enter or Key.Tab => () => Apply(selected),
+                Key.Escape => completions.Hide,
+                _ => null,
+            };
+        }
+
         #endregion
 
         #region Caret and selection
@@ -206,6 +366,7 @@ namespace Skmr.Editor.UI.Components.Text
         {
             Document.EndTyping();
             preferredX = null;
+            completions.Hide();
             SetCaret(Document.Clamp(position), isSelecting);
         }
 
@@ -425,6 +586,7 @@ namespace Skmr.Editor.UI.Components.Text
         {
             base.OnLostFocus(e);
             blinking.Stop();
+            completions.Hide();
             InvalidateVisual();
         }
 
@@ -434,6 +596,7 @@ namespace Skmr.Editor.UI.Components.Text
             if (string.IsNullOrEmpty(e.Text) || char.IsControl(e.Text[0])) return;
             preferredX = null;
             Insert(e.Text, true);
+            ShowCompletions(true);
             e.Handled = true;
         }
 
@@ -445,7 +608,7 @@ namespace Skmr.Editor.UI.Components.Text
             var isCommand = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
             var isShift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
 
-            var action = GetMovement(e.Key, isCommand, isShift) ?? (isCommand ? GetCommand(e.Key, isShift) : GetEdit(e.Key, isShift)) ?? (e.Key is Key.Back or Key.Delete ? () => DeleteNext(e.Key == Key.Back, isCommand) : null);
+            var action = GetCompletionCommand(e.Key, isCommand) ?? GetMovement(e.Key, isCommand, isShift) ?? (isCommand ? GetCommand(e.Key, isShift) : GetEdit(e.Key, isShift)) ?? (e.Key is Key.Back or Key.Delete ? () => DeleteNext(e.Key == Key.Back, isCommand) : null);
             if (action is null) return;
             action();
             e.Handled = true;
@@ -491,6 +654,7 @@ namespace Skmr.Editor.UI.Components.Text
         {
             var range = !Selection.IsEmpty ? Selection : TextRange.Between(caret, isBackwards ? GetPrevious(caret, isWord) : GetNext(caret, isWord));
             Delete(range, isBackwards && !isWord && Selection.IsEmpty && range.Start.Line == range.End.Line);
+            if (completions.Shown is not null) ShowCompletions(true);
         }
 
         private TextPosition GetPosition(PointerEventArgs e) => lines.GetPosition(e.GetPosition(this) - GetOrigin());
@@ -531,6 +695,7 @@ namespace Skmr.Editor.UI.Components.Text
         {
             base.OnPointerMoved(e);
             if (isSelecting && GetPosition(e) is var position && position != caret) MoveTo(position, true);
+            if (marks.Count > 0 || markMessage is not null) UpdateToolTip(e.GetPosition(this));
         }
 
         protected override void OnPointerReleased(PointerReleasedEventArgs e)
