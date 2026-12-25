@@ -44,6 +44,8 @@ Several panels know the same keys, for example `Space`. The first of these that 
 2. The panel that was clicked last, it has a blue border. `Esc` or a click on an empty place removes it
 3. The panel with the blue dot in its tab. A right click on another tab and `Has key priority` changes it, there is one in every area
 
+Only one video or sound plays at a time, and it stops when its panel is not visible anymore.
+
 ### Layouts
 The menu `View` saves the panels of all areas as a file (`.sklayout`), which can be loaded in every project. The project only contains the path of the file. Changes are written to it with `Save layout`, otherwise they are lost when the program ends. Without a file, or if it is missing, the default layout is used. `Reset` returns to it, for one or for all areas.
 
