@@ -29,3 +29,31 @@ macro_rules! wide {
     };
 }
 pub(crate) use wide;
+
+/// Numbers with 16 bits, only these two types
+pub trait Short: Copy {}
+impl Short for i16 {}
+impl Short for u16 {}
+
+/// Access to memory for functions that use AVX2 directly
+#[cfg(target_arch = "x86_64")]
+pub mod avx2 {
+    use super::Short;
+    use std::arch::x86_64::*;
+
+    #[target_feature(enable = "avx2")]
+    #[inline]
+    pub fn load<T: Short>(from: &[T]) -> __m256i {
+        let from: &[T; 16] = from[..16].try_into().unwrap();
+        // SAFETY: this is an array of 16 numbers with 2 bytes, which is what is read. It does not have to be aligned.
+        unsafe { _mm256_loadu_si256(from.as_ptr().cast()) }
+    }
+
+    #[target_feature(enable = "avx2")]
+    #[inline]
+    pub fn store<T: Short>(to: &mut [T], value: __m256i) {
+        let to: &mut [T; 16] = (&mut to[..16]).try_into().unwrap();
+        // SAFETY: the same as above
+        unsafe { _mm256_storeu_si256(to.as_mut_ptr().cast(), value) };
+    }
+}

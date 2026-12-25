@@ -1,6 +1,6 @@
 //! Filters for positions between the samples, and the way from their result back to samples.
 
-use crate::simd::wide;
+use crate::simd::{wide, Short};
 
 /// Is subtracted from all results. Without it the largest ones would not fit into 16 bits.
 const OFFSET: i32 = 8192;
@@ -94,7 +94,7 @@ wide! {
 }
 
 /// Samples have at most 12 bits, so they can be used like signed numbers.
-trait Sample: Copy {
+trait Sample: Short {
     fn wide(self) -> i32;
 }
 
@@ -136,8 +136,8 @@ fn wide_filter<T: Sample, const N: usize>(source: &[T], stride: usize, step: usi
 #[allow(clippy::too_many_arguments)]
 #[target_feature(enable = "avx2")]
 fn filter_pairs<T: Sample, const N: usize>(source: &[T], stride: usize, step: usize, out: &mut [i16], w: usize, h: usize, factors: &[i16; N], shift: u32, offset: i32) {
+    use crate::simd::avx2::{load, store};
     use std::arch::x86_64::*;
-    const { assert!(size_of::<T>() == 2) };
     let start = _mm256_set1_epi32(-offset << shift);
     let shift = _mm_cvtsi32_si128(shift as i32);
     let mut pairs = [_mm256_setzero_si256(); 4];
@@ -150,15 +150,11 @@ fn filter_pairs<T: Sample, const N: usize>(source: &[T], stride: usize, step: us
             let mut high = start;
             for k in 0..N / 2 {
                 let place = y * stride + 2 * k * step + x * 16;
-                let (a, b): (&[T; 16], &[T; 16]) = (source[place..place + 16].try_into().unwrap(), source[place + step..place + step + 16].try_into().unwrap());
-                // SAFETY: both are arrays of 16 numbers with 2 bytes, which is what is read.
-                let (a, b) = unsafe { (_mm256_loadu_si256(a.as_ptr().cast()), _mm256_loadu_si256(b.as_ptr().cast())) };
+                let (a, b) = (load(&source[place..]), load(&source[place + step..]));
                 low = _mm256_add_epi32(low, _mm256_madd_epi16(_mm256_unpacklo_epi16(a, b), pairs[k]));
                 high = _mm256_add_epi32(high, _mm256_madd_epi16(_mm256_unpackhi_epi16(a, b), pairs[k]));
             }
-            let result = _mm256_packs_epi32(_mm256_sra_epi32(low, shift), _mm256_sra_epi32(high, shift));
-            // SAFETY: `out` has 16 numbers with 2 bytes.
-            unsafe { _mm256_storeu_si256(out.as_mut_ptr().cast(), result) };
+            store(out, _mm256_packs_epi32(_mm256_sra_epi32(low, shift), _mm256_sra_epi32(high, shift)));
         }
     }
 }

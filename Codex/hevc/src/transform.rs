@@ -80,6 +80,16 @@ pub struct Coeffs<'a> {
 
 /// Transforms the coefficients and adds the result to the samples.
 pub fn dct(coeffs: &Coeffs, middle: &mut Middle, plane: &mut [u16], stride: usize, bit_depth: u32) {
+    #[cfg(target_arch = "x86_64")]
+    if coeffs.log2 >= 4 && std::arch::is_x86_feature_detected!("avx2") {
+        // SAFETY: the functions only need AVX2, and it was just checked that the processor has it.
+        return unsafe {
+            match coeffs.log2 {
+                4 => avx2::dct::<8, 4>(&avx2::PAIRS_16, coeffs, middle, plane, stride, bit_depth),
+                _ => avx2::dct::<16, 8>(&avx2::PAIRS_32, coeffs, middle, plane, stride, bit_depth),
+            }
+        };
+    }
     match coeffs.log2 {
         2 => dct_of_size::<2>(coeffs, middle, plane, stride, bit_depth),
         3 => dct_of_size::<4>(coeffs, middle, plane, stride, bit_depth),
@@ -187,6 +197,118 @@ wide! {
     }
 }
 
+/// The same for the two largest sizes with the instruction that multiplies pairs of numbers and adds them. The compiler does not
+/// find it by itself, and it needs only a third of the instructions.
+#[cfg(target_arch = "x86_64")]
+mod avx2 {
+    use super::{Coeffs, Middle, MATRIX};
+    use crate::simd::avx2::{load, store};
+    use std::arch::x86_64::*;
+
+    /// Factors of the lines `4 * i + k` and `4 * i + k + 2` in the lower and upper half of the numbers. The indices are `i`, `k` and the column.
+    type Pairs<const COUNT: usize> = [[[i32; 16]; 2]; COUNT];
+
+    pub static PAIRS_16: Pairs<4> = pairs(2);
+    pub static PAIRS_32: Pairs<8> = pairs(1);
+
+    const fn pairs<const COUNT: usize>(step: usize) -> Pairs<COUNT> {
+        let mut out = [[[0; 16]; 2]; COUNT];
+        let mut i = 0;
+        while i < COUNT * 32 {
+            let (pair, k, column) = (i / 32, i / 16 % 2, i % 16);
+            let line = 4 * pair + k;
+            out[pair][k][column] = MATRIX[line * step][column] as u16 as i32 | (MATRIX[(line + 2) * step][column] as i32) << 16;
+            i += 1;
+        }
+        out
+    }
+
+    #[target_feature(enable = "avx2")]
+    #[inline]
+    fn load_pairs(from: &[i32]) -> __m256i {
+        let from: &[i32; 8] = from[..8].try_into().unwrap();
+        // SAFETY: the array has the 32 bytes that are read. It does not have to be aligned.
+        unsafe { _mm256_loadu_si256(from.as_ptr().cast()) }
+    }
+
+    #[target_feature(enable = "avx2")]
+    pub fn dct<const HALF: usize, const COUNT: usize>(
+        pairs: &Pairs<COUNT>,
+        coeffs: &Coeffs,
+        middle: &mut Middle,
+        plane: &mut [u16],
+        stride: usize,
+        bit_depth: u32,
+    ) {
+        let size = 2 * HALF;
+        let zero = _mm256_setzero_si256();
+        let round = _mm256_set1_epi32(64);
+        for x in (0..coeffs.columns.min(size)).step_by(16) {
+            // The lines `4 * i + k` and `4 * i + k + 2` mixed, in two halves
+            let mut mixed = [[[zero; 2]; 2]; COUNT];
+            let groups = coeffs.rows.div_ceil(4).min(COUNT);
+            for (i, mixed) in mixed[..groups].iter_mut().enumerate() {
+                for (k, mixed) in mixed.iter_mut().enumerate() {
+                    let line = (4 * i + k) * size + x;
+                    let (a, b) = (load(&coeffs.values[line..]), load(&coeffs.values[line + 2 * size..]));
+                    *mixed = [_mm256_unpacklo_epi16(a, b), _mm256_unpackhi_epi16(a, b)];
+                }
+            }
+            for y in 0..HALF {
+                let mut sums = [[round, round], [zero, zero]];
+                for (mixed, pairs) in mixed[..groups].iter().zip(pairs) {
+                    for k in 0..2 {
+                        let factors = _mm256_set1_epi32(pairs[k][y]);
+                        for half in 0..2 {
+                            sums[k][half] = _mm256_add_epi32(sums[k][half], _mm256_madd_epi16(mixed[k][half], factors));
+                        }
+                    }
+                }
+                let [even, odd] = sums;
+                let pack = |a: __m256i, b: __m256i| _mm256_packs_epi32(_mm256_srai_epi32::<7>(a), _mm256_srai_epi32::<7>(b));
+                store(&mut middle[y * size + x..], pack(_mm256_add_epi32(even[0], odd[0]), _mm256_add_epi32(even[1], odd[1])));
+                let last = (size - 1 - y) * size + x;
+                store(&mut middle[last..], pack(_mm256_sub_epi32(even[0], odd[0]), _mm256_sub_epi32(even[1], odd[1])));
+            }
+        }
+
+        let shift = 20 - bit_depth;
+        let round = _mm256_set1_epi32(1 << (shift - 1));
+        let shift = _mm_cvtsi32_si128(shift as i32);
+        let max = _mm256_set1_epi16((1 << bit_depth) - 1);
+        for (line, out) in middle.chunks_exact(size).zip(plane.chunks_mut(stride)).take(size) {
+            let mut sums = [[round, round], [zero, zero]];
+            for (values, pairs) in line[..coeffs.columns.min(size)].chunks_exact(4).zip(pairs) {
+                for k in 0..2 {
+                    let pair = _mm256_set1_epi32(values[k] as u16 as i32 | (values[k + 2] as i32) << 16);
+                    for half in 0..HALF / 8 {
+                        sums[k][half] = _mm256_add_epi32(sums[k][half], _mm256_madd_epi16(load_pairs(&pairs[k][half * 8..]), pair));
+                    }
+                }
+            }
+            let [even, odd] = sums;
+            let left: [__m256i; 2] = [_mm256_add_epi32(even[0], odd[0]), _mm256_add_epi32(even[1], odd[1])];
+            let right: [__m256i; 2] = [_mm256_sub_epi32(even[0], odd[0]), _mm256_sub_epi32(even[1], odd[1])];
+            // The right half is calculated from the right to the left.
+            let turn = |value: __m256i| _mm256_permutevar8x32_epi32(value, _mm256_setr_epi32(7, 6, 5, 4, 3, 2, 1, 0));
+            let pack = |a: __m256i, b: __m256i| {
+                let packed = _mm256_packs_epi32(_mm256_sra_epi32(a, shift), _mm256_sra_epi32(b, shift));
+                _mm256_permute4x64_epi64::<0b11011000>(packed)
+            };
+            let mut add = |x: usize, difference: __m256i| {
+                let sum = _mm256_adds_epi16(load(&out[x..]), difference);
+                store(&mut out[x..], _mm256_min_epi16(_mm256_max_epi16(sum, zero), max));
+            };
+            if HALF == 8 {
+                add(0, pack(left[0], turn(right[0])));
+            } else {
+                add(0, pack(left[0], left[1]));
+                add(16, pack(turn(right[1]), turn(right[0])));
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -230,8 +352,17 @@ mod tests {
                     values[i] = ((i * 7919 + columns) % 401) as i16 * if i % 3 == 0 { 80 } else { -1 };
                 }
                 let mut plane = vec![100; size * size];
-                dct(&Coeffs { values: &values, log2, columns, rows }, &mut [0; 1024], &mut plane, size, 8);
+                let coeffs = Coeffs { values: &values, log2, columns, rows };
+                dct(&coeffs, &mut [0; 1024], &mut plane, size, 8);
                 let expected: Vec<u16> = simple(&values, size).iter().map(|value| (value + 100).clamp(0, 255) as u16).collect();
+                assert_eq!(plane, expected, "{size} {columns} {rows}");
+                // Without the special instructions
+                let mut plane = vec![100; size * size];
+                match log2 {
+                    4 => dct_of_size::<8>(&coeffs, &mut [0; 1024], &mut plane, size, 8),
+                    5 => dct_of_size::<16>(&coeffs, &mut [0; 1024], &mut plane, size, 8),
+                    _ => continue,
+                }
                 assert_eq!(plane, expected, "{size} {columns} {rows}");
             }
         }

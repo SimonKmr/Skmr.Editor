@@ -115,9 +115,9 @@ impl SliceDecoder<'_> {
             };
             let offset = significant + offset + if !is_chroma && index > 0 { 3 } else { 0 };
             let table = &ORDERED[order as usize][kind];
-            let group_contexts: &mut [u8; 9] = (&mut contexts[offset..offset + 9]).try_into().unwrap();
+            let group_contexts: &mut [u8; 16] = (&mut contexts[offset..offset + 16]).try_into().unwrap();
             for i in (1..next).rev() {
-                let is_found = engine.bin(&mut group_contexts[table[i & 15] as usize % 9]);
+                let is_found = engine.bin(&mut group_contexts[table[i & 15] as usize & 15]);
                 found[count & 15] = i as u8;
                 count += is_found as usize;
             }
