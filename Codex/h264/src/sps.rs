@@ -123,6 +123,9 @@ impl Sps {
             51..=52 => 184320,
             _ => 696320,
         };
+        // No level allows more, and without a limit small damaged data could need a lot of memory.
+        let most = (696320 / (width_mbs * height_mbs)).clamp(1, 16);
+        let max_references = max_references.min(most);
         let mut max_buffering = (mbs_of_level / (width_mbs * height_mbs)).clamp(1, 16);
         let is_intra_only = constraints & 16 != 0 && matches!(profile, 44 | 86 | 100 | 110 | 122 | 244);
         let mut max_reorder = if is_intra_only { Some(0) } else { None };
@@ -157,7 +160,7 @@ impl Sps {
             is_direct_8x8,
             crop,
             color,
-            max_reorder: max_reorder.unwrap_or(max_buffering.max(max_references)),
+            max_reorder: max_reorder.unwrap_or(max_buffering.max(max_references)).min(most),
         })
     }
 
@@ -228,4 +231,17 @@ fn vui(bits: &mut Bits, color: &mut Color) -> Option<(usize, usize)> {
     }
     let reorder = bits.ue();
     Some((reorder as usize, bits.ue() as usize))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 8192 x 4352 samples with 16 reference pictures would need several GB.
+    #[test]
+    fn limits_the_memory() {
+        let sps = Sps::parse(&[0x42, 0, 0x3e, 0xe5, 8, 0x80, 0x10, 0, 4, 0x43, 0x20]).unwrap();
+        assert_eq!((sps.width_mbs, sps.height_mbs), (512, 272));
+        assert_eq!((sps.max_references, sps.max_reorder), (5, 5));
+    }
 }
