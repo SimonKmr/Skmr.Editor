@@ -15,7 +15,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
     {
         public int Frame { get; set; }
         public required double[] Value { get; set; }
-        public Easing Easing { get; set; }
+        public Easing Easing { get; set; } = Easing.Linear;
 
         public KeyframeModel Clone() => new() { Frame = Frame, Value = [.. Value], Easing = Easing };
     }

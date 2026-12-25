@@ -35,7 +35,8 @@ namespace Skmr.Editor.MotionGraphics.Structs
 
         public static AByte operator +(AByte left, Difference<AByte> right)
         {
-            return new AByte((byte)(left.value + right.Values[0]));
+            // A transition can go beyond both values
+            return new AByte((byte)Math.Clamp(left.value + right.Values[0], 0, 255));
         }
 
         public static AByte GetDefault()

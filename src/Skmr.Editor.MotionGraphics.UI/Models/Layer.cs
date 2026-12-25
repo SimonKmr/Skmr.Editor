@@ -28,6 +28,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         /// <summary>Clips with the same number are moved, trimmed, split and deleted together, 0 for none. Only used in the video.</summary>
         public int Group { get; set; }
 
+        /// <summary>How the previous clip fades into this one while they overlap. Only used in the video.</summary>
+        public Easing Fade { get; set; } = Easing.Linear;
+
         /// <summary>Neither the layer nor its track is hidden</summary>
         public bool IsShown => IsVisible && Track?.IsVisible != false;
 

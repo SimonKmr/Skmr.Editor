@@ -60,18 +60,19 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Composition
             }
         }
 
-        /// <summary>Diamond for linear, hourglass for eased and square for held values</summary>
-        private static StreamGeometry CreateShape(Easing easing, double x, double y)
+        /// <summary>Diamond for linear, hourglass for eased and square for held values, circle for a curve of its own</summary>
+        private static Geometry CreateShape(Easing easing, double x, double y)
         {
             const double r = KeyframeRadius;
             const double s = r * 0.8;
             const double waist = 1.5;
-            Point[] points = easing switch
+            if (easing.Name is null or nameof(Easing.Overshoot)) return new EllipseGeometry(new Rect(x - s, y - s, 2 * s, 2 * s));
+            Point[] points = easing.Name switch
             {
-                Easing.Linear => [new(x - r, y), new(x, y - r), new(x + r, y), new(x, y + r)],
-                Easing.Hold => [new(x - s, y - s), new(x + s, y - s), new(x + s, y + s), new(x - s, y + s)],
-                Easing.EaseIn => [new(x - s, y - r), new(x + waist, y - waist), new(x + r, y), new(x + waist, y + waist), new(x - s, y + r)],
-                Easing.EaseOut => [new(x + s, y - r), new(x - waist, y - waist), new(x - r, y), new(x - waist, y + waist), new(x + s, y + r)],
+                nameof(Easing.Linear) => [new(x - r, y), new(x, y - r), new(x + r, y), new(x, y + r)],
+                nameof(Easing.Hold) => [new(x - s, y - s), new(x + s, y - s), new(x + s, y + s), new(x - s, y + s)],
+                nameof(Easing.EaseIn) => [new(x - s, y - r), new(x + waist, y - waist), new(x + r, y), new(x + waist, y + waist), new(x - s, y + r)],
+                nameof(Easing.EaseOut) => [new(x + s, y - r), new(x - waist, y - waist), new(x - r, y), new(x - waist, y + waist), new(x + s, y + r)],
                 _ => [new(x - s, y - r), new(x + s, y - r), new(x + waist, y), new(x + s, y + r), new(x - s, y + r), new(x - waist, y)],
             };
 

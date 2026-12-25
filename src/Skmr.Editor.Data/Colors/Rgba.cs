@@ -51,12 +51,15 @@ namespace Skmr.Editor.Data.Colors
         public static RGBA operator +(RGBA left, Difference<RGBA> right)
         {
             var res = new RGBA(
-                (byte)(left.r + right.Values[0]),
-                (byte)(left.g + right.Values[1]),
-                (byte)(left.b + right.Values[2]),
-                (byte)(left.a + right.Values[3]));
+                Add(left.r, right.Values[0]),
+                Add(left.g, right.Values[1]),
+                Add(left.b, right.Values[2]),
+                Add(left.a, right.Values[3]));
             return res;
         }
+
+        // A transition can go beyond both values
+        private static byte Add(byte value, float difference) => (byte)Math.Clamp(value + difference, 0, 255);
 
         public static RGBA GetDefault()
         {

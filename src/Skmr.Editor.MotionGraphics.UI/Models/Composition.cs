@@ -50,6 +50,19 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         private (int First, int Last) GetOwnFade(Layer clip)
             => (Math.Max(clip.Start, GetPrevious(clip)?.End ?? 0), Math.Min(clip.End, GetNext(clip)?.Start ?? int.MaxValue));
 
+        /// <returns>
+        /// The clip that decides with <see cref="Layer.Fade"/> how the fade at the start or the end of this one looks, the later one of both.
+        /// null if there is no fade.
+        /// </returns>
+        public Layer? GetFadeOwner(Layer clip, bool isStart)
+        {
+            Layer? GetOwn(Layer x) => isStart ? GetPrevious(x)?.End > x.Start ? x : null : GetNext(x) is Layer next && next.Start < x.End ? next : null;
+            if (GetOwn(clip) is Layer owner) return owner;
+            if (clip.Group == 0 || clip.Track is not { IsAudio: true }) return null;
+            var picture = Layers.FirstOrDefault(x => x.Group == clip.Group && x.Track is { IsAudio: false } && (isStart ? x.Start == clip.Start : x.End == clip.End));
+            return picture is null ? null : GetOwn(picture);
+        }
+
         /// <returns>Where the clip can begin without covering another one completely, see <see cref="ClipTrack.IsPossible"/></returns>
         public (int Minimum, int Maximum) GetStartRange(Layer clip)
         {

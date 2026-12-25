@@ -312,6 +312,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
                 ["properties"] = new JObject(layer.Properties.Select(x => new JProperty(x.Name, SaveProperty(x)))),
             };
             if (layer.Group != 0) json["group"] = layer.Group;
+            if (layer.Fade != Easing.Linear) json["fade"] = SaveEasing(layer.Fade);
             return json;
         }
 
@@ -369,6 +370,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
             layer.Start = Get<int>(json, "start");
             layer.End = Math.Max(layer.Start + 1, Get<int>(json, "end"));
             layer.Group = (int?)json["group"] ?? 0;
+            if (json["fade"] is JToken fade) layer.Fade = LoadEasing(fade);
 
             var properties = Get<JObject>(json, "properties");
             foreach (var property in layer.Properties)
@@ -388,7 +390,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
                 {
                     ["frame"] = x.Frame,
                     ["value"] = new JArray(x.Value),
-                    ["easing"] = x.Easing.ToString(),
+                    ["easing"] = SaveEasing(x.Easing),
                 })),
             },
             ListProperty list => new JArray(list.Items.Select(SaveProperty)),
@@ -405,7 +407,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
                     {
                         Frame = Get<int>(x, "frame"),
                         Value = Get<double[]>(x, "value"),
-                        Easing = Enum.Parse<Easing>(Get<string>(x, "easing")),
+                        Easing = LoadEasing(Get<JToken>(x, "easing")),
                     }));
                     break;
                 case ListProperty list:
@@ -417,6 +419,20 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
                     setting.Value = json.ToObject(setting.Type, serializer);
                     break;
             }
+        }
+
+        private static JToken SaveEasing(Easing easing)
+            => easing.Name is string name ? name : new JArray(easing.X1, easing.Y1, easing.X2, easing.Y2);
+
+        private static Easing LoadEasing(JToken json)
+        {
+            if (json is JArray { Count: 4 } handles)
+            {
+                var values = handles.ToObject<double[]>()!;
+                return Easing.Create(values[0], values[1], values[2], values[3]);
+            }
+            var name = json.Type == JTokenType.String ? (string)json! : json.ToString();
+            return Easing.Presets.GetValueOrDefault(name) ?? throw new FormatException($"The easing {name} is unknown");
         }
 
         private static void LoadNames(JToken? json, Dictionary<string, string> target)
