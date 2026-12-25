@@ -33,6 +33,23 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
 
         public Layer? GetNext(Layer clip) => GetLater(clip).FirstOrDefault();
 
+        /// <returns>
+        /// The end of the fade at the beginning of the clip, and the beginning of the one at its end. Without fades these are its start and its end.
+        /// A sound fades together with the picture of its group if there is no other one on its own track.
+        /// </returns>
+        public (int First, int Last) GetFade(Layer clip)
+        {
+            var (first, last) = GetOwnFade(clip);
+            if (clip.Group == 0 || clip.Track is not { IsAudio: true }) return (first, last);
+            var pictures = Layers.Where(x => x.Group == clip.Group && x.Track is { IsAudio: false }).ToArray();
+            if (first == clip.Start && pictures.FirstOrDefault(x => x.Start == clip.Start) is Layer start) first = Math.Min(GetOwnFade(start).First, clip.End);
+            if (last == clip.End && pictures.FirstOrDefault(x => x.End == clip.End) is Layer end) last = Math.Max(GetOwnFade(end).Last, clip.Start);
+            return (first, last);
+        }
+
+        private (int First, int Last) GetOwnFade(Layer clip)
+            => (Math.Max(clip.Start, GetPrevious(clip)?.End ?? 0), Math.Min(clip.End, GetNext(clip)?.Start ?? int.MaxValue));
+
         /// <returns>Where the clip can begin without covering another one completely, see <see cref="ClipTrack.IsPossible"/></returns>
         public (int Minimum, int Maximum) GetStartRange(Layer clip)
         {

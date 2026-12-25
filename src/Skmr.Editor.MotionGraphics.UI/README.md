@@ -89,7 +89,7 @@ The other areas always mean the video. Afterwards the area Motion Graphics conti
 
 The explorer at the left side shows everything that is already in the project, new files are added in the area Files. Drag something to a track, or double click to add it at the playhead. `Add from script` adds the motion graphics of all headings and pictures in the script one after the other, beginning at the playhead.
 
-A video with sound becomes two clips, one with the picture and one with the sound on an audio track. They are a group: moving, trimming, splitting, duplicating or deleting one of them does the same with the other one, so that they stay synchronous. `Volume` of the clip with the picture is 0 then, because the sound comes from the other one.
+A video with sound becomes two clips, one with the picture and one with the sound on an audio track. They are a group: moving, trimming, splitting, duplicating or deleting one of them does the same with the other one, so that they stay synchronous. `Volume` of the clip with the picture is 0 then, because the sound comes from the other one. If there is already something else at this time on its audio track, the sound changes to another one.
 
 Clips on upper tracks cover the ones below, clips on the same track fade into each other where they overlap. The video ends with its last clip. Everything about the selected clip is at the right side.
 
@@ -98,7 +98,7 @@ Clips on upper tracks cover the ones below, clips on the same track fade into ea
 | Move a clip, also to another track | Drag it, `Alt` + arrow keys for single frames |
 | Trim a clip | Drag its ends |
 | Snap to other clips and the playhead | `Snap` below the timeline, `Shift` does the opposite while dragging |
-| Fade from one clip to the next one | Drag a clip or its end over the end of its neighbour on the same track. The overlap is as long as the fade, sounds fade as well |
+| Fade from one clip to the next one | Drag a clip or its end over the end of its neighbour on the same track. The overlap is as long as the fade, the sounds of videos fade together with their pictures |
 | Split at the playhead | `S`, without a selection all clips there are split |
 | Select several clips | `Ctrl` + click |
 | Edit clips together, or separately again | `Ctrl` + `G`, `Ctrl` + `Shift` + `G`, or right click |

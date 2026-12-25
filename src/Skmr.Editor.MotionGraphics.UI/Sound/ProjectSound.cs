@@ -52,11 +52,15 @@ namespace Skmr.Editor.MotionGraphics.UI.Sound
         // The sum of both powers stays the same, otherwise the middle would be quieter
         private static Func<int, float>? CreateFade(Composition video, Layer clip)
         {
-            var before = video.GetPrevious(clip) is { } previous && previous.End > clip.Start ? previous.End : clip.Start;
-            var after = video.GetNext(clip) is { } next && next.Start < clip.End ? next.Start : clip.End;
-            if (before == clip.Start && after == clip.End) return null;
-            return frame => frame < before ? (float)Math.Sin((frame - clip.Start) / (double)(before - clip.Start) * Math.PI / 2)
-                : frame > after ? (float)Math.Max(0, Math.Cos((frame - after) / (double)(clip.End - after) * Math.PI / 2)) : 1;
+            var (fadeEnd, fadeStart) = video.GetFade(clip);
+            if (fadeEnd == clip.Start && fadeStart == clip.End) return null;
+            return frame =>
+            {
+                double volume = 1;
+                if (frame < fadeEnd) volume *= Math.Sin((frame - clip.Start) / (double)(fadeEnd - clip.Start) * Math.PI / 2);
+                if (frame > fadeStart) volume *= Math.Max(0, Math.Cos((frame - fadeStart) / (double)(clip.End - fadeStart) * Math.PI / 2));
+                return (float)volume;
+            };
         }
 
         private static void AddClip(List<AudioClip> result, Project project, Layer layer, string path, float sourceStart, int offset, int first, int end, Func<int, float>? fade)

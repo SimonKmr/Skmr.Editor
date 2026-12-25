@@ -120,6 +120,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
             {
                 var bar = GetBar(clip, area, scale);
                 if (bar.Right > 0 && bar.Left < area.Width) DrawClip(context, vm.Clips, clip, bar, area.Width, scale, selection.Contains(clip));
+                if (Track.IsAudio) DrawSingleFades(context, clip, bar, scale);
                 if (previous is not null && previous.End > clip.Start) DrawFade(context, bar.WithWidth(GetBar(previous, area, scale).Right - bar.Left));
                 previous = clip;
             }
@@ -141,6 +142,16 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
             context.DrawLine(pen, area.TopLeft, area.BottomRight);
             context.DrawLine(pen, area.BottomLeft, area.TopRight);
             context.DrawRectangle(null, pen, area.Deflate(0.5));
+        }
+
+        // The sound fades with its picture, although there is no other sound on this track
+        private void DrawSingleFades(DrawingContext context, Layer clip, Rect bar, TimelineScale scale)
+        {
+            var (first, last) = vm.Clips.GetFade(clip);
+            var pen = new Pen(Palette.Text, 1);
+            var clips = vm.Clips.GetClips(Track).Where(x => x != clip).ToArray();
+            if (first > clip.Start && !clips.Any(x => x.Start < clip.Start && x.End > clip.Start)) context.DrawLine(pen, bar.BottomLeft, new Point(scale.ToX(first), bar.Top));
+            if (last < clip.End && !clips.Any(x => x.Start > clip.Start && x.Start < clip.End)) context.DrawLine(pen, new Point(scale.ToX(last), bar.Top), bar.BottomRight);
         }
 
         /// <summary>Also used for a clip that is not on a track yet.</summary>

@@ -111,6 +111,9 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 
         public IEnumerable<Layer> GetClips(VideoTrack track) => Video.GetClips(track);
 
+        /// <inheritdoc cref="Composition.GetFade"/>
+        public (int First, int Last) GetFade(Layer clip) => Video.GetFade(clip);
+
         /// <summary>What a clip shows, for example the text of a title</summary>
         public string GetTitle(Layer clip)
         {
