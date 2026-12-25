@@ -47,7 +47,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Director
             Focusable = false;
             Content = new Grid
             {
-                RowDefinitions = new RowDefinitions("*,4,1.05*"),
+                RowDefinitions = new RowDefinitions("1.08*,4,*"),
                 Children =
                 {
                     new Grid

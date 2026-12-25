@@ -130,7 +130,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Director
 
         /// <summary>Everything that needs new controls after a change</summary>
         private string GetState() => string.Join("\n", vm.Columns.Select(x => $"{x.Id} {x.Name} {x.Kind}").Concat(vm.Passages.Select(x
-            => $"{x.Number} {x.Text} {x.Take} {x.IsSection} {string.Join(";", vm.Columns.Select(y => string.Join(",", vm.GetContents(x, y, out var isAutomatic)) + isAutomatic))}")));
+            => $"{x.Number} {x.Text} {x.Take?.Path} {x.Take?.Video} {x.Take?.Start} {x.Take?.End} {x.IsSection} {string.Join(";", vm.Columns.Select(y => string.Join(",", vm.GetContents(x, y, out var isAutomatic)) + isAutomatic))}")));
 
         private ColumnDefinitions CreateColumns() => new("28,2*," + string.Concat(vm.Columns.Select(_ => "*,")) + "70");
 
@@ -151,7 +151,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Director
         private Grid CreateHeader()
         {
             var grid = new Grid { ColumnDefinitions = CreateColumns() };
-            grid.Children.Add(new TextBlock { Text = "Speech", FontSize = 12, Foreground = Palette.DimText, VerticalAlignment = VerticalAlignment.Center }.Col(1));
+            grid.Children.Add(new TextBlock { Text = isCards ? "Columns" : "Speech", FontSize = 12, Foreground = Palette.DimText, VerticalAlignment = VerticalAlignment.Center }.Col(1));
             for (int i = 0; i < vm.Columns.Count; i++) grid.Children.Add(CreateColumnButton(vm.Columns[i]).Col(i + 2));
 
             MenuItem CreateItem(string text, PlanColumnKind kind)

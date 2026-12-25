@@ -166,7 +166,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public void SetContent(PlanPassage passage, PlanColumn column, PlanContent? content, bool isCompleted = true)
         {
             // Can belong to a passage that was changed since then
-            if (Passages.ElementAtOrDefault(passage.Number - 1) is not PlanPassage current || !Columns.Contains(column)) return;
+            if (Passages.ElementAtOrDefault(passage.Number - 1) is not PlanPassage current || Columns.All(x => x.Id != column.Id)) return;
             var entry = current.Entry;
             if (entry is null)
             {

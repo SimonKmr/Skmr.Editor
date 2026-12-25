@@ -55,10 +55,11 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Director
             });
             create.HorizontalAlignment = HorizontalAlignment.Stretch;
             create.Height = 32;
+            create.VerticalContentAlignment = VerticalAlignment.Center;
             create.FontWeight = FontWeight.SemiBold;
             create.Background = Palette.Accent;
             create.Foreground = Palette.Track;
-            create.Margin = new(12);
+            create.Margin = new(12, 8, 12, 12);
             updates.Add(() => create.IsEnabled = vm.CanCreateVideo);
 
             Background = Palette.Background;
@@ -67,11 +68,11 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Director
                 RowDefinitions = new RowDefinitions("Auto,*,Auto"),
                 Children =
                 {
-                    new PreviewControl(vm.Example, vm.Playback) { Height = 180 }.Row(0),
+                    new PreviewControl(vm.Example, vm.Playback) { Height = 164 }.Row(0),
                     new ScrollViewer
                     {
                         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                        Content = new StackPanel { Margin = new(12, 10), Spacing = 6 }.With(
+                        Content = new StackPanel { Margin = new(12, 8), Spacing = 3 }.With(
                             new Grid { ColumnDefinitions = new ColumnDefinitions("60,*"), Children = { CreateText("Preset").Col(0), presets.Col(1) } },
                             CreateSlider("Pause between passages", 0, PlanSettings.MaximumPause, 0.1, x => x.Pause, (x, value) => x with { Pause = value }),
                             CreateSlider("Pause before a section", 0, PlanSettings.MaximumPause, 0.1, x => x.SectionPause, (x, value) => x with { SectionPause = value }),
