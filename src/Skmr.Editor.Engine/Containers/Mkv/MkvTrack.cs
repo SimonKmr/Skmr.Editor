@@ -28,6 +28,9 @@
 
         public int Width { get; internal set; }
         public int Height { get; internal set; }
+
+        /// <summary>Only for videos</summary>
+        public VideoColor Color { get; internal set; } = new();
         public double SamplingFrequency { get; internal set; }
         public int Channels { get; internal set; }
 

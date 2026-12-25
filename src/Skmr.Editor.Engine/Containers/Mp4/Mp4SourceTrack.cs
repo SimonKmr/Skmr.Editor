@@ -26,6 +26,9 @@
         /// <summary>How far the pictures have to be turned clockwise to display them, 0, 90, 180 or 270 degrees</summary>
         public int Rotation { get; internal set; }
 
+        /// <summary>Only for videos</summary>
+        public VideoColor Color { get; internal set; } = new();
+
         /// <summary>In the order in which they have to be decoded</summary>
         public IReadOnlyList<Mp4Frame> Frames { get; internal set; } = [];
     }

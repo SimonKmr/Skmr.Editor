@@ -12,8 +12,8 @@ namespace Skmr.Editor.Engine.Video
     /// </summary>
     public class VideoFile
     {
-        // To find out the format of the video, frames before the first complete one can be damaged or empty
-        private const int CheckedFrames = 5;
+        // To find out the format of the video, the first frames can be damaged or need missing ones
+        private const int CheckedFrames = 5, CheckedKeyFrames = 5;
 
         /// <summary>Matroska rounds the times to milliseconds</summary>
         internal static readonly TimeSpan TimeTolerance = TimeSpan.FromMilliseconds(1);
@@ -26,7 +26,8 @@ namespace Skmr.Editor.Engine.Video
         private readonly Func<int, byte[]> read;
         private readonly VideoConfiguration configuration;
 
-        // Index in the order of decoding for every displayed frame, and the other way round
+        // Index in the order of decoding for every displayed frame, and the other way round.
+        // Hidden frames have the index of the next displayed one.
         private readonly int[] decodingIndices;
         private readonly int[] displayIndices;
         private readonly TimeSpan[] timestamps;
@@ -45,7 +46,10 @@ namespace Skmr.Editor.Engine.Video
         /// <summary>How far the stored pictures are turned clockwise, in degrees. Pictures of this class are already turned.</summary>
         public int Rotation { get; }
         public ColorFormat ColorFormat => configuration.ColorFormat;
-        public int FrameCount => frames.Length;
+        public int FrameCount => decodingIndices.Length;
+
+        /// <summary>Includes hidden frames, which are only needed for others</summary>
+        internal int EncodedFrameCount => frames.Length;
 
         /// <summary>Average number of frames per second</summary>
         public double FrameRate { get; }
@@ -61,16 +65,21 @@ namespace Skmr.Editor.Engine.Video
             (frames, read, configuration, Rotation) = FileCache<VideoFile>.IsMatroska(path) ? OpenMatroska(path) : OpenMp4(path);
             if (frames.Length == 0) throw new InvalidDataException("The video does not contain any frames");
 
-            decodingIndices = Enumerable.Range(0, frames.Length).OrderBy(i => frames[i].Timestamp).ToArray();
+            var isHidden = Array.ConvertAll(Enumerable.Range(0, frames.Length).ToArray(), IsHidden);
+            decodingIndices = Enumerable.Range(0, frames.Length).Where(i => !isHidden[i]).OrderBy(i => frames[i].Timestamp).ToArray();
             displayIndices = new int[frames.Length];
-            for (int i = 0; i < frames.Length; i++) displayIndices[decodingIndices[i]] = i;
+            for (int i = 0; i < decodingIndices.Length; i++) displayIndices[decodingIndices[i]] = i;
+            for (int i = frames.Length - 2; i >= 0; i--)
+            {
+                if (isHidden[i]) displayIndices[i] = displayIndices[i + 1];
+            }
 
             isEntryPoint = new bool?[frames.Length];
 
             var first = frames[decodingIndices[0]].Timestamp;
             timestamps = Array.ConvertAll(decodingIndices, i => frames[i].Timestamp - first);
 
-            FrameRate = frames.Length > 1 && timestamps[^1] > TimeSpan.Zero ? (frames.Length - 1) / timestamps[^1].TotalSeconds : 1;
+            FrameRate = FrameCount > 1 && timestamps[^1] > TimeSpan.Zero ? (FrameCount - 1) / timestamps[^1].TotalSeconds : 1;
             Duration = timestamps[^1] + TimeSpan.FromSeconds(1 / FrameRate);
         }
 
@@ -81,8 +90,9 @@ namespace Skmr.Editor.Engine.Video
             {
                 var track = reader.Tracks.FirstOrDefault(x => x.Type == MkvTrackType.Video) ?? throw NoVideo();
                 var source = reader.Frames.Where(x => x.Track == track).ToArray();
-                return (Array.ConvertAll(source, x => new EncodedFrame(x.Timestamp, x.IsKeyFrame)),
-                    i => reader.ReadFrame(source[i]), CreateConfiguration(track.CodecId, track.CodecPrivate, source.Take(CheckedFrames).Select(reader.ReadFrame)), 0);
+                var frames = Array.ConvertAll(source, x => new EncodedFrame(x.Timestamp, x.IsKeyFrame));
+                byte[] Read(int i) => reader.ReadFrame(source[i]);
+                return (frames, Read, CreateConfiguration(track.CodecId, track.CodecPrivate, track.Color, frames, Read), 0);
             }
             catch
             {
@@ -97,8 +107,9 @@ namespace Skmr.Editor.Engine.Video
             try
             {
                 var track = reader.Tracks.FirstOrDefault(x => x.IsVideo) ?? throw NoVideo();
-                return (track.Frames.Select(x => new EncodedFrame(x.Timestamp, x.IsKeyFrame)).ToArray(),
-                    i => reader.ReadFrame(track.Frames[i]), CreateConfiguration(track.SampleEntry, track.Configuration, track.Frames.Take(CheckedFrames).Select(reader.ReadFrame)), track.Rotation);
+                var frames = track.Frames.Select(x => new EncodedFrame(x.Timestamp, x.IsKeyFrame)).ToArray();
+                byte[] Read(int i) => reader.ReadFrame(track.Frames[i]);
+                return (frames, Read, CreateConfiguration(track.SampleEntry, track.Configuration, track.Color, frames, Read), track.Rotation);
             }
             catch
             {
@@ -110,14 +121,40 @@ namespace Skmr.Editor.Engine.Video
         private static InvalidDataException NoVideo() => new("The file does not contain a video");
 
         /// <param name="codec">The name in MP4 or Matroska files</param>
-        private static VideoConfiguration CreateConfiguration(string codec, byte[] data, IEnumerable<byte[]> frames) => codec switch
+        private static VideoConfiguration CreateConfiguration(string codec, byte[] data, VideoColor color, EncodedFrame[] frames, Func<int, byte[]> read)
         {
-            "avc1" or "avc3" or "V_MPEG4/ISO/AVC" => new H264Configuration(data),
-            "hvc1" or "hev1" or "V_MPEGH/ISO/HEVC" => new CodexConfiguration(CodexCodec.Hevc, data, frames),
-            "vp08" or "V_VP8" => new CodexConfiguration(CodexCodec.Vp8, data, frames),
-            "vp09" or "V_VP9" => new CodexConfiguration(CodexCodec.Vp9, data, frames),
-            _ => throw new NotSupportedException($"The video uses the codec {codec.Trim()}, only H.264, H.265, VP8 and VP9 are supported"),
-        };
+            CodexConfiguration CreateCodex(CodexCodec name) => new(name, data, color, GetSamples(frames, read));
+
+            return codec switch
+            {
+                "avc1" or "avc3" or "V_MPEG4/ISO/AVC" => new H264Configuration(data),
+                "hvc1" or "hev1" or "V_MPEGH/ISO/HEVC" => CreateCodex(CodexCodec.Hevc),
+                "vp08" or "V_VP8" => CreateCodex(CodexCodec.Vp8),
+                "vp09" or "V_VP9" => CreateCodex(CodexCodec.Vp9),
+                _ => throw new NotSupportedException($"The video uses the codec {codec.Trim()}, only H.264, H.265, VP8 and VP9 are supported"),
+            };
+        }
+
+        /// <summary>The beginning of the video, and some later key frames if it can not be decoded</summary>
+        private static IEnumerable<IEnumerable<byte[]>> GetSamples(EncodedFrame[] frames, Func<int, byte[]> read)
+        {
+            yield return Enumerable.Range(0, Math.Min(CheckedFrames, frames.Length)).Select(read);
+            foreach (var i in Enumerable.Range(0, frames.Length).Skip(1).Where(i => frames[i].IsKeyFrame).Take(CheckedKeyFrames)) yield return [read(i)];
+        }
+
+        // Only frames with the time of the next one are checked, because all others would have to be loaded
+        private bool IsHidden(int decodingIndex)
+        {
+            if (decodingIndex + 1 >= frames.Length || frames[decodingIndex].Timestamp != frames[decodingIndex + 1].Timestamp) return false;
+            try
+            {
+                return configuration.IsHidden(ReadFrame(decodingIndex));
+            }
+            catch (InvalidDataException)
+            {
+                return false;
+            }
+        }
 
         /// <returns>The frame that is visible at this time, null before the start and after the end</returns>
         public int? GetFrameIndex(TimeSpan time)

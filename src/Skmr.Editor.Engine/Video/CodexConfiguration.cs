@@ -1,5 +1,6 @@
 ﻿using Skmr.Editor.Engine.Codecs;
 using Skmr.Editor.Engine.Codecs.Decoders;
+using Skmr.Editor.Engine.Containers;
 
 namespace Skmr.Editor.Engine.Video
 {
@@ -11,41 +12,66 @@ namespace Skmr.Editor.Engine.Video
 
         private readonly CodexCodec codec;
         private readonly byte[] data;
+        private readonly VideoColor color;
         private readonly int lengthSize;
 
         /// <param name="data">The content of hvcC for H.265</param>
-        /// <param name="frames">The first frames of the video, in the order in which they are decoded</param>
-        public CodexConfiguration(CodexCodec codec, byte[] data, IEnumerable<byte[]> frames)
+        /// <param name="samples">
+        /// Parts of the video in the order in which they are decoded. The first one with a picture is used, others can be damaged.
+        /// </param>
+        public CodexConfiguration(CodexCodec codec, byte[] data, VideoColor color, IEnumerable<IEnumerable<byte[]>> samples)
         {
             const int headerSize = 23;
             if (codec == CodexCodec.Hevc && data.Length < headerSize) throw new InvalidDataException("The H.265 configuration of the video is invalid");
 
             this.codec = codec;
+            this.color = color;
             this.data = codec == CodexCodec.Hevc ? data : [];
             lengthSize = codec == CodexCodec.Hevc ? (data[21] & 0b11) + 1 : 0;
 
-            using var decoder = new CodexDec(codec, this.data);
-            if (!TryDecodeFirst(decoder, frames, out var picture))
+            var isUnsupported = false;
+            foreach (var frames in samples)
             {
-                if (decoder.IsUnsupported) throw new NotSupportedException("The video uses features of its codec that are not supported");
-                throw new InvalidDataException("The video could not be decoded");
+                using var decoder = new CodexDec(codec, this.data, color);
+                if (TryDecodeFirst(decoder, frames, out var picture))
+                {
+                    Width = picture.Width;
+                    Height = picture.Height;
+                    ColorFormat = decoder.ColorFormat;
+                    return;
+                }
+                isUnsupported |= decoder.IsUnsupported;
             }
-            Width = picture.Width;
-            Height = picture.Height;
-            ColorFormat = decoder.ColorFormat;
+            if (isUnsupported) throw new NotSupportedException("The video uses features of its codec that are not supported");
+            throw new InvalidDataException("The video could not be decoded");
         }
 
         private static bool TryDecodeFirst(CodexDec decoder, IEnumerable<byte[]> frames, out DecodedPicture picture)
         {
             foreach (var frame in frames)
             {
-                if (decoder.TryDecode(frame, 0, out picture) || decoder.TryFlush(out picture)) return true;
+                if (decoder.TryDecode(frame, 0, out picture)) return true;
             }
-            picture = default;
-            return false;
+            return decoder.TryFlush(out picture);
         }
 
-        public override IPictureDecoder CreateDecoder() => new CodexDec(codec, data);
+        public override IPictureDecoder CreateDecoder() => new CodexDec(codec, data, color);
+
+        public override bool IsHidden(byte[] frame)
+        {
+            if (frame.Length == 0) return false;
+            switch (codec)
+            {
+                case CodexCodec.Vp8:
+                    return (frame[0] & 0b10000) == 0;
+                case CodexCodec.Vp9:
+                    // Profile 3 has another bit in front of these: an old picture is shown, no key frame, visible
+                    var bits = (frame[0] & 0b110000) == 0b110000 ? frame[0] : frame[0] >> 1;
+                    return (bits & 0b101) == 0;
+                default:
+                    return false;
+            }
+        }
 
         public override bool IsEntryPoint(byte[] frame)
         {

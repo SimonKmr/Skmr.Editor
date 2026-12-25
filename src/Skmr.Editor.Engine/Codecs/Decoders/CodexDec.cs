@@ -1,4 +1,5 @@
 ﻿using Skmr.Editor.Engine.Codecs.Apis.Codex;
+using Skmr.Editor.Engine.Containers;
 
 namespace Skmr.Editor.Engine.Codecs.Decoders
 {
@@ -15,7 +16,10 @@ namespace Skmr.Editor.Engine.Codecs.Decoders
         // About the memory of the reference pictures, which the garbage collector does not see
         private const long MemoryEstimate = 64 << 20;
 
+        private const int RgbMatrix = 0;
+
         private readonly IntPtr decoder;
+        private readonly VideoColor color;
         private bool isDisposed;
         private bool isFlushed;
 
@@ -28,8 +32,10 @@ namespace Skmr.Editor.Engine.Codecs.Decoders
         public ColorFormat ColorFormat { get; private set; }
 
         /// <param name="configuration">The content of hvcC for H.265, not used for the others</param>
-        public unsafe CodexDec(CodexCodec codec, ReadOnlySpan<byte> configuration)
+        /// <param name="color">Used if the video itself does not contain it</param>
+        public unsafe CodexDec(CodexCodec codec, ReadOnlySpan<byte> configuration, VideoColor color)
         {
+            this.color = color;
             fixed (byte* pointer = configuration)
             {
                 decoder = Functions.Create(codec, pointer, (nuint)configuration.Length, (uint)Math.Min(Environment.ProcessorCount, MaximumThreads));
@@ -74,6 +80,12 @@ namespace Skmr.Editor.Engine.Codecs.Decoders
             picture = default;
             if (Functions.Next(decoder, out var source) == 0) return false;
 
+            if (source.matrix == RgbMatrix)
+            {
+                Check(DecodingStatus.Unsupported);
+                return false;
+            }
+
             ColorFormat = GetColorFormat(source);
             picture = new DecodedPicture
             {
@@ -93,15 +105,16 @@ namespace Skmr.Editor.Engine.Codecs.Decoders
             return true;
         }
 
-        private static ColorFormat GetColorFormat(in Picture picture)
+        private ColorFormat GetColorFormat(in Picture picture)
         {
-            var transfer = picture.transfer switch
+            var matrix = picture.matrix == VideoColor.Unknown ? color.Matrix : picture.matrix;
+            var transfer = (picture.transfer == VideoColor.Unknown ? color.Transfer : picture.transfer) switch
             {
                 16 => ColorTransfer.Pq,
                 18 => ColorTransfer.Hlg,
                 _ => ColorTransfer.Sdr,
             };
-            return new ColorFormat(ColorFormat.GetMatrix(picture.matrix, picture.height), picture.isFullRange != 0, transfer);
+            return new ColorFormat(ColorFormat.GetMatrix(matrix, picture.height), picture.isFullRange != 0, transfer);
         }
 
         public void Dispose()

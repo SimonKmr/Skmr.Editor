@@ -14,6 +14,9 @@ namespace Skmr.Editor.Engine.Video
         /// <summary>Converts a frame of the container for the decoder.</summary>
         public virtual byte[] Convert(byte[] frame, bool isKeyFrame) => frame;
 
+        /// <summary>Whether the frame is only needed for decoding and never displayed</summary>
+        public virtual bool IsHidden(byte[] frame) => false;
+
         /// <summary>Whether the decoder can start at this frame, which is a key frame of the container</summary>
         public abstract bool IsEntryPoint(byte[] frame);
     }

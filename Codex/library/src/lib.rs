@@ -113,15 +113,15 @@ pub unsafe extern "C" fn codex_flush(handle: *mut Handle) -> i32 {
 }
 
 /// Returns 1 and the next picture in the order in which they are displayed, or 0 if there is none.
-/// The picture is valid until the next call of this function.
+/// The picture is valid until this function returns another one.
 ///
 /// # Safety
 /// `handle` has to come from [`codex_create`], and `picture` has to point to a [`Picture`].
 #[no_mangle]
 pub unsafe extern "C" fn codex_next(handle: *mut Handle, picture: *mut Picture) -> i32 {
     let handle = &mut *handle;
-    handle.current = handle.waiting.pop_front();
-    let Some(frame) = &handle.current else { return 0 };
+    let Some(frame) = handle.waiting.pop_front() else { return 0 };
+    let frame = &*handle.current.insert(frame);
 
     let (shift_x, shift_y) = frame.chroma.shift();
     let luma = &frame.planes[0];
