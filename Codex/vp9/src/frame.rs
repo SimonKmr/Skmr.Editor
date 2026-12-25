@@ -46,16 +46,22 @@ impl Picture {
     /// Copies the visible part.
     pub fn to_frame(&self, timestamp: i64, threads: usize) -> Frame {
         const LINES: usize = 128;
-        let mut planes: Vec<_> = self.planes.iter().map(|p| Plane::new(p.width, p.height, 0)).collect();
+        let mut buffers = [0, 1, 2].map(|i| Vec::with_capacity(self.planes[i].width * self.planes[i].height));
         let mut jobs = Vec::new();
-        for (from, to) in self.planes.iter().zip(&mut planes) {
-            let bands = to.data.chunks_mut(LINES * from.width).zip(from.data.chunks(LINES * from.stride));
+        for (from, to) in self.planes.iter().zip(&mut buffers) {
+            let to = &mut to.spare_capacity_mut()[..from.width * from.height];
+            let bands = to.chunks_mut(LINES * from.width).zip(from.data.chunks(LINES * from.stride));
             jobs.extend(bands.map(|(to, band)| (to, band, from)));
         }
         crate::threads::run_all(jobs, threads, |(to, band, plane)| {
             for (to, row) in to.chunks_exact_mut(plane.width).zip(band.chunks_exact(plane.stride)) {
-                to.copy_from_slice(&row[..plane.width]);
+                to.write_copy_of_slice(&row[..plane.width]);
             }
+        });
+        let planes = self.planes.iter().zip(buffers).map(|(from, mut data)| {
+            // SAFETY: all lines were written above. To fill the memory with zeros before takes as long as the copy.
+            unsafe { data.set_len(from.width * from.height) };
+            Plane { width: from.width, height: from.height, data }
         });
         Frame {
             width: self.width,
@@ -63,7 +69,7 @@ impl Picture {
             bit_depth: self.format.bit_depth,
             chroma: self.format.chroma(),
             color: self.format.color,
-            planes,
+            planes: planes.collect(),
             timestamp,
         }
     }

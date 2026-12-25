@@ -139,13 +139,7 @@ impl Filter for Portable {
 }
 
 /// `steps` are the distances of samples in the source, in units of 1/16.
-pub fn convolve_scaled(
-    mut job: Job,
-    source: Source,
-    steps: (usize, usize),
-    source_rows: usize,
-    middle: &mut Middle,
-) {
+pub fn convolve_scaled(mut job: Job, source: Source, steps: (usize, usize), source_rows: usize, middle: &mut Middle) {
     let (middle, _) = middle.as_chunks_mut::<64>();
     for (to, from) in middle.iter_mut().zip(source.data.chunks(source.stride)).take(source_rows) {
         for (i, to) in to[..job.width].iter_mut().enumerate() {

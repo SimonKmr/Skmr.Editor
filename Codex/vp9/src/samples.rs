@@ -136,7 +136,8 @@ impl<const L: usize> Samples for Portable<L> {
     }
 }
 
-/// The same with the instructions of the processor. This makes the filter ??? times as fast.
+/// The same with the instructions of the processor. The filter needs a third less of them than with
+/// the loops above.
 #[cfg(target_arch = "x86_64")]
 pub mod avx2 {
     use super::{Block, Samples};

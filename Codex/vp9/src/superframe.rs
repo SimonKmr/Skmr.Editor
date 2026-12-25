@@ -36,13 +36,13 @@ mod tests {
 
     #[test]
     fn frames_with_index() {
-        let data = [1, 2, 3, 4, 0b110_01_001, 1, 0, 3, 0, 0b110_01_001];
+        let data = [1, 2, 3, 4, 0b1100_1001, 1, 0, 3, 0, 0b1100_1001];
         assert_eq!(split(&data), [&[1][..], &[2, 3, 4]]);
     }
 
     #[test]
     fn invalid_index_is_ignored() {
-        let data = [1, 2, 0b110_00_001, 1, 3, 0b110_00_001];
+        let data = [1, 2, 0b1100_0001, 1, 3, 0b1100_0001];
         assert_eq!(split(&data), [&data[..]]);
         assert_eq!(split(&[0b110_11_111]), [&[0b110_11_111][..]]);
         assert_eq!(split(&[]), [&[][..]]);

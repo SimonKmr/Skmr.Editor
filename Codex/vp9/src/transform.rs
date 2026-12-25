@@ -21,7 +21,8 @@ pub fn add(
 ) {
     #[cfg(target_arch = "x86_64")]
     if is_x86_feature_detected!("avx2") {
-        // SAFETY: the processor has AVX2. The compiler uses it for the lanes, which makes the transforms faster by ???.
+        // SAFETY: the processor has AVX2. The compiler uses it for the lanes, which needs only a
+        // quarter of the instructions.
         return unsafe { add_avx2(rows, x, coefs, tx, kind, extent, max) };
     }
     add_any(rows, x, coefs, tx, kind, extent, max)

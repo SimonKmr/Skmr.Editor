@@ -82,7 +82,7 @@ impl Tile<'_, '_> {
     pub fn predict_inter(&mut self, at: Position, block: &ModeInfo, plane: usize) -> Result<()> {
         let format = self.frame.format;
         let (shift_x, shift_y) = if plane > 0 { (format.shift_x, format.shift_y) } else { (0, 0) };
-        let (x, y) = (at.col * 8 >> shift_x, at.row * 8 >> shift_y);
+        let (x, y) = ((at.col * 8) >> shift_x, (at.row * 8) >> shift_y);
         for (i, &reference) in block.references.iter().enumerate() {
             if reference <= 0 {
                 break;
@@ -92,8 +92,8 @@ impl Tile<'_, '_> {
             let mvs = &block.mvs[i];
             if at.size >= BLOCK_8X8 {
                 // Samples outside of the frame are not needed.
-                let width = (WIDTH_8[at.size] * 8 >> shift_x).min((self.frame.cols * 8 >> shift_x) - x);
-                let height = (HEIGHT_8[at.size] * 8 >> shift_y).min((self.frame.rows * 8 >> shift_y) - y);
+                let width = ((WIDTH_8[at.size] * 8) >> shift_x).min(((self.frame.cols * 8) >> shift_x) - x);
+                let height = ((HEIGHT_8[at.size] * 8) >> shift_y).min(((self.frame.rows * 8) >> shift_y) - y);
                 let mv = (mvs[0].row as i32, mvs[0].col as i32);
                 self.predict_part(at, block, plane, reference, (x, y), (width, height), mv, i > 0);
                 continue;
@@ -135,8 +135,8 @@ impl Tile<'_, '_> {
         let limit = |mv: i32, position: usize, size: usize, end: usize, shift: u32| {
             let to_start = -((position * 128) as i32) >> shift;
             let to_end = ((end as i32 - size as i32 - position as i32) * 128) >> shift;
-            let border = (4 + (size as i32 * 8 >> shift)) << 4;
-            (2 * mv >> shift).min(to_end + border - 16).max(to_start - border)
+            let border = (4 + ((size as i32 * 8) >> shift)) << 4;
+            ((2 * mv) >> shift).min(to_end + border - 16).max(to_start - border)
         };
         let mv_row = limit(mv_row, at.row, HEIGHT_8[at.size], frame.rows, shift_y);
         let mv_col = limit(mv_col, at.col, WIDTH_8[at.size], frame.cols, shift_x);
@@ -168,7 +168,7 @@ impl Tile<'_, '_> {
         };
         let start_x = scaled(x, shift_x, mv_col, reference.scale_x);
         let start_y = scaled(y, shift_y, mv_row, reference.scale_y);
-        let steps = ((16 * reference.scale_x >> 14) as usize, (16 * reference.scale_y >> 14) as usize);
+        let steps = (((16 * reference.scale_x) >> 14) as usize, ((16 * reference.scale_y) >> 14) as usize);
         job.fraction = (start_x as usize & 15, start_y as usize & 15);
         let source_width = ((job.fraction.0 + (width - 1) * steps.0) >> 4) + 8;
         let source_height = ((job.fraction.1 + (height - 1) * steps.1) >> 4) + 8;

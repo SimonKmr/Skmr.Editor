@@ -178,12 +178,7 @@ fn bits(probs: &mut [u8], before: &[u8], counts: &[[u32; 2]]) {
     }
 }
 
-fn values<const N: usize, const V: usize>(
-    tree: &[i8],
-    probs: &mut [[u8; N]],
-    before: &[[u8; N]],
-    counts: &[[u32; V]],
-) {
+fn values<const N: usize, const V: usize>(tree: &[i8], probs: &mut [[u8; N]], before: &[[u8; N]], counts: &[[u32; V]]) {
     for ((probs, before), counts) in probs.iter_mut().zip(before).zip(counts) {
         NORMAL.merge_tree(tree, 0, probs, before, counts);
     }

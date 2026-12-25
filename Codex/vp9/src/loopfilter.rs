@@ -21,13 +21,7 @@ struct Filter<'a> {
     max: i32,
 }
 
-pub fn filter(
-    picture: &mut Picture,
-    blocks: &[ModeInfo],
-    frame: &FrameContext,
-    deltas: &FilterDeltas,
-    threads: usize,
-) {
+pub fn filter(picture: &mut Picture, blocks: &[ModeInfo], frame: &FrameContext, deltas: &FilterDeltas, threads: usize) {
     let h = frame.header;
     let depth = frame.format.bit_depth;
     let filter = Filter {
@@ -191,13 +185,12 @@ impl Filter<'_> {
         // In units of 8 samples of this plane
         let rows = ((self.rows - band.row).min(8) + shift.1 as usize) >> shift.1;
         let cols = ((self.cols - col).min(8) + shift.0 as usize) >> shift.0;
-        let start = col * 8 >> shift.0;
+        let start = (col * 8) >> shift.0;
         let mut vertical = [[Edges::default(); 8]; 8];
         let mut horizontal = [[Edges::default(); 8]; 8];
         for y in 0..rows {
             for x in 0..cols {
-                (vertical[y][x], horizontal[y][x]) =
-                    self.edges(band.row + (y << shift.1), col + (x << shift.0), shift);
+                (vertical[y][x], horizontal[y][x]) = self.edges(band.row + (y << shift.1), col + (x << shift.0), shift);
             }
         }
         // If two neighbors have the same edges, they are filtered together.
@@ -221,7 +214,8 @@ impl Filter<'_> {
                     y => band.lines.split_at_mut(y * stride),
                 };
                 for x in (0..cols).step_by(2) {
-                    let [one, other] = [&line[x], &line[x + 1]].map(|edges| if is_middle { edges.middle } else { edges.first });
+                    let [one, other] =
+                        [&line[x], &line[x + 1]].map(|edges| if is_middle { edges.middle } else { edges.first });
                     let x = start + x * 8;
                     if one == other {
                         self.filter_horizontal::<Whole>(above, below, x, stride, one);

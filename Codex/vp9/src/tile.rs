@@ -232,13 +232,7 @@ impl Tile<'_, '_> {
     }
 
     fn decode_block(&mut self, row: usize, col: usize, size: usize) -> Result<()> {
-        let position = Position {
-            row,
-            col,
-            size,
-            has_above: row > 0,
-            has_left: col > self.area.col,
-        };
+        let position = Position { row, col, size, has_above: row > 0, has_left: col > self.area.col };
         let mut block = self.read_mode(position)?;
         let has_coefs = self.reconstruct(position, &block)?;
         if block.is_inter() && size >= BLOCK_8X8 && !has_coefs {

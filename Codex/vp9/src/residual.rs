@@ -30,11 +30,8 @@ static LARGE_VALUES: [[u8; 8]; 256] = {
         let x = (prob - 1) / 2;
         let mut i = 0;
         while i < 8 {
-            all[prob][i] = if prob & 1 == 1 {
-                PARETO[x][i]
-            } else {
-                ((PARETO[x][i] as u32 + PARETO[x + 1][i] as u32) >> 1) as u8
-            };
+            all[prob][i] =
+                if prob & 1 == 1 { PARETO[x][i] } else { ((PARETO[x][i] as u32 + PARETO[x + 1][i] as u32) >> 1) as u8 };
             i += 1;
         }
         prob += 1;
@@ -183,11 +180,11 @@ impl Tile<'_, '_> {
             let size = at.size.max(BLOCK_8X8);
             let (width, height) = (WIDTH_4[size] >> shift_x, HEIGHT_4[size] >> shift_y);
             // Position of the block, in units of 4 samples
-            let (start_x, start_y) = (at.col * 2 >> shift_x, at.row * 2 >> shift_y);
+            let (start_x, start_y) = ((at.col * 2) >> shift_x, (at.row * 2) >> shift_y);
             if block.is_inter() {
                 self.predict_inter(at, block, plane)?;
             }
-            let above_start = start_x - (self.area.col * 2 >> shift_x);
+            let above_start = start_x - ((self.area.col * 2) >> shift_x);
             let left_start = start_y & ((16 >> shift_y) - 1);
             if block.is_skipped {
                 self.neighbors.above_coefs[plane][above_start..above_start + width].fill(0);
@@ -197,8 +194,8 @@ impl Tile<'_, '_> {
                 }
             }
             // Transform blocks outside of the frame are not stored.
-            let end_x = (frame.cols * 2 >> shift_x) - start_x;
-            let end_y = (frame.rows * 2 >> shift_y) - start_y;
+            let end_x = ((frame.cols * 2) >> shift_x) - start_x;
+            let end_y = ((frame.rows * 2) >> shift_y) - start_y;
             let step = 1 << tx;
             for y in (0..height.min(end_y)).step_by(step) {
                 for x in (0..width.min(end_x)).step_by(step) {
@@ -214,8 +211,8 @@ impl Tile<'_, '_> {
                             above: at.has_above || y > 0,
                             above_right: x + step < width,
                         };
-                        let last_x = (frame.cols * 8 >> shift_x) - 1;
-                        let last_y = (frame.rows * 8 >> shift_y) - 1;
+                        let last_x = ((frame.cols * 8) >> shift_x) - 1;
+                        let last_y = ((frame.rows * 8) >> shift_y) - 1;
                         let plane = &mut self.planes[plane];
                         let position = ((above_start + x) * 4, (start_y + y) * 4);
                         let last = (last_x - plane.start, last_y);

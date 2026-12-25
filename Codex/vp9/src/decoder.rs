@@ -85,8 +85,7 @@ impl Vp9Decoder {
             let picture = self.references[index].as_ref().filter(|_| !h.is_intra)?;
             picture.format.has_same_samples(&format).then(|| picture.clone())
         });
-        let references =
-            pictures.each_ref().map(|picture| Reference::new(picture.as_ref()?, h.width, h.height));
+        let references = pictures.each_ref().map(|picture| Reference::new(picture.as_ref()?, h.width, h.height));
         if !h.is_intra && references.iter().all(|reference| reference.is_none()) {
             return Err(Error::Invalid("all references are missing or have a wrong size"));
         }
@@ -161,7 +160,7 @@ impl Vp9Decoder {
                 }
             }
         }
-        Ok(Some(picture).filter(|_| h.is_shown))
+        Ok(h.is_shown.then_some(picture))
     }
 
     /// To start a thread takes longer than to decode a small picture.

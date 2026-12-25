@@ -61,8 +61,7 @@ pub fn smooth<V: Samples>(s: &mut [V; 16], size: Size, limits: &Limits, max: i32
     let first = p1.distance(p0).max(q1.distance(q0));
     let edge = p0.distance(q0);
     let edge = edge.add(edge).add(p1.distance(q1).shifted::<1>());
-    let is_filtered =
-        V::all(limits.inner + 1).is_above(inner.max(first)).and(V::all(limits.edge + 1).is_above(edge));
+    let is_filtered = V::all(limits.inner + 1).is_above(inner.max(first)).and(V::all(limits.edge + 1).is_above(edge));
     if !V::has_any(is_filtered) {
         return 0;
     }
