@@ -83,6 +83,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         /// <summary>What was recorded for the script. The ones of passages that do not exist anymore stay, they can come back.</summary>
         public List<Recording> Recordings { get; } = [];
 
+        /// <summary>Used by the director to create the video</summary>
+        public Plan Plan { get; } = new();
+
         public Project()
         {
             Current = Main;
@@ -204,6 +207,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
             var json = CreateJson();
             if (ScriptPath is not null) json["scriptPath"] = ScriptPath;
             if (scriptHash is not null) json["scriptHash"] = scriptHash;
+            if (Plan.Save() is JObject plan) json["plan"] = plan;
             if (Recordings.Count > 0) json["recordings"] = new JArray(Recordings.Select(SaveRecording));
             return json.ToString();
         }
@@ -373,6 +377,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
                 LoadNames(json["itemTemplates"], project.ItemTemplates);
                 // Older projects only contain videos, or no files at all
                 if ((json["files"] ?? json["videos"])?.ToObject<string[]>(serializer) is string[] files) project.Files.AddRange(files);
+                if (json["plan"] is JObject plan) project.Plan.Load(plan);
                 if (json["recordings"] is JArray recordings) project.Recordings.AddRange(recordings.Select(LoadRecording).Where(x => x.Used is not null));
                 return project;
             }

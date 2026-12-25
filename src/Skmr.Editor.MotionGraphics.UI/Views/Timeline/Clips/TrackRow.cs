@@ -138,7 +138,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
             }
         }
 
-        private static Rect GetBar(Layer clip, Rect area, TimelineScale scale)
+        internal static Rect GetBar(Layer clip, Rect area, TimelineScale scale)
         {
             var left = scale.ToX(clip.Start);
             // The gap shows where one clip ends and the next one begins
@@ -233,7 +233,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
             context.DrawRectangle(null, new Pen(Palette.Text, 1, new DashStyle([4, 3], 0)), bar.Deflate(0.5), 3, 3);
         }
 
-        private static void DrawClip(DrawingContext context, ClipsViewModel vm, Layer clip, Rect bar, double width, TimelineScale scale, bool isSelected)
+        internal static void DrawClip(DrawingContext context, ClipsViewModel vm, Layer clip, Rect bar, double width, TimelineScale scale, bool isSelected)
         {
             var (fill, accent) = clip.Element switch
             {

@@ -20,12 +20,15 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Videos
         private readonly VideoViewModel video;
         private readonly AnalysisTrack track;
         private readonly TextBlock value;
+        private readonly Func<int> getPosition;
 
         public double Height => 72;
         public Control Header { get; }
 
-        public GraphRow(VideoViewModel video, AnalysisTrack track)
+        /// <param name="getPosition">Where the playhead is, null for the one of the video</param>
+        public GraphRow(VideoViewModel video, AnalysisTrack track, Func<int>? getPosition = null)
         {
+            this.getPosition = getPosition ?? (() => video.Position);
             this.video = video;
             this.track = track;
 
@@ -61,7 +64,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Videos
 
         private static string Format(float value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 
-        public void Refresh() => value.Text = video.GetFrameIndex() is >= 0 and var index && track.Values[index] is float current ? Format(current) : "–";
+        public void Refresh() => value.Text = video.GetFrameIndex(getPosition()) is >= 0 and var index && track.Values[index] is float current ? Format(current) : "–";
 
         public void Draw(DrawingContext context, Rect area, TimelineScale scale)
         {

@@ -12,6 +12,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Explorer
         public static ExplorerCategory Scripts { get; } = new("Scripts", "M4,2 H16 V18 H4 Z M7,6 H13 M7,10 H13 M7,14 H11");
         public static ExplorerCategory MotionGraphics { get; } = new("Motion graphics", "M3,3 H8 V8 H3 Z M12,3 H17 V8 H12 Z M3,12 H8 V17 H3 Z M12,14.5 H17 M14.5,12 V17");
 
+        public static ExplorerCategory Recordings { get; } = new("Recordings", "M7,5 A3,3 0 0 1 13,5 V10 A3,3 0 0 1 7,10 Z M4,9 V10 A6,6 0 0 0 16,10 V9 M10,16 V18 M7,18 H13");
+
         public static ExplorerCategory Get(FileKind kind) => kind switch
         {
             FileKind.Video => Videos,

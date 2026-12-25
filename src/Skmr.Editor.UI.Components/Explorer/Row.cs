@@ -15,6 +15,9 @@ namespace Skmr.Editor.UI.Components.Explorer
         private readonly TextBlock name;
         private readonly Image image = new() { Stretch = Stretch.Uniform };
         private readonly TextBlock state = new() { FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis };
+        private readonly CheckBox check = new() { MinWidth = 0, MinHeight = 0, Focusable = false, VerticalAlignment = VerticalAlignment.Center };
+        private readonly Button command;
+        private bool isUpdating;
         private readonly ProgressBar progress = new() { Minimum = 0, Maximum = 1, MinWidth = 0, Height = 3, MinHeight = 3 };
 
         /// <param name="item">Not a folder</param>
@@ -23,17 +26,26 @@ namespace Skmr.Editor.UI.Components.Explorer
             this.explorer = explorer;
             this.item = item;
             name = CreateName(item.Name);
+            command = Palette.CreateButton("", null, () => item.GetDetails().Command?.Run());
+            command.FontSize = 11;
+            command.Foreground = Palette.Snap;
+            check.IsCheckedChanged += (_, _) =>
+            {
+                if (!isUpdating) item.Check(check.IsChecked == true);
+            };
             // The menu also belongs to the empty space next to the name
             Background = Brushes.Transparent;
             ContextMenu = Tile.CreateMenu(item);
             Child = item.HasPicture ? new Grid
             {
-                ColumnDefinitions = new ColumnDefinitions("64,*"),
+                ColumnDefinitions = new ColumnDefinitions("Auto,64,*,Auto"),
                 Margin = new(0, 2),
                 Children =
                 {
-                    new Border { Width = 64, Height = 36, Background = Palette.Track, Child = image }.Col(0),
-                    new StackPanel { Spacing = 2, Margin = new(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Children = { name, state, progress } }.Col(1),
+                    new Border { Width = 64, Height = 36, Background = Palette.Track, Child = image }.Col(1),
+                    new StackPanel { Spacing = 2, Margin = new(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Children = { name, state, progress } }.Col(2),
+                    check.Col(0),
+                    command.Col(3),
                 },
             } : new Grid { ColumnDefinitions = new ColumnDefinitions("22,*"), Children = { CreateIcon(item.Category!.Icon).Col(0), name.Col(1) } };
             Update();
@@ -57,6 +69,15 @@ namespace Skmr.Editor.UI.Components.Explorer
         {
             var details = item.GetDetails();
             image.Source = details.Picture;
+            isUpdating = true;
+            var isChecked = item.IsChecked;
+            check.IsVisible = isChecked is not null;
+            check.IsChecked = isChecked;
+            isUpdating = false;
+            Opacity = isChecked == false ? 0.5 : 1;
+            command.IsVisible = details.Command is not null;
+            command.Content = details.Command?.Name;
+            ToolTip.SetTip(command, details.Command?.ToolTip);
             state.Text = details.State;
             state.IsVisible = details.State is not null;
             state.Foreground = details.HasProblem ? Palette.Error : Palette.DimText;

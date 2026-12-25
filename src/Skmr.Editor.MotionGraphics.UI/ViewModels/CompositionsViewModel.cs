@@ -105,6 +105,11 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             // Another one can get the same name later
             foreach (var block in BlockKinds.All.Where(IsUsedFor)) Project.BlockTemplates[block] = "";
             foreach (var (key, _) in Project.ItemTemplates.Where(x => x.Value == composition.Name).ToArray()) Project.ItemTemplates.Remove(key);
+            foreach (var contents in Project.Plan.Entries.Select(x => x.Contents))
+            {
+                foreach (var (column, _) in contents.Where(x => x.Value.Kind == PlanContentKind.Graphic && x.Value.Source == composition.Name).ToArray()) contents.Remove(column);
+            }
+            Project.Plan.Unused.Remove(PlanMaterial.GetGraphic(composition.Name));
             foreach (var (parent, layer, _) in GetUses(composition).ToArray()) parent.Layers.Remove(layer);
             var index = Project.Templates.IndexOf(composition);
             Project.Templates.RemoveAt(index);
@@ -126,6 +131,11 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             foreach (var block in BlockKinds.All.Where(x => blocks.GetBlockTemplate(x) == old)) Project.BlockTemplates[block] = name;
             foreach (var (key, _) in Project.ItemTemplates.Where(x => x.Value == old).ToArray()) Project.ItemTemplates[key] = name;
             foreach (var (_, _, graphic) in GetUses(composition).ToArray()) graphic.Composition = name;
+            foreach (var contents in Project.Plan.Entries.Select(x => x.Contents))
+            {
+                foreach (var (column, content) in contents.Where(x => x.Value.Kind == PlanContentKind.Graphic && x.Value.Source == old).ToArray()) contents[column] = content with { Source = name };
+            }
+            if (Project.Plan.Unused.Remove(PlanMaterial.GetGraphic(old))) Project.Plan.Unused.Add(PlanMaterial.GetGraphic(name));
             composition.Name = name;
             document.Commit();
             document.Notify(Change.Structure);

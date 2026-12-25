@@ -124,8 +124,8 @@ namespace Skmr.Editor.UI.Components.Explorer
             Content = tree;
         }
 
-        // Not the arrow of a folder, for example
-        private bool IsSelectedRow(RoutedEventArgs e) => HasSelection && GetNode(e) == tree.SelectedItem;
+        // Not the arrow of a folder, for example, or the buttons in a row
+        private bool IsSelectedRow(RoutedEventArgs e) => HasSelection && (e.Source as Visual)?.FindAncestorOfType<Button>(includeSelf: true) is null && GetNode(e) == tree.SelectedItem;
 
         private static Node? GetNode(RoutedEventArgs e) => (e.Source as Visual)?.FindAncestorOfType<TreeViewItem>(includeSelf: true)?.DataContext as Node;
 

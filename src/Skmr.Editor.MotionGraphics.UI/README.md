@@ -17,8 +17,9 @@ The menu at the left side switches between the areas of the editor. A click on t
 | Files | Everything the video is made of: videos, sounds, pictures and scripts. Replaces preview and timeline while it is open | `Ctrl` + `1` |
 | Motion Graphics | Which composition is edited, its size, frame rate and length, adding elements, and everything about the selected layer | `Ctrl` + `2` |
 | Soundbooth | Records the script, passage by passage | `Ctrl` + `3` |
-| Nonlinear Editor | Puts videos, sounds, pictures and motion graphics together to the video | `Ctrl` + `4` |
-| Export | Saves the video of the Nonlinear Editor as a file, editing remains possible meanwhile | `Ctrl` + `5` |
+| Director | Plans what is shown during every passage of the script, and creates the video from that | `Ctrl` + `4` |
+| Nonlinear Editor | Puts videos, sounds, pictures and motion graphics together to the video | `Ctrl` + `5` |
+| Export | Saves the video of the Nonlinear Editor as a file, editing remains possible meanwhile | `Ctrl` + `6` |
 
 A new area needs an entry in `Area` and in the list in `MainView`. Each part of the editor has its own view model, `MainViewModel` only connects them.
 
@@ -112,6 +113,26 @@ The picture is an MP4 file without sound next to the WAV file of the take, with 
 
 ### Files
 The takes are WAV files in the folder `<project> recordings` next to the project, therefore it has to be saved before. They are never deleted, also not after `Undo` or `Remove take`. Recording is only possible on Windows. Desktop apps need access to the microphone in its privacy settings.
+
+## Director
+![Director](Images/Director.png)
+
+Creates the video from the script, the recordings and the files of the project. The voice decides how long everything is. A passage that is not recorded yet gets as much time as reading it aloud takes approximately.
+
+Every row of the plan is a passage, every column becomes a track of the video. Columns at the left side cover the other ones. As long as nothing was chosen, the content comes from the script:
+
+| Column | Content |
+|---|---|
+| Motion graphic | The headings and pictures before the passage, with the templates that are chosen in the area Files |
+| Picture | Videos that are linked before the passage, otherwise the webcam. Gaps are filled with other videos of the project |
+
+A click on a picture selects it, another one shows everything that can be there instead. `Automatic` goes back to the script, `Nothing` leaves the place empty. For motion graphics the text can be changed as well. What fills a gap is dimmed, it can become something else after the next change. If the script is changed, the choices stay with their passages like the takes.
+
+The explorer contains the material. Without its check mark something is not used anymore, except where it was chosen for a passage. `Analyze` finds cuts and hectic movements in a video, afterwards gaps are only filled with the calm parts between them.
+
+The upper timeline is an example of the video, `Space` plays it. The lower one shows the whole video from which the selected clip comes, with the curves of the analyzer. The blue area is the part that is visible, drag it to choose another one. This is possible for the first clip of a passage, the ones after it only fill the rest. The webcam always has to fit to the voice.
+
+`Create video in Nonlinear Editor` replaces the clips of the video. It is a single step for `Undo`, and everything can be edited there afterwards. The plan stays, later changes in the Nonlinear Editor do not affect it.
 
 ## Nonlinear Editor
 ![Nonlinear Editor](Images/NonlinearEditor.png)
