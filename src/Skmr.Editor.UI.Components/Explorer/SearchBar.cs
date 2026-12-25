@@ -41,11 +41,7 @@ namespace Skmr.Editor.UI.Components.Explorer
                 button.FontSize = 11;
                 button.Margin = new(0, 0, 4, 4);
                 filters.Children.Add(button);
-                updates.Add(() =>
-                {
-                    button.Background = category == Category ? Palette.Accent : Palette.Item;
-                    button.Foreground = category == Category ? Palette.Track : Palette.Text;
-                });
+                updates.Add(() => Palette.SetAccent(button, category == Category));
             }
             AddFilter("All", null);
             foreach (var category in categories) AddFilter(category.Name, category);

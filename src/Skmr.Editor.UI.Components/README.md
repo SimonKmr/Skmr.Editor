@@ -3,12 +3,14 @@ Building blocks for user interfaces with [Avalonia](https://avaloniaui.net). The
 
 | Namespace | Content |
 |---|---|
-| `Skmr.Editor.UI.Components` | `Palette` with colors and small controls, `Dialogs` |
+| `Skmr.Editor.UI.Components` | `EditorTheme` for the controls of Avalonia, `Palette` with colors and small controls, `Dialogs` |
 | `….Controls` | `NumberBox`, `ColorBox`, `CurveBox` for Bezier curves, `PropertyRow`, `SkiaImage` for pictures drawn with Skia |
 | `….Timeline` | `TimelineView` with ruler, playhead, zoom and scrolling. What it shows is an `ITimeline` with an `ITimelineRow` for each row |
 | `….Explorer` | `ExplorerView` with a search and buttons for the kinds of content, as tiles or as rows with folders. What it shows is an `IExplorer` with an `IExplorerItem` for each entry |
 | `….Text` | `TextEditor` for text and code, `TextDocument` with the text and its undo steps |
 | `….Text.Markdown` | `MarkdownLanguage` for the editor, `MarkdownParser`, `MarkdownView` for the formatted text |
+
+A program calls `EditorTheme.Apply(application)` when it starts, so that all controls have the same colors. The [style guide](STYLEGUIDE.md) shows them and describes when to use which one.
 
 An explorer only describes its content. Searching, folders, selection, keys, context menus and dragging belong to the view. `ClipExplorer` and `FileExplorer` in `Skmr.Editor.MotionGraphics.UI` are examples:
 

@@ -64,7 +64,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Sounds
                 var (low, high) = waveform.GetRange(first, Math.Max(first + 1, (int)Math.Floor(scale.ToFrame(x + 1) * partsPerPosition)));
                 var top = middle - Math.Min(1, high) * height;
                 var bottom = middle - Math.Max(-1, low) * height;
-                if (bottom - top > 0) context.FillRectangle(Palette.Accent, new Rect(x, top, 1, Math.Max(1, bottom - top)));
+                if (bottom - top > 0) context.FillRectangle(Palette.SoundAccent, new Rect(x, top, 1, Math.Max(1, bottom - top)));
             }
         }
     }

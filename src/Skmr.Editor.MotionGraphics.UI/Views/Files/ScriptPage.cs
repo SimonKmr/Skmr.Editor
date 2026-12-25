@@ -53,8 +53,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
             var edit = Palette.CreateButton("Edit text", "Small changes, the file in the folder stays as it is", () => { });
             edit.Click += (_, _) => ShowEditor(!text.IsVisible);
             var use = Palette.CreateButton("Use this script", "Makes it the script of the project", Use);
-            use.Background = Palette.Accent;
-            use.Foreground = Palette.Track;
+            Palette.SetAccent(use);
             edit.Background = Palette.Item;
 
             Background = Palette.Border;
