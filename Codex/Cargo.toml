@@ -1,0 +1,18 @@
+[workspace]
+resolver = "2"
+members = ["common", "hevc", "vp8", "vp9"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+
+[profile.release]
+debug = 1
+
+# Decoding a picture without optimizations takes too long for tests
+[profile.test]
+opt-level = 3
+
+[profile.dev]
+opt-level = 2
