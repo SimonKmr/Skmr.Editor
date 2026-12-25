@@ -33,15 +33,37 @@ namespace Skmr.Editor.UI.Components.Explorer
 
         private class SectionRows(IExplorerSection section)
         {
+            private (string, string?, string?, string?) header = GetHeader(section);
+
             public IExplorerSection Section => section;
-            public Node Root { get; } = new(section.Name, section: section) { IsExpanded = true };
             public IReadOnlyList<IExplorerItem>? Items { get; set; }
 
-            /// <summary>The folders without a search, they are kept because the user opened some of them</summary>
-            public Dictionary<IExplorerItem, Node?> AllFolders { get; } = [];
+            /// <summary>Without a search, they are kept because the user opened and closed some of them</summary>
+            public Rows All { get; private set; } = new(section, true);
 
-            /// <summary>The folders with results of the current search</summary>
-            public Dictionary<IExplorerItem, Node?> FoundFolders { get; } = [];
+            /// <summary>With the results of the current search</summary>
+            public Rows Found { get; set; } = new(section, true);
+
+            /// <returns>true if the heading changed</returns>
+            public bool UpdateHeader()
+            {
+                if (header == GetHeader(section)) return false;
+                header = GetHeader(section);
+                All = new(section, All.Root.IsExpanded);
+                Found = new(section, Found.Root.IsExpanded);
+                return true;
+            }
+
+            private static (string, string?, string?, string?) GetHeader(IExplorerSection section)
+                => (section.Name, section.ToolTip, section.Command?.Name, section.Command?.ToolTip);
+        }
+
+        private class Rows(IExplorerSection section, bool isExpanded)
+        {
+            public Node Root { get; } = new(section.Name, section: section) { IsExpanded = isExpanded };
+
+            /// <summary>The ones directly in the section, null if nothing in it is shown</summary>
+            public Dictionary<IExplorerItem, Node?> Folders { get; } = [];
         }
 
         private readonly IExplorer explorer;
@@ -52,8 +74,11 @@ namespace Skmr.Editor.UI.Components.Explorer
         private bool isUpdating;
 
         public bool IsEmpty => roots.Count == 0;
-        public bool IsSelectionVisible => tree.SelectedItem is Node { IsFolder: false } node && explorer.IsSelected(node.Item!);
+        public bool IsSelectionVisible => HasSelection && roots.Any(x => Contains(x, (Node)tree.SelectedItem!, onlyExpanded: true));
         public bool IsFolderFocused => tree.SelectedItem is Node { IsFolder: true } && tree.IsKeyboardFocusWithin;
+
+        /// <summary>The selected row shows the selected item, but its folder can be closed.</summary>
+        private bool HasSelection => tree.SelectedItem is Node { IsFolder: false } node && explorer.IsSelected(node.Item!);
 
         public RowLayout(IExplorer explorer, SearchBar search)
         {
@@ -77,14 +102,16 @@ namespace Skmr.Editor.UI.Components.Explorer
             tree.SelectionChanged += (_, _) =>
             {
                 // The event is also raised by another click on the same row
-                if (!isUpdating && tree.SelectedItem is Node { IsFolder: false } node && !explorer.IsSelected(node.Item!)) explorer.Select(node.Item!);
+                if (isUpdating || tree.SelectedItem is not Node { IsFolder: false } node || explorer.IsSelected(node.Item!)) return;
+                explorer.Select(node.Item!);
+                // The rows can be updated meanwhile, and the same item can be in another row
+                if (tree.SelectedItem != node && explorer.IsSelected(node.Item!) && roots.Any(x => Contains(x, node))) SelectRow(node);
             };
-            object? pressed = null;
-            tree.AddHandler(PointerPressedEvent, (_, _) => pressed = tree.SelectedItem, RoutingStrategies.Tunnel);
+            var wasSelected = false;
+            tree.AddHandler(PointerPressedEvent, (_, e) => wasSelected = GetNode(e) is { IsFolder: false } node && explorer.IsSelected(node.Item!), RoutingStrategies.Tunnel);
             tree.Tapped += (_, e) =>
             {
-                // It was selected before the click
-                if (tree.SelectedItem == pressed && IsSelectedRow(e)) explorer.SelectAgain(((Node)tree.SelectedItem!).Item!);
+                if (wasSelected && IsSelectedRow(e)) explorer.SelectAgain(((Node)tree.SelectedItem!).Item!);
             };
             tree.DoubleTapped += (_, e) =>
             {
@@ -98,36 +125,49 @@ namespace Skmr.Editor.UI.Components.Explorer
         }
 
         // Not the arrow of a folder, for example
-        private bool IsSelectedRow(TappedEventArgs e)
-            => IsSelectionVisible && (e.Source as Visual)?.FindAncestorOfType<TreeViewItem>(includeSelf: true)?.DataContext == tree.SelectedItem;
+        private bool IsSelectedRow(RoutedEventArgs e) => HasSelection && GetNode(e) == tree.SelectedItem;
+
+        private static Node? GetNode(RoutedEventArgs e) => (e.Source as Visual)?.FindAncestorOfType<TreeViewItem>(includeSelf: true)?.DataContext as Node;
+
+        private static bool Contains(Node node, Node searched, bool onlyExpanded = false)
+            => node == searched || (!onlyExpanded || node.IsExpanded) && node.Children.Any(x => Contains(x, searched, onlyExpanded));
 
         public void Update(bool isSearch)
         {
-            KeepFocus();
-            isUpdating = true;
-            // The rows of the folders are created again
-            var isRebuilt = isSearch;
             var old = sections;
             sections = [.. explorer.Sections.Select(x => old.FirstOrDefault(y => y.Section.Equals(x)) ?? new SectionRows(x))];
+            // The rows of the folders are created again
+            var isRebuilt = isSearch || !sections.SequenceEqual(old);
+            var isChanged = isRebuilt;
             foreach (var section in sections)
             {
-                if (isSearch) section.FoundFolders.Clear();
+                // Its heading is open, even if the user closed the one with all items
+                if (isSearch) section.Found = new(section.Section, true);
+                if (section.UpdateHeader()) isRebuilt = isChanged = true;
                 if (section.Section.Items == section.Items) continue;
+                isChanged = true;
                 section.Items = section.Section.Items;
-                isRebuilt |= section.AllFolders.Count > 0 || section.Items.Any(x => x.Category is null);
-                section.AllFolders.Clear();
-                section.FoundFolders.Clear();
+                isRebuilt |= section.All.Folders.Count > 0 || section.Items.Any(x => x.Category is null);
+                section.All.Folders.Clear();
+                section.Found.Folders.Clear();
             }
+            // For example only the error, the selection can be about to change then
+            if (!isChanged) return;
 
-            var children = sections.Select(CreateChildren).ToArray();
+            KeepFocus();
+            isUpdating = true;
+            var rows = sections.Select(x => search.IsFiltering ? x.Found : x.All).ToArray();
+            var children = sections.Zip(rows, CreateChildren).ToArray();
             if (isRebuilt)
             {
                 tree.SelectedItem = null;
                 // Shows where the selected item is, the arrow keys go on from there
                 children.SelectMany(x => x).FirstOrDefault(Expand);
             }
-            for (int i = 0; i < sections.Count; i++) Replace(sections[i].Root.Children, children[i]);
-            Replace(roots, [.. sections.Where(x => x.Root.Children.Count > 0 || x.Section.IsVisibleWhenEmpty && !search.IsFiltering).Select(x => x.Root)]);
+            for (int i = 0; i < sections.Count; i++) Replace(rows[i].Root.Children, children[i]);
+            Replace(roots, [.. rows.Select(x => x.Root).Where(x => x.Children.Count > 0 || x.Section!.IsVisibleWhenEmpty && !search.IsFiltering)]);
+            // The tree keeps rows selected that were removed
+            if (tree.SelectedItem is Node selected && !roots.Any(x => Contains(x, selected))) tree.SelectedItem = null;
             isUpdating = false;
             UpdateSelection();
         }
@@ -152,10 +192,12 @@ namespace Skmr.Editor.UI.Components.Explorer
             return node.Children.Any(Expand) && (node.IsExpanded = true);
         }
 
-        private List<Node> CreateChildren(SectionRows section)
+        private List<Node> CreateChildren(SectionRows section, Rows rows)
         {
-            var folders = search.IsFiltering ? section.FoundFolders : section.AllFolders;
-            var oldNodes = section.Root.Children.Where(x => !x.IsFolder).DistinctBy(x => x.Item!).ToDictionary(x => x.Item!);
+            var folders = rows.Folders;
+            // Equal items need different nodes
+            var used = new HashSet<Node>();
+            var oldNodes = rows.Root.Children.Where(x => !x.IsFolder).DistinctBy(x => x.Item!).ToDictionary(x => x.Item!);
             var isExpanded = search.IsFiltering && Count(section.Items!) <= MaximumItems;
 
             List<Node> Create(IReadOnlyList<IExplorerItem> items, bool isRoot)
@@ -169,12 +211,12 @@ namespace Skmr.Editor.UI.Components.Explorer
                         if (IsFound(item) && ++count <= MaximumItems) result.Add(isRoot && oldNodes.Remove(item, out var old) ? old : new Node(item.Name, item));
                         continue;
                     }
-                    if (!isRoot || !folders.TryGetValue(item, out var folder))
+                    if (!isRoot || !folders.TryGetValue(item, out var folder) || folder is not null && !used.Add(folder))
                     {
                         folder = new Node(item.Name, item) { IsExpanded = isExpanded };
                         foreach (var child in Create(item.Items, isRoot: false)) folder.Children.Add(child);
                         if (folder.Children.Count == 0) folder = null;
-                        if (isRoot) folders[item] = folder;
+                        if (isRoot && folders.TryAdd(item, folder) && folder is not null) used.Add(folder);
                     }
                     if (folder is not null) result.Add(folder);
                 }
@@ -214,7 +256,7 @@ namespace Skmr.Editor.UI.Components.Explorer
             {
                 // The selected item can be hidden by the search
                 var row = tree.SelectedItem is object selected ? tree.TreeContainerFromItem(selected) : null;
-                row ??= roots.Count > 0 ? tree.TreeContainerFromItem(roots[0]) : null;
+                if (row?.IsEffectivelyVisible != true) row = roots.Count > 0 ? tree.TreeContainerFromItem(roots[0]) : null;
                 if (row is not null) row.Focus();
                 else search.FocusText();
             }, DispatcherPriority.Loaded);
@@ -223,9 +265,13 @@ namespace Skmr.Editor.UI.Components.Explorer
         // The same item can be there several times, the selected one of them stays selected
         private void UpdateSelection()
         {
-            if (IsSelectionVisible) return;
+            if (!HasSelection) SelectRow(roots.Select(Find).FirstOrDefault(x => x is not null));
+        }
+
+        private void SelectRow(Node? node)
+        {
             isUpdating = true;
-            tree.SelectedItem = roots.Select(Find).FirstOrDefault(x => x is not null);
+            tree.SelectedItem = node;
             isUpdating = false;
         }
 
@@ -242,7 +288,7 @@ namespace Skmr.Editor.UI.Components.Explorer
             var row = new DockPanel { Background = Brushes.Transparent };
             if (section.Command is { } command)
             {
-                var button = Palette.CreateButton(command.Name, command.ToolTip, command.Run);
+                var button = Palette.CreateButton(command.Name, command.ToolTip, () => section.Command?.Run());
                 DockPanel.SetDock(button, Dock.Right);
                 row.Children.Add(button);
             }

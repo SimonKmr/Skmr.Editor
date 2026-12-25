@@ -145,7 +145,8 @@ namespace Skmr.Editor.UI.Components.Explorer
         {
             pressed = null;
             drag = null;
-            if (ghost is not null) AdornerLayer.GetAdornerLayer(this)?.Children.Remove(ghost);
+            // The tile itself can already be removed
+            if (ghost?.Parent is Panel layer) layer.Children.Remove(ghost);
             ghost = null;
         }
 
