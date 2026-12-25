@@ -13,7 +13,7 @@ Building blocks for user interfaces with [Avalonia](https://avaloniaui.net). The
 
 A program calls `EditorTheme.Apply(application)` when it starts, so that all controls have the same colors. The [style guide](STYLEGUIDE.md) shows them and describes when to use which one.
 
-An explorer only describes its content. Searching, folders, selection, keys, context menus and dragging belong to the view. `ClipExplorer` and `FileExplorer` in `Skmr.Editor.MotionGraphics.UI` are examples:
+An explorer only describes its content. Searching, folders, selection, keys, context menus and dragging belong to the view. `ClipExplorer` and `FileExplorer` in `Skmr.Editor.App` are examples:
 
 ```csharp
 var category = new ExplorerCategory("Videos", "M2,3 H18 V17 H2 Z");     // one object for each kind, everywhere
@@ -38,4 +38,4 @@ window.Content = editor.View;
 
 `MarkdownParser` reads headings, paragraphs, lists, tasks, quotes, code and dividers. Tables and pictures remain normal text, and links can not be clicked yet.
 
-Everything that belongs to a certain kind of content stays in the program, for example the rows for layers, keyframes and curves in `Skmr.Editor.MotionGraphics.UI`.
+Everything that belongs to a certain kind of content stays in the program, for example the rows for layers, keyframes and curves in `Skmr.Editor.App`.

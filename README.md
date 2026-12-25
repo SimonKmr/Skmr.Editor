@@ -38,11 +38,9 @@ The director decides how a video is put together. It only knows the result of th
 
 `samples/AnalyzerSample` shows how both work together.
 
-## MotionGraphics
+## App
 
-### UI
-
-A graphical editor for motion graphics with a preview, a timeline and video export. More about it in its [README](src/Skmr.Editor.MotionGraphics.UI/README.md). Its generic parts, such as the timeline, are in [Skmr.Editor.UI.Components](src/Skmr.Editor.UI.Components/README.md).
+The graphical editor: files, motion graphics, voice recording, director, cutting and video export. More about it in its [README](src/Skmr.Editor.App/README.md). Its generic parts, such as the timeline, are in [Skmr.Editor.UI.Components](src/Skmr.Editor.UI.Components/README.md).
 
 ## Images
 
