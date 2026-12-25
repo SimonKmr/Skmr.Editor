@@ -12,7 +12,7 @@ This will also be extendet for simple tasks to adjust the images like intrapolat
 
 The analyzer should be used to gain further information from the imagedata itself. Tasks are to alter images to detect certain parts of images. For this tasks EMGU CV is used.
 
-It is divided into the namespaces `Video` for pictures and videos, and `Text` for scripts, which are divided into headings, passages and files. `Audio` will follow.
+It is divided into the namespaces `Video` for pictures and videos, and `Audio` for the sound of videos and recordings, and `Text` for scripts, which are divided into headings, passages and files.
 
 The second part of the analyzer is machine learning. We inted to use Keras to create modles that are trained. This should help to categorize clips more effective into categories like games. Also it would allow us to detect certain objects inside a image.
 
@@ -24,6 +24,7 @@ The structure already exists, most of the detection logic will follow later:
 |---|---|---|
 | Supply the pictures of a video as RGB | `VideoScanner` of the engine | `IFrameProcessor`, everything that wants to receive the pictures |
 | Collect what is visible in the pictures | `FeatureExtractor` | `IVision` for things at a position (health bars), `IMeasurement` for the whole picture (motion) |
+| Describe the sound | `SoundExtractor` | `ISoundMeasurement` for the sound of every picture (loudness) |
 | Keep the result | `VideoAnalysis`, can be saved as JSON | |
 
 The analyzer only describes what is in a video. What happens with it is decided by the director.

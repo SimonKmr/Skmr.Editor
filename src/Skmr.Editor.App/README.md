@@ -99,7 +99,7 @@ A template is a composition in which `{text}` and `{picture}` are replaced by th
 ### Videos
 ![Videos](Images/Videos.png)
 
-`Analyze` measures the motion of a video, and searches for features such as health bars if a game is selected with `Search features of`. The videos are analyzed one after the other and the editor can be used meanwhile. The result is saved next to the video as `<video>.analysis.json`, `samples/AnalyzerSample` uses the same file.
+`Analyze` measures the motion and the loudness of a video, and searches for features such as health bars if a game is selected with `Search features of`. The videos are analyzed one after the other and the editor can be used meanwhile. The result is saved next to the video as `<video>.analysis.json`, `samples/AnalyzerSample` uses the same file. Videos that were analyzed before the loudness existed keep working, `Analyze again` adds it. The area Director offers `Analyze` for them as soon as the rules use `Track::Loudness`.
 
 The first track is the sound of the video, if it has any. Below it, the timeline shows every track of the analysis as a curve, with the name that it has in the [rules of the director](../Skmr.Editor.Director/RULES.md). The highest value of each curve reaches the upper end of its row, the number next to the name is the value at the playhead.
 

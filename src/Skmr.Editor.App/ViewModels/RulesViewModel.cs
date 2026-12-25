@@ -1,4 +1,5 @@
-﻿using Skmr.Editor.Analyzer.Video;
+﻿using Skmr.Editor.Analyzer.Audio;
+using Skmr.Editor.Analyzer.Video;
 using Skmr.Editor.App.Directing;
 using Skmr.Editor.App.Models;
 using Skmr.Editor.Data.Analysis;
@@ -19,7 +20,7 @@ namespace Skmr.Editor.App.ViewModels
         public const string Extension = "rules";
 
         // Every analysis contains it, therefore the rules are also right before the first one
-        private static readonly DataInfo motion = new(Motion.MeasurementName, DataKind.Measurement);
+        private static readonly DataInfo[] measurements = [new(Motion.MeasurementName, DataKind.Measurement), new(Loudness.MeasurementName, DataKind.Measurement)];
 
         private readonly DocumentViewModel document;
         private readonly VideosViewModel videos;
@@ -40,7 +41,7 @@ namespace Skmr.Editor.App.ViewModels
         public RuleFile? Valid { get; private set; }
 
         /// <summary>What can be used in the rules</summary>
-        public IReadOnlyList<DataInfo> Data { get; private set; } = [motion];
+        public IReadOnlyList<DataInfo> Data { get; private set; } = measurements;
 
         /// <summary>Name of a preset or path of a file</summary>
         public string Source => Plan.Rules.Source;
@@ -95,7 +96,7 @@ namespace Skmr.Editor.App.ViewModels
             foreach (var video in videos.Videos) analyses[video] = video.Analysis;
             foreach (var video in results.Keys.Where(x => !analyses.ContainsKey(x)).ToArray()) results.Remove(video);
 
-            DataInfo[] data = [.. videos.Videos.SelectMany(x => x.Analysis?.Data ?? []).Prepend(motion).Distinct()];
+            DataInfo[] data = [.. measurements.Union(videos.Videos.SelectMany(x => x.Analysis?.Data ?? []))];
             if (!data.SequenceEqual(Data))
             {
                 Data = data;
@@ -105,6 +106,10 @@ namespace Skmr.Editor.App.ViewModels
             Changed?.Invoke();
             ResultsChanged?.Invoke();
         }
+
+        /// <summary>The rules need something that did not exist yet when the video was analyzed</summary>
+        public bool IsOutdated(VideoViewModel video) => video.Analysis is { } analysis
+            && measurements.Any(x => !analysis.Data.Contains(x) && File.Text.Contains(RuleInsert.GetText(x), StringComparison.Ordinal));
 
         private void Parse()
         {

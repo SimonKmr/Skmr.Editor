@@ -1,4 +1,5 @@
-﻿using Skmr.Editor.Analyzer.Video;
+﻿using Skmr.Editor.Analyzer.Audio;
+using Skmr.Editor.Analyzer.Video;
 using Skmr.Editor.Data.Analysis;
 using Skmr.Editor.Engine.Audio;
 using Skmr.Editor.Engine.Video;
@@ -22,6 +23,9 @@ namespace Skmr.Editor.App.ViewModels
     public class VideosViewModel
     {
         private static readonly TimeSpan analysisInterval = TimeSpan.FromSeconds(0.2);
+
+        // Of the progress, the sound is much faster
+        private const double PictureShare = 0.95;
 
         private readonly FilesViewModel files;
 
@@ -259,7 +263,8 @@ namespace Skmr.Editor.App.ViewModels
                 var (analysis, tracks) = await Task.Run(() =>
                 {
                     IVision[] visions = game.Create is null ? [] : [game.Create()];
-                    var result = FeatureExtractor.Analyze(VideoFile.Open(video.Path), visions, [new Motion()], analysisInterval, progress, token);
+                    var result = FeatureExtractor.Analyze(VideoFile.Open(video.Path), visions, [new Motion()], analysisInterval, new PartialProgress(progress, 0, PictureShare), token);
+                    result = SoundExtractor.Analyze(result, OpenSound(video.Path), [new Loudness()], new PartialProgress(progress, PictureShare, 1), token);
                     return (result, VideoViewModel.CreateTracks(result));
                 });
                 video.SetAnalysis(analysis, tracks);
@@ -272,6 +277,24 @@ namespace Skmr.Editor.App.ViewModels
                 video.AnalysisError = "The analysis failed: " + e.GetBaseException().Message;
             }
             video.State = AnalysisState.None;
+        }
+
+        // The page of the video shows why, the pictures can still be used
+        private static AudioFile? OpenSound(string path)
+        {
+            try
+            {
+                return AudioFile.Open(path);
+            }
+            catch (Exception e) when (e is NotSupportedException or InvalidDataException)
+            {
+                return null;
+            }
+        }
+
+        private class PartialProgress(IProgress<double> whole, double start, double end) : IProgress<double>
+        {
+            public void Report(double value) => whole.Report(start + (end - start) * value);
         }
 
         // It can still be used until the program is closed
