@@ -20,11 +20,14 @@
         /// <summary>Four characters that identify the codec, for example "avc1"</summary>
         public string SampleEntry { get; internal set; } = "";
 
-        /// <summary>Codec configuration, for H.264 the content of avcC, for AAC the AudioSpecificConfig. Empty for other codecs.</summary>
+        /// <summary>Codec configuration, for H.264 and H.265 the content of avcC and hvcC, for AAC the AudioSpecificConfig. Empty for other codecs.</summary>
         public byte[] Configuration { get; internal set; } = [];
 
         /// <summary>How far the pictures have to be turned clockwise to display them, 0, 90, 180 or 270 degrees</summary>
         public int Rotation { get; internal set; }
+
+        /// <summary>Only for videos</summary>
+        public VideoColor Color { get; internal set; } = new();
 
         /// <summary>In the order in which they have to be decoded</summary>
         public IReadOnlyList<Mp4Frame> Frames { get; internal set; } = [];

@@ -180,6 +180,7 @@ namespace Skmr.Editor.Engine.Containers.Mkv
                         {
                             if (x.Id == ElementId.PixelWidth) track.Width = (int)reader.ReadUInt(x);
                             if (x.Id == ElementId.PixelHeight) track.Height = (int)reader.ReadUInt(x);
+                            if (x.Id == ElementId.Colour) track.Color = ReadColor(x);
                         }
                         break;
                     case ElementId.Audio:
@@ -200,6 +201,17 @@ namespace Skmr.Editor.Engine.Containers.Mkv
                 }
             }
             return track;
+        }
+
+        private VideoColor ReadColor(EbmlElement parent)
+        {
+            var color = new VideoColor();
+            foreach (var x in reader.ReadChildren(parent))
+            {
+                if (x.Id == ElementId.TransferCharacteristics) color = color with { Transfer = (int)reader.ReadUInt(x) };
+                if (x.Id == ElementId.MatrixCoefficients) color = color with { Matrix = (int)reader.ReadUInt(x) };
+            }
+            return color;
         }
 
         private MkvTrack.ContentEncoding ReadContentEncoding(EbmlElement parent)

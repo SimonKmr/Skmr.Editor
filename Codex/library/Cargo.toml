@@ -1,0 +1,16 @@
+[package]
+name = "codex-library"
+description = "All decoders as a library for other languages"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "codex"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+codex-common = { path = "../common" }
+codex-hevc = { path = "../hevc" }
+codex-vp8 = { path = "../vp8" }
+codex-vp9 = { path = "../vp9" }

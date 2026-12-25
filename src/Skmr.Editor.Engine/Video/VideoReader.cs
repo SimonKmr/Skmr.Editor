@@ -1,5 +1,4 @@
 ﻿using Skmr.Editor.Engine.Codecs;
-using Skmr.Editor.Engine.Codecs.Decoders;
 
 namespace Skmr.Editor.Engine.Video
 {
@@ -9,7 +8,7 @@ namespace Skmr.Editor.Engine.Video
     /// </summary>
     public class VideoReader : IDisposable
     {
-        private OpenH264Dec? decoder;
+        private IPictureDecoder? decoder;
         private int nextDecodingIndex;
         private bool hasPicture;
         private DecodedPicture current;
@@ -20,6 +19,7 @@ namespace Skmr.Editor.Engine.Video
         private readonly SortedList<int, DecodedPicture> earlyPictures = [];
         private DecodedPicture unusedPicture;
         private int nextIndex;
+        private InvalidDataException? readingError;
 
         public VideoFile File { get; }
 
@@ -71,10 +71,11 @@ namespace Skmr.Editor.Engine.Video
 
             decoder?.Dispose();
             decoder = null;
-            decoder = new OpenH264Dec();
+            decoder = File.CreateDecoder();
             nextDecodingIndex = File.GetStart(index);
             nextIndex = nextDecodingIndex == 0 ? 0 : File.GetDisplayIndex(nextDecodingIndex);
             earlyPictures.Clear();
+            readingError = null;
             CurrentIndex = -1;
         }
 
@@ -84,19 +85,11 @@ namespace Skmr.Editor.Engine.Video
         /// <returns>False at the end of the video</returns>
         public bool TryReadNext(out DecodedPicture picture)
         {
-            decoder ??= new OpenH264Dec();
+            decoder ??= File.CreateDecoder();
 
             while (earlyPictures.Count == 0 || earlyPictures.Keys[0] != nextIndex && earlyPictures.Count < MaximumEarlyPictures)
             {
-                try
-                {
-                    if (!TryDecodeNext(out picture)) break;
-                }
-                catch (InvalidDataException) when (earlyPictures.Count > 0)
-                {
-                    // The file is incomplete, but these pictures are not
-                    break;
-                }
+                if (!TryDecodeNext(out picture)) break;
 
                 hasPicture = true;
                 picture = picture with { Rotation = File.Rotation };
@@ -120,6 +113,7 @@ namespace Skmr.Editor.Engine.Video
             }
 
             picture = default;
+            if (readingError is not null) throw new InvalidDataException(readingError.Message, readingError);
             if (!hasPicture) throw new InvalidDataException($"The video could not be decoded (error {decoder.Errors:X})");
             return false;
         }
@@ -127,10 +121,18 @@ namespace Skmr.Editor.Engine.Video
         // Not in the order in which they are displayed
         private bool TryDecodeNext(out DecodedPicture picture)
         {
-            while (nextDecodingIndex < File.FrameCount)
+            while (nextDecodingIndex < File.EncodedFrameCount && readingError is null)
             {
                 var index = nextDecodingIndex++;
-                if (decoder!.TryDecode(File.Read(index), index, out picture)) return true;
+                try
+                {
+                    if (decoder!.TryDecode(File.Read(index), index, out picture)) return true;
+                }
+                catch (InvalidDataException e)
+                {
+                    // The file is incomplete, but the pictures in the decoder are not
+                    readingError = e;
+                }
             }
             return decoder!.TryFlush(out picture);
         }

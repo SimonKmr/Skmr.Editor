@@ -165,7 +165,24 @@ namespace Skmr.Editor.Engine.Containers.Mp4
 
             if (track.IsAudio) track.Configuration = ReadAudioConfiguration(entry);
             if (!track.IsVideo || entry.Length < atomHeader + videoFields) return;
-            track.Configuration = Find(entry[(atomHeader + videoFields)..], "avcC").ToArray();
+            var children = entry[(atomHeader + videoFields)..];
+            var configuration = Find(children, "avcC");
+            track.Configuration = (configuration.IsEmpty ? Find(children, "hvcC") : configuration).ToArray();
+            track.Color = ReadColor(children);
+        }
+
+        private static VideoColor ReadColor(ReadOnlySpan<byte> children)
+        {
+            // Type, primaries, transfer and matrix. Other types contain a profile.
+            var color = Find(children, "colr");
+            if (color.Length >= 10 && Encoding.ASCII.GetString(color[..4]) is "nclx" or "nclc")
+            {
+                return new VideoColor(BinaryPrimitives.ReadUInt16BigEndian(color[6..]), BinaryPrimitives.ReadUInt16BigEndian(color[8..]));
+            }
+
+            // Version, profile, level, bits, primaries, transfer and matrix
+            var vp9 = Find(children, "vpcC");
+            return vp9.Length >= 10 ? new VideoColor(vp9[8], vp9[9]) : new VideoColor();
         }
 
         private static byte[] ReadAudioConfiguration(ReadOnlySpan<byte> entry)

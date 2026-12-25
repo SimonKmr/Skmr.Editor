@@ -1,21 +1,18 @@
 ﻿using Skmr.Editor.Engine.Bitstreams.H264;
 using Skmr.Editor.Engine.Codecs;
+using Skmr.Editor.Engine.Codecs.Decoders;
 
 namespace Skmr.Editor.Engine.Video
 {
     /// <summary>
     /// The configuration of H.264 in MP4 and Matroska (AVCDecoderConfigurationRecord). Converts frames to the form that decoders need.
     /// </summary>
-    internal class H264Configuration
+    internal class H264Configuration : VideoConfiguration
     {
         private static readonly byte[] startCode = [0, 0, 0, 1];
 
         private readonly int lengthSize;
         private readonly byte[] parameterSets;
-
-        public int Width { get; }
-        public int Height { get; }
-        public ColorFormat ColorFormat { get; }
 
         public H264Configuration(byte[] data)
         {
@@ -43,10 +40,12 @@ namespace Skmr.Editor.Engine.Video
 
             Width = parameters.Width;
             Height = parameters.Height;
-            ColorFormat = new ColorFormat(GetMatrix(parameters), parameters.IsFullRange);
+            ColorFormat = new ColorFormat(ColorFormat.GetMatrix(parameters.MatrixCoefficients, parameters.Height), parameters.IsFullRange);
         }
 
-        public byte[] ToAnnexB(byte[] frame, bool isKeyFrame)
+        public override IPictureDecoder CreateDecoder() => new OpenH264Dec();
+
+        public override byte[] Convert(byte[] frame, bool isKeyFrame)
         {
             var result = new MemoryStream(frame.Length + parameterSets.Length + 32);
             if (isKeyFrame) result.Write(parameterSets);
@@ -58,19 +57,10 @@ namespace Skmr.Editor.Engine.Video
             return result.ToArray();
         }
 
-        public bool IsInstantRefresh(byte[] frame)
+        public override bool IsEntryPoint(byte[] frame)
         {
             return NalUnit.SplitByLength(frame, lengthSize).Any(x => x.Type == NalUnit.InstantRefresh);
         }
-
-        // Videos without this information usually follow the rule of players: HD uses BT.709
-        private static ColorMatrix GetMatrix(SequenceParameters parameters) => parameters.MatrixCoefficients switch
-        {
-            1 => ColorMatrix.Bt709,
-            4 or 5 or 6 => ColorMatrix.Bt601,
-            9 or 10 => ColorMatrix.Bt2020,
-            _ => parameters.Height >= 720 ? ColorMatrix.Bt709 : ColorMatrix.Bt601,
-        };
 
         private static List<byte[]> ReadUnits(byte[] data, ref int position, int count)
         {
