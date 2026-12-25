@@ -14,7 +14,7 @@ namespace Skmr.Editor.App.Views.Timeline.Composition
     internal class LayerDrag : ITimelineDrag
     {
         private readonly MainViewModel vm;
-        private readonly LayerOrder order;
+        private readonly RowOrder order;
         private readonly Layer layer;
         private readonly LayerPart part;
         private readonly Point pressed;
@@ -25,7 +25,7 @@ namespace Skmr.Editor.App.Views.Timeline.Composition
 
         public int? ShownPosition => !isMoved ? null : part == LayerPart.End ? layer.End : layer.Start;
 
-        public LayerDrag(MainViewModel vm, LayerOrder order, Layer layer, LayerPart part, TimelinePointer pointer)
+        public LayerDrag(MainViewModel vm, RowOrder order, Layer layer, LayerPart part, TimelinePointer pointer)
         {
             this.vm = vm;
             this.order = order;
@@ -41,9 +41,9 @@ namespace Skmr.Editor.App.Views.Timeline.Composition
             var distance = pointer.Point - pressed;
             if (part == LayerPart.Whole && !isMoved && !isOrdering && Math.Abs(distance.Y) > Math.Abs(distance.X))
             {
-                if (Math.Abs(distance.Y) < LayerOrder.DragThreshold) return;
+                if (Math.Abs(distance.Y) < RowOrder.DragThreshold) return;
                 isOrdering = true;
-                order.Start(layer);
+                order.Start(vm.Document.Project.Layers.IndexOf(layer));
             }
             if (isOrdering)
             {

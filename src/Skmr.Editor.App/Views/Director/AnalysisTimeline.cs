@@ -38,6 +38,10 @@ namespace Skmr.Editor.App.Views.Director
         private readonly Dictionary<string, bool> switched = [];
         private string? waiting;
 
+        // Names of the curves that were moved, all others follow in their own order
+        private readonly List<string> order = [];
+        private readonly RowOrder rowOrder;
+
         private Layer? Clip => vm.SelectedVideo is null ? null : vm.SelectedClip;
         private double Fps => vm.Example.Project.Fps;
 
@@ -53,6 +57,7 @@ namespace Skmr.Editor.App.Views.Director
             ? Math.Clamp((int)((video.VideoStart + (Math.Clamp(vm.Playback.CurrentFrame, clip.Start, clip.End - 1) - clip.Start) / Fps) * PositionsPerSecond), 0, Length - 1) : 0;
 
         public IReadOnlyList<ITimelineRow> Rows { get; private set; } = [];
+        public Control Overlay => rowOrder;
         public event Action<TimelineChange>? Changed;
 
         /// <summary>First the measured ones, then those of the rules</summary>
@@ -71,9 +76,25 @@ namespace Skmr.Editor.App.Views.Director
             Changed?.Invoke(TimelineChange.Rows | TimelineChange.Content);
         }
 
+        private IEnumerable<AnalysisCurve> VisibleCurves => Curves.Where(IsCurveVisible).OrderBy(x => order.IndexOf(x.Name) is >= 0 and var index ? index : int.MaxValue);
+
+        private void MoveCurve(int index, int target)
+        {
+            var names = VisibleCurves.Select(x => x.Name).ToList();
+            var name = names[index];
+            names.RemoveAt(index);
+            names.Insert(target > index ? target - 1 : target, name);
+            // Hidden ones keep their order behind them
+            order.RemoveAll(names.Contains);
+            order.InsertRange(0, names);
+            CreateRows();
+            Changed?.Invoke(TimelineChange.Rows | TimelineChange.Content);
+        }
+
         public AnalysisTimeline(MainViewModel main)
         {
             vm = main.Director;
+            rowOrder = new RowOrder(() => Rows, x => x is GraphRow, _ => false, MoveCurve);
             vm.ExampleChanged += () => Update(TimelineChange.Content);
             vm.Rules.ResultsChanged += () =>
             {
@@ -114,10 +135,12 @@ namespace Skmr.Editor.App.Views.Director
                 if (rules is not { HasScenes: true }) rows.Add(new SceneRow(shown, "Shots", [], isKnown: false));
                 // In the order of the rules, also those that found nothing
                 else foreach (var name in vm.Rules.Valid!.Definitions.Where(x => x.Kind == DefinitionKind.Scene).Select(x => x.Name)) rows.Add(new SceneRow(shown, name, [.. rules.Scenes.Where(x => x.Name == name)]));
-                foreach (var curve in Curves.Where(IsCurveVisible))
+                foreach (var (curve, index) in VisibleCurves.Select((x, i) => (x, i)).ToArray())
                 {
                     var limits = vm.Rules.Valid?.Limits.Where(x => x.Track == curve.Name).DistinctBy(x => x.Variable).ToArray();
-                    rows.Add(new GraphRow(shown, curve.Track, () => Position, curve.IsRule, limits) { Height = CurveHeight });
+                    var row = new GraphRow(shown, curve.Track, () => Position, curve.IsRule, limits) { Height = CurveHeight };
+                    rowOrder.Attach(row.Header, () => index);
+                    rows.Add(row);
                 }
             }
             Rows = rows;

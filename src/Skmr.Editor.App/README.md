@@ -156,7 +156,7 @@ A click on a picture selects it, another one shows everything that can be there 
 
 The explorer contains the material. Without its check mark something is not used anymore, except where it was chosen for a passage. `Analyze` measures a video, afterwards gaps are only filled with the parts that the [rules](#rules) choose. Until then the whole video can be used.
 
-The upper timeline is an example of the video, `Space` plays it. The lower one shows the whole video from which the selected clip comes, with the parts that the rules found, and the curves of the analyzer and of the rules. The buttons above it show or hide the curves. The blue area is the part that is visible, drag it to choose another one. This is possible for the first clip of a passage, the ones after it only fill the rest. The webcam always has to fit to the voice.
+The upper timeline is an example of the video, `Space` plays it. The lower one shows the whole video from which the selected clip comes, with the parts that the rules found, and the curves of the analyzer and of the rules. The buttons above it show or hide the curves, and dragging the name of a curve up or down changes their order. The blue area is the part that is visible, drag it to choose another one. This is possible for the first clip of a passage, the ones after it only fill the rest. The webcam always has to fit to the voice.
 
 `Create video in Nonlinear Editor` replaces the clips of the video. It is a single step for `Undo`, and everything can be edited there afterwards. The plan stays, later changes in the Nonlinear Editor do not affect it.
 
@@ -172,6 +172,10 @@ The plan decides what is shown, the rules which parts of the videos may fill the
 While you write, a list shows what is possible, `Ctrl` + `Space` opens it everywhere. `Enter` or `Tab` takes the selected entry, `Esc` closes the list. `Insert` adds complete lines. Errors are underlined, the first one is explained below the text, and probable typos can be corrected with a click. The example keeps its last state until all errors are gone.
 
 The list above the text contains rules for common cases. The project always contains its own copy, `(changed)` shows that it is different from the original. `Save as…` writes it to a file (`.rules`) for other projects, `Open…` in the list reads one.
+
+![Explanation of a value](Images/Explanation.png)
+
+Hold the mouse above a curve or scene in the lower timeline to see how the result is calculated at this moment: every line of the rules with its current values, what the filters changed, what was measured, and the variables. What excludes the moment is red. If a curve belongs to several scenes, the first one is explained, the others when the mouse is above their own row.
 
 If the rules find nothing in any video, the gaps stay empty. The number next to `scene` becomes orange then, usually the limit has to be moved. A camera on a tripod has a motion of about 1, one in a hand about 3, and most cuts have more than 10.
 

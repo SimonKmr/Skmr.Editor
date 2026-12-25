@@ -57,6 +57,8 @@ namespace Skmr.Editor.App.Views.Timeline.Videos
                 : $"In {track.Share.ToString("P0", CultureInfo.InvariantCulture)} of the pictures, up to {Format(track.Maximum)}";
             Header = new DockPanel
             {
+                // The whole area reacts to the mouse
+                Background = Brushes.Transparent,
                 Children =
                 {
                     value,
