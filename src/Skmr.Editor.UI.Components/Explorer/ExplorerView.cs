@@ -28,7 +28,7 @@ namespace Skmr.Editor.UI.Components.Explorer
 
         public ExplorerView(IExplorer explorer, ExplorerLayout layout)
         {
-            var search = new SearchBar(explorer.Categories) { Margin = new(8, 0, 8, 4) };
+            var search = new SearchBar(explorer) { Margin = new(8, 0, 8, 4) };
             this.layout = layout == ExplorerLayout.Tiles ? new TileLayout(explorer, search) : new RowLayout(explorer, search);
             var list = (Control)this.layout;
 

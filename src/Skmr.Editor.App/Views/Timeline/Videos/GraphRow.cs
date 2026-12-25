@@ -55,10 +55,12 @@ namespace Skmr.Editor.App.Views.Timeline.Videos
             ToolTip.SetTip(value, "At the playhead");
             DockPanel.SetDock(value, Dock.Right);
 
-            var isFeature = track.Info.Kind == DataKind.Feature;
             Name = GetName(track, isRule);
             var description = track.Values.All(x => x is null) ? isRule ? "No values" : "Could not be measured"
-                : !isFeature ? $"Average {Format(track.Average)}, highest {Format(track.Maximum)}"
+                : track.Info.Kind == DataKind.Tag ? "The whole video"
+                : track.Info.Kind == DataKind.Marker ? track.Values.Count(x => x > 0) is var count && count == 1 ? "In 1 picture" : $"In {count} pictures"
+                : track.Info.Kind == DataKind.Segment ? $"In {track.Share.ToString("P0", CultureInfo.InvariantCulture)} of the pictures"
+                : track.Info.Kind != DataKind.Feature ? $"Average {Format(track.Average)}, highest {Format(track.Maximum)}"
                 : track.Maximum == 0 ? "Not found"
                 : $"In {track.Share.ToString("P0", CultureInfo.InvariantCulture)} of the pictures, up to {Format(track.Maximum)}";
             Header = new DockPanel
@@ -114,8 +116,8 @@ namespace Skmr.Editor.App.Views.Timeline.Videos
 
         private double GetY(Rect area, float x) => area.Bottom - Padding - (x - minimum) / range * (area.Height - 2 * Padding);
 
-        // Numbers of features and conditions stay the same until the next picture
-        private bool IsStep => track.Info.Kind == DataKind.Feature || isRule;
+        // Numbers of features, notes and conditions stay the same until the next picture
+        private bool IsStep => track.Info.Kind != DataKind.Measurement || isRule;
 
         /// <summary>Marks the curve at one place.</summary>
         /// <param name="x">Like the position of the mouse</param>

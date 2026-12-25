@@ -34,8 +34,15 @@ namespace Skmr.Editor.App.ViewModels
             };
         }
 
+        public void Show()
+        {
+            if (!IsVisible) Toggle();
+        }
+
         public void Toggle()
         {
+            // Hiding a text box does not complete its input
+            if (IsVisible) document.CompleteInput();
             IsVisible = !IsVisible;
             if (IsVisible) Load(isOther: true);
             VisibilityChanged?.Invoke();

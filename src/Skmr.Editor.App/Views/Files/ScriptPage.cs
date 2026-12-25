@@ -80,7 +80,7 @@ namespace Skmr.Editor.App.Views.Files
                     new Grid
                     {
                         RowDefinitions = new RowDefinitions("*,Auto"),
-                        Children = { side.Row(0), new DetailsView(vm.Details, isBelow: true).Row(1) },
+                        Children = { side.Row(0), new DetailsView(vm.Details, vm.Notes, isBelow: true).Row(1) },
                     }.Col(2),
                 },
             };

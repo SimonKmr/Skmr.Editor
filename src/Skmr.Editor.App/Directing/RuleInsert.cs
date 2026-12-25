@@ -74,7 +74,7 @@ namespace Skmr.Editor.App.Directing
         private static string GetFreeName(RuleFile rules, string name)
         {
             var result = name;
-            for (int i = 2; rules.Definitions.Any(x => x.Name == result); i++) result = name + i;
+            for (int i = 2; RuleFile.IsReserved(result) || rules.Definitions.Any(x => x.Name == result); i++) result = name + i;
             return result;
         }
     }

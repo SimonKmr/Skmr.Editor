@@ -1,4 +1,5 @@
-﻿using System;
+﻿using Skmr.Editor.Data.Notes;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Enumeration;
@@ -15,7 +16,7 @@ namespace Skmr.Editor.App.Files
     }
 
     /// <summary>
-    /// A folder with scripts and the files that belong to them, for example a vault of Obsidian. Nothing in it is changed.
+    /// A folder with scripts and the files that belong to them, for example a vault of Obsidian. Nothing in it is changed, except of the notes that the user adds to a file.
     /// </summary>
     public class SourceFolder
     {
@@ -26,11 +27,16 @@ namespace Skmr.Editor.App.Files
         /// <summary>Only the ones that can be used</summary>
         public IReadOnlyList<SourceFile> Files { get; }
 
+        /// <summary>The paths of all files about which the user wrote something down</summary>
+        public IReadOnlyList<string> Notes { get; }
+
         /// <summary>Reads the names of all files, which takes a moment in large folders.</summary>
         public SourceFolder(string path)
         {
             Path = System.IO.Path.GetFullPath(path);
-            Files = FindFiles(Path).Where(x => x.Kind != FileKind.Other).ToArray();
+            var all = FindFiles(Path).ToArray();
+            Files = all.Where(x => x.Kind != FileKind.Other).ToArray();
+            Notes = all.Select(x => FileNotes.GetFile(x.Path)).OfType<string>().ToArray();
             files = Files.GroupBy(x => GetKey(System.IO.Path.GetFileName(x.Path))).ToDictionary(x => x.Key, x => x.ToList());
         }
 

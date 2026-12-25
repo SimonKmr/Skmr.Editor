@@ -20,6 +20,7 @@ namespace Skmr.Editor.App.ViewModels
         public LayoutsViewModel Layouts { get; }
         public FilesViewModel Files { get; }
         public FileDetailsViewModel Details { get; }
+        public NotesViewModel Notes { get; }
         public ScriptViewModel Script { get; }
         public ScriptBlocksViewModel Blocks { get; }
         public CompositionsViewModel Compositions { get; }
@@ -69,6 +70,7 @@ namespace Skmr.Editor.App.ViewModels
             Layouts = new(Document);
             Files = new(Document);
             Details = new(Document, Files);
+            Notes = new(Document, Files);
             Script = new(Document);
             Blocks = new(Document, Files);
             Compositions = new(Document, Blocks);
@@ -79,12 +81,25 @@ namespace Skmr.Editor.App.ViewModels
             Timeline = new(Document, Playback);
             Keyframes = new(Document, Playback, Layers, Timeline);
             Media = new(Document);
-            Clips = new(Document, Layers, Playback, Media, Blocks);
-            Explorer = new(Document, Files, Media, Blocks);
+            Clips = new(Document, Layers, Playback, Media, Blocks, Notes);
+            Explorer = new(Document, Files, Media, Blocks, Notes);
             Soundbooth = new(Document, Blocks, Media, microphones ?? new WindowsMicrophones(), cameras ?? new WindowsCameras());
-            Director = new(Document, Blocks, Files, Media, Videos);
+            Director = new(Document, Blocks, Files, Media, Videos, Notes);
             Export = new(Document);
             RenderCache = new(Document, Compositions, Playback, Export);
+
+            Notes.TimeRequested += time =>
+            {
+                Videos.GoTo((int)Math.Round(time.TotalSeconds * VideoViewModel.PositionsPerSecond));
+                Sounds.GoTo((int)Math.Round(time.TotalSeconds * SoundViewModel.PositionsPerSecond));
+            };
+            // While a sound is playing several ones can be added without interruption, and named later
+            Notes.Added += () =>
+            {
+                if (!Sounds.IsPlaying) Notes.EditName();
+            };
+            // The name is in the details
+            Notes.NameRequested += Details.Show;
 
             // Last, so that all others already know the restored project
             Document.Restored += old =>

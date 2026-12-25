@@ -325,12 +325,19 @@ namespace Skmr.Editor.App.Views
         // The passage that is being recorded has to stay
         private void Undo()
         {
-            if (!vm.Soundbooth.IsRecording) vm.Document.Undo();
+            if (vm.Soundbooth.IsRecording) return;
+            vm.Document.CompleteInput();
+            // Notes do not belong to the project, they are only undone where they can be seen
+            if (vm.IsVisible(PanelIds.File) && vm.Notes.CanUndo) vm.Notes.Undo();
+            else vm.Document.Undo();
         }
 
         private void Redo()
         {
-            if (!vm.Soundbooth.IsRecording) vm.Document.Redo();
+            if (vm.Soundbooth.IsRecording) return;
+            vm.Document.CompleteInput();
+            if (vm.IsVisible(PanelIds.File) && vm.Notes.CanRedo) vm.Notes.Redo();
+            else vm.Document.Redo();
         }
 
         private Action? GetEditCommand(Key key, bool isShift) => key switch

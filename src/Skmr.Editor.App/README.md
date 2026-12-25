@@ -71,11 +71,39 @@ The upper part of the list contains the files of the project. Drop files or fold
 
 A new kind of file needs a page that implements `IFilePage` and an entry in `FilePanels`.
 
+### Tags, markers and segments
+![Tags, markers and segments](Images/Notes.png)
+
+You can write down what is in a file, and use it later in all other areas:
+
+- **Tags** describe the whole file. Add them in `Details`, several ones are separated by commas. The buttons above the list show only the files with a tag.
+- **Markers** are single moments in a video or sound, **segments** are parts of it. Each has a name, a color and a longer note. Several ones can have the same name, they mean the same then.
+
+| Action | Input |
+|---|---|
+| Add a marker at the playhead | `+ Marker` in `Details` or `M` |
+| Add a segment of 5 seconds at the playhead | `+ Segment` in `Details` |
+| Begin and end a segment at the playhead | `I` and `O` |
+| Draw a segment | Drag at an empty place in the row `Segments` |
+| Move or trim | Drag a marker, a segment or its ends. They snap to each other and to the playhead, not with `Shift` |
+| Edit the name, color and note | Click on it in `Details`, or double click in the timeline. `Enter` closes it again |
+| Delete | `Delete` or `X` while it is selected |
+
+They are saved next to the file as `<file>.notes.json`, the file itself is never changed. Every project that uses the file knows them, and the notes have to be moved together with it. `Undo` also works for them.
+
+| Area | Use |
+|---|---|
+| Nonlinear Editor | Segments are listed behind their file and can be dragged to a track like a file of their own. Markers are visible on the clips. Clips, their ends and fades snap to them, the playhead does with `Shift` |
+| Director | A segment can be chosen for a passage. It is shown until it ends or the passage is over |
+| Rules | `Tag::dog`, `Marker::bark` and `Segment::shaky` are 1 where they apply and 0 everywhere else, see the [rules of the director](../Skmr.Editor.Director/RULES.md#notes) |
+
+The search finds tags, markers and segments as well, everywhere.
+
 | Action | Input |
 |---|---|
 | Move the playhead of a video or a sound | Click or drag in the ruler or below it, arrow keys (`Shift` for whole seconds), `Home`, `End` |
 | Play a sound | `Space` |
-| Remove the opened file from the project | `Delete` |
+| Remove the opened file from the project | `Delete`, for videos and sounds only in the list |
 
 ### Scripts
 ![Script](Images/Script.png)
@@ -152,11 +180,11 @@ Every row of the plan is a passage, every column becomes a track of the video. C
 | Motion graphic | The headings and pictures before the passage, with the templates that are chosen in the area Files |
 | Picture | Videos that are linked before the passage, otherwise the webcam. Gaps are filled with other videos of the project |
 
-A click on a picture selects it, another one shows everything that can be there instead. `Automatic` goes back to the script, `Nothing` leaves the place empty. For motion graphics the text can be changed as well. What fills a gap is dimmed, it can become something else after the next change. If the script is changed, the choices stay with their passages like the takes.
+A click on a picture selects it, another one shows everything that can be there instead, also the [segments](#tags-markers-and-segments) of the videos. The plan keeps the times of a segment, changing it later in Files has no effect on a passage. `Automatic` goes back to the script, `Nothing` leaves the place empty. For motion graphics the text can be changed as well. What fills a gap is dimmed, it can become something else after the next change. If the script is changed, the choices stay with their passages like the takes.
 
 The explorer contains the material. Without its check mark something is not used anymore, except where it was chosen for a passage. `Analyze` measures a video, afterwards gaps are only filled with the parts that the [rules](#rules) choose. Until then the whole video can be used.
 
-The upper timeline is an example of the video, `Space` plays it. The lower one shows the whole video from which the selected clip comes, with the parts that the rules found, and the curves of the analyzer and of the rules. The buttons above it show or hide the curves, and dragging the name of a curve up or down changes their order. The blue area is the part that is visible, drag it to choose another one. This is possible for the first clip of a passage, the ones after it only fill the rest. The webcam always has to fit to the voice.
+The upper timeline is an example of the video, `Space` plays it. The lower one shows the whole video from which the selected clip comes, with the parts that the rules found, and the curves of the analyzer and of the rules. The buttons above it show or hide the curves, `Notes` contains the tags, markers and segments of the video, and dragging the name of a curve up or down changes their order. The blue area is the part that is visible, drag it to choose another one. This is possible for the first clip of a passage, the ones after it only fill the rest. The webcam always has to fit to the voice.
 
 `Create video in Nonlinear Editor` replaces the clips of the video. It is a single step for `Undo`, and everything can be edited there afterwards. The plan stays, later changes in the Nonlinear Editor do not affect it.
 
@@ -169,7 +197,7 @@ The plan decides what is shown, the rules which parts of the videos may fill the
 - A `track` is a curve, the small picture next to it shows how it looks in the selected video. Filters behind `|>` change it.
 - Everything above 0 in a `scene` can be used. Next to it is how many of them were found. Without any scene the whole videos can be used.
 
-While you write, a list shows what is possible, `Ctrl` + `Space` opens it everywhere. `Enter` or `Tab` takes the selected entry, `Esc` closes the list. `Insert` adds complete lines. Errors are underlined, the first one is explained below the text, and probable typos can be corrected with a click. The example keeps its last state until all errors are gone.
+While you write, a list shows what is possible, `Ctrl` + `Space` opens it everywhere. `Enter` or `Tab` takes the selected entry, `Esc` closes the list. `Insert` adds complete lines. Errors are underlined, the first one is explained below the text, and probable typos can be corrected with a click. The example keeps its last state until all errors are gone. A tag, marker or segment that no video has is only a warning, because the rules can also be used in other projects.
 
 The list above the text contains rules for common cases. The project always contains its own copy, `(changed)` shows that it is different from the original. `Save as…` writes it to a file (`.rules`) for other projects, `Open…` in the list reads one.
 
@@ -196,7 +224,7 @@ The bar above the timeline contains the tools. With `Edit` the mouse changes cli
 | Move a clip, also to another track | Drag it, `Alt` + arrow keys for single frames |
 | Trim a clip | Drag its ends |
 | Close the gap when clips are trimmed or deleted | `Ripple` above the timeline or `R`, see below |
-| Snap to other clips and the playhead | `Snap` above the timeline, `Shift` does the opposite while dragging |
+| Snap to other clips, markers and the playhead | `Snap` above the timeline, `Shift` does the opposite while dragging |
 | Fade from one clip to the next one | Drag a clip or its end over the end of its neighbour on the same track. The overlap is as long as the fade, the sounds of videos fade together with their pictures |
 | Fade a clip in or out | Select it and drag the round handles in its upper corners, or enter `Fade in` and `Fade out` in its settings. The tracks below become visible, or black without any. The sound of a video fades with it |
 | Change how a fade looks | Drag the handles of the curve in the settings of the clip, or choose one of the curves above it. The sounds follow the same curve |

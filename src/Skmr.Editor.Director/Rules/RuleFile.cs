@@ -21,6 +21,9 @@ namespace Skmr.Editor.Director.Rules
         /// <summary>In the order of the text. With a problem nothing can be evaluated.</summary>
         public IReadOnlyList<Problem> Problems { get; }
 
+        /// <summary>Names of notes that no video has. They have no effect, but the rules can be evaluated.</summary>
+        public IReadOnlyList<Problem> Warnings { get; }
+
         /// <summary>What can be changed in a UI, in the order of the text</summary>
         public IReadOnlyList<Variable> Variables { get; }
 
@@ -28,6 +31,9 @@ namespace Skmr.Editor.Director.Rules
         public IReadOnlyList<Definition> Definitions { get; }
 
         public IReadOnlyList<Limit> Limits { get; }
+
+        /// <summary>The language needs the word itself</summary>
+        public static bool IsReserved(string name) => Binder.IsReserved(name);
 
         /// <summary>All that exist</summary>
         public static IReadOnlyList<Filter> Filters => Binder.Filters;
@@ -52,13 +58,16 @@ namespace Skmr.Editor.Director.Rules
             tracks = binder.Tracks;
             Limits = binder.Limits;
             Definitions = parser.Definitions;
-            Problems = problems.OrderBy(x => x.Position).Select(x => x with { Length = GetLength(tokens, x.Position) }).ToArray();
+            Problems = Complete(problems);
+            Warnings = Complete(binder.Warnings);
+
+            Problem[] Complete(IEnumerable<Problem> found) => found.OrderBy(x => x.Position).Select(x => x with { Length = GetLength(tokens, x.Position) }).ToArray();
         }
 
         private static int GetLength(IReadOnlyList<Token> tokens, Position position)
             => tokens.FirstOrDefault(x => x.Position == position && x.Kind is not (TokenKind.NewLine or TokenKind.End)) is { } token ? token.End - token.Start : 1;
 
-        /// <param name="data">What the analyzer supplies, everything else is an unknown name</param>
+        /// <param name="data">What the analyzer supplies and what the user wrote down</param>
         public static RuleFile Parse(string text, IReadOnlyList<DataInfo> data) => new(text, data);
 
         /// <summary>Replaces the value of a variable in the text, everything else stays as it is.</summary>

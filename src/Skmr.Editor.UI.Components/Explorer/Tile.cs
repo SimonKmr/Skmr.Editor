@@ -22,6 +22,7 @@ namespace Skmr.Editor.UI.Components.Explorer
         private readonly TextBlock length = new() { FontSize = 9, Foreground = Palette.Text };
         private readonly Border lengthBox;
         private readonly TextBlock name;
+        private readonly Border mark = new() { Width = 8, Height = 8, CornerRadius = new(2), Margin = new(2, 0, 3, 0) };
         private Point? pressed;
         private IExplorerDrag? drag;
         private Control? ghost;
@@ -56,9 +57,9 @@ namespace Skmr.Editor.UI.Components.Explorer
                     Children = { image, lengthBox },
                 },
             };
-            name = new TextBlock { Text = item.Name, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis, Width = PictureWidth, Margin = new(2, 0) };
+            name = new TextBlock { Text = item.Name, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new(2, 0) };
             Background = Brushes.Transparent;
-            Content = new StackPanel { Spacing = 2, Children = { frame, name } };
+            Content = new StackPanel { Spacing = 2, Children = { frame, new DockPanel { Width = PictureWidth + 4, Children = { mark, name } } } };
             ContextMenu = CreateMenu(item);
             Update();
         }
@@ -86,6 +87,8 @@ namespace Skmr.Editor.UI.Components.Explorer
             image.Source = details.Picture;
             length.Text = details.Length;
             lengthBox.IsVisible = details.Length is not null;
+            mark.Background = details.Mark;
+            mark.IsVisible = details.Mark is not null;
             name.Foreground = details.HasProblem ? Palette.Error : Palette.Text;
             ToolTip.SetTip(this, details.ToolTip ?? Item.Name);
         }

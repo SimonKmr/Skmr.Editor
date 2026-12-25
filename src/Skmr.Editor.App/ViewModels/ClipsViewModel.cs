@@ -3,10 +3,12 @@ using Skmr.Editor.MotionGraphics.Elements;
 using Skmr.Editor.App.Files;
 using Skmr.Editor.App.Models;
 using Skmr.Editor.App.Sound;
+using Skmr.Editor.Data.Notes;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using VideoElement = Skmr.Editor.MotionGraphics.Elements.Video;
 
 namespace Skmr.Editor.App.ViewModels
@@ -24,7 +26,7 @@ namespace Skmr.Editor.App.ViewModels
     /// The clips of the video and their tracks. A clip is a layer that belongs to a track. Clips that overlap on it fade into each other, the others can fade in and out.
     /// The selected clip is the selected layer.
     /// </summary>
-    public class ClipsViewModel(DocumentViewModel document, LayersViewModel layers, PlaybackViewModel playback, MediaViewModel media, ScriptBlocksViewModel blocks)
+    public class ClipsViewModel(DocumentViewModel document, LayersViewModel layers, PlaybackViewModel playback, MediaViewModel media, ScriptBlocksViewModel blocks, NotesViewModel notes)
     {
         private Project Project => document.Project;
         private Composition Video => Project.Main;
@@ -249,6 +251,26 @@ namespace Skmr.Editor.App.ViewModels
             return file.Waveform;
         }
 
+        #region Markers
+
+        /// <summary>A marker of the file that a clip shows</summary>
+        public readonly record struct ClipMarker(int Frame, TimeNote Note);
+
+        /// <param name="isAll">Also those that become visible when the clip is longer</param>
+        public IEnumerable<ClipMarker> GetMarkers(Layer clip, bool isAll = false)
+        {
+            if (GetFile(clip) is not MediaFile file || clip.Element is not ITimedElement timed || notes.Get(file.Path) is { IsEmpty: true }) return [];
+            var markers = notes.Get(file.Path).GetMarkers().Select(x => new ClipMarker(GetFrame(clip, timed, x), x)).Where(x => isAll || x.Frame >= clip.Start && x.Frame < clip.End);
+            if (clip.Element is not Audio || file.Kind != FileKind.Video || clip.Group == 0) return markers;
+            // The picture above the sound already shows them
+            var pictures = Video.Layers.Where(x => x.Group == clip.Group && x.Element is Video video && video.VideoPath == file.Path).ToArray();
+            return markers.Where(x => !pictures.Any(y => x.Frame >= y.Start && x.Frame < y.End && Math.Abs(GetFrame(y, (ITimedElement)y.Element, x.Note) - x.Frame) <= 1));
+
+            int GetFrame(Layer layer, ITimedElement element, TimeNote note) => layer.Start + (int)Math.Round((note.Start.TotalSeconds - element.SourceStart) * Project.Fps);
+        }
+
+        #endregion
+
         #region Limits
 
         /// <returns>In frames, null if it is unlimited or not known yet</returns>
@@ -293,10 +315,13 @@ namespace Skmr.Editor.App.ViewModels
         public int FindFree(VideoTrack track, int start, int length, bool isForward = false, bool canFade = false)
             => FindFree([new Place(track, 0, length)], start, isForward: isForward, canFade: canFade) ?? start;
 
+        /// <summary>Its ends and its markers</summary>
+        public IEnumerable<int> GetClipSnapFrames(Layer clip) => GetMarkers(clip).Select(x => x.Frame).Prepend(clip.End).Prepend(clip.Start);
+
         /// <param name="ignored">The clips that are moved or trimmed</param>
         public IEnumerable<int> GetSnapFrames(IReadOnlySet<Layer>? ignored)
         {
-            return Video.Layers.Where(x => ignored?.Contains(x) != true).SelectMany(x => new[] { x.Start, x.End }).Append(0).Append(playback.CurrentFrame);
+            return Video.Layers.Where(x => ignored?.Contains(x) != true).SelectMany(GetClipSnapFrames).Append(0).Append(playback.CurrentFrame);
         }
 
         #endregion
@@ -316,8 +341,12 @@ namespace Skmr.Editor.App.ViewModels
             return clip;
         }
 
+        // The lengths of new clips that show only a segment, in frames
+        private readonly ConditionalWeakTable<Layer, object> segments = [];
+
         /// <param name="path">Of a video, sound or picture</param>
-        public Layer Create(string path)
+        /// <param name="segment">Only this part of the file, null for all of it</param>
+        public Layer Create(string path, TimeNote? segment = null)
         {
             var kind = FileKinds.Get(path);
             var clip = Project.CreateLayer(kind switch { FileKind.Audio => nameof(Audio), FileKind.Picture => nameof(Image), _ => nameof(Video) });
@@ -331,7 +360,15 @@ namespace Skmr.Editor.App.ViewModels
                     clip.AnimatedProperties.First(x => x.Name == nameof(Image.Size)).SetValue(0, [Project.Width, Project.Height]);
                     break;
             }
-            clip.End = GetSourceLength(clip) ?? Project.DefaultLength;
+            clip.End = Project.DefaultLength;
+            if (segment is { End: TimeSpan end } && clip.Element is ITimedElement timed)
+            {
+                clip.Name = $"{clip.Name}, {segment.Name}";
+                timed.SourceStart = (float)segment.Start.TotalSeconds;
+                clip.End = Math.Max(1, (int)Math.Round((end - segment.Start).TotalSeconds * Project.Fps));
+                segments.Add(clip, clip.End);
+            }
+            UpdateLength(clip);
             return clip;
         }
 
@@ -368,10 +405,12 @@ namespace Skmr.Editor.App.ViewModels
             insert();
         }
 
-        /// <summary>For a new clip, sets the length of its file as soon as it is known.</summary>
+        /// <summary>For a new clip, sets the length of its file as soon as it is known. A segment only becomes shorter if the file ends before.</summary>
         public void UpdateLength(Layer clip)
         {
-            if (clip.Element is not (Graphic or Image) && GetSourceLength(clip) is int length) clip.End = clip.Start + length;
+            if (clip.Element is Graphic or Image || GetSourceLength(clip) is not int length) return;
+            if (segments.TryGetValue(clip, out var segment)) length = Math.Clamp(length - GetSourceStart(clip), 1, (int)segment);
+            clip.End = clip.Start + length;
         }
 
         private void InsertNow(Layer clip, VideoTrack? track, int start)

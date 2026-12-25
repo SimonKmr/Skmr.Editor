@@ -42,6 +42,9 @@ namespace Skmr.Editor.App.Directing
         private readonly Composition video;
         private readonly Dictionary<Layer, PlanPlace> places = [];
 
+        /// <summary>Clips that only show a segment, in seconds of the file</summary>
+        private readonly Dictionary<Layer, (double Start, double End)> segments = [];
+
         /// <summary>First frame of every passage, and the end of the video</summary>
         private readonly int[] borders;
 
@@ -137,6 +140,12 @@ namespace Skmr.Editor.App.Directing
                     image.AnimatedProperties.First(x => x.Name == nameof(Image.Size)).SetValue(0, [project.Width, project.Height]);
                     return image;
 
+                case PlanContentKind.File when content.End is double segmentEnd && input.GetLength(content.Source) is double length:
+                    // It was chosen as a whole, therefore it is not limited to the longest shot
+                    var segment = AddVideo(track, content.Source, content.Start, start, Math.Min(maximumEnd, start + Math.Max(1, ToFrames(segmentEnd - content.Start))), length, place);
+                    if (segment is not null) segments.Add(segment, (content.Start, segmentEnd));
+                    return segment;
+
                 case PlanContentKind.File when input.GetLength(content.Source) is double length:
                     // Something else follows if there is something
                     var end = settings.FillsGaps && input.Videos.Count > 0 ? Math.Min(maximumEnd, start + ToFrames(settings.LongestShot)) : maximumEnd;
@@ -191,10 +200,17 @@ namespace Skmr.Editor.App.Directing
             if (end - start < minimum)
             {
                 var missing = CloseGap(previous?.Clip, next?.Clip, end - start);
+                // A bit more than the segment is better than cutting off its end
+                if (previous?.Clip is not null && segments.ContainsKey(previous.Clip)) missing = CloseGap(previous.Clip, next?.Clip, missing, isLimited: false);
+                if (missing <= 0) return;
                 // Makes room for something that is long enough
-                if (missing <= 0 || previous?.Clip is not Layer clip || input.Videos.Count == 0) return;
+                if (previous?.Clip is not Layer clip || input.Videos.Count == 0 || clip.End + missing - minimum - clip.Start < minimum)
+                {
+                    // A bit more than the segment is better than a black flash
+                    CloseGap(previous?.Clip, next?.Clip, missing, isLimited: false);
+                    return;
+                }
                 end = clip.End + missing;
-                if (end - minimum - clip.Start < minimum) return;
                 start = clip.End = end - minimum;
             }
 
@@ -233,8 +249,9 @@ namespace Skmr.Editor.App.Directing
         }
 
         /// <summary>Nothing new for a moment, the clips beside it become longer if their files are.</summary>
+        /// <param name="isLimited">Segments stay as they are</param>
         /// <returns>The length that is still empty</returns>
-        private int CloseGap(Layer? previous, Layer? next, int length)
+        private int CloseGap(Layer? previous, Layer? next, int length, bool isLimited = true)
         {
             if (length <= 0) return 0;
             if (previous?.Element is Image)
@@ -244,6 +261,7 @@ namespace Skmr.Editor.App.Directing
             }
             if (previous?.Element is Video video && GetLength(video.VideoPath) is double source)
             {
+                if (isLimited && segments.TryGetValue(previous, out var segment)) source = Math.Min(source, segment.End);
                 var added = Math.Clamp((int)Math.Floor((source - video.VideoStart) * project.Fps) - (previous.End - previous.Start), 0, length);
                 previous.End += added;
                 length -= added;
@@ -255,7 +273,8 @@ namespace Skmr.Editor.App.Directing
             }
             if (length > 0 && next?.Element is Video later)
             {
-                var added = Math.Min(length, (int)Math.Floor(later.VideoStart * project.Fps));
+                var first = isLimited && segments.TryGetValue(next, out var segment) ? segment.Start : 0;
+                var added = Math.Clamp((int)Math.Floor((later.VideoStart - first) * project.Fps), 0, length);
                 next.Start -= added;
                 later.VideoStart = Math.Max(0, later.VideoStart - (float)ToSeconds(added));
                 length -= added;

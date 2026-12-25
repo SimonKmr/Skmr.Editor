@@ -2,6 +2,7 @@
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Platform.Storage;
+using Skmr.Editor.App.Files;
 using Skmr.Editor.App.ViewModels;
 using Skmr.Editor.UI.Components;
 using Skmr.Editor.UI.Components.Docking;
@@ -27,8 +28,8 @@ namespace Skmr.Editor.App.Views.Files
             this.main = main;
             vm = main.Files;
             var listPanel = new ContentControl();
-            listPanel.Content = list = new ExplorerView(new FileExplorer(vm, main.Videos, listPanel), ExplorerLayout.Rows);
-            pages = [new ScriptPage(main), new VideoPage(vm, main.Videos, main.Details), new AudioPage(vm, main.Sounds, main.Details), new PicturePage(vm, main.Details)];
+            listPanel.Content = list = new ExplorerView(new FileExplorer(vm, main.Videos, main.Notes, listPanel), ExplorerLayout.Rows);
+            pages = [new ScriptPage(main), new VideoPage(vm, main.Videos, main.Notes, main.Details), new AudioPage(vm, main.Sounds, main.Notes, main.Details), new PicturePage(vm, main.Notes, main.Details)];
 
             var hint = new TextBlock
             {
@@ -79,7 +80,8 @@ namespace Skmr.Editor.App.Views.Files
         {
             if (list.IsFolderFocused && key is (Key.Left or Key.Right or Key.Home or Key.End)) return DockItem.LeaveToFocus;
             if (list.IsKeyboardFocusWithin && key is (Key.Up or Key.Down)) return DockItem.LeaveToFocus;
-            return GetRemoveCommand(key);
+            // The selected marker or segment is more important than its file
+            return key == Key.Delete && main.Notes.Selected is not null ? GetPageCommand(key, false) : GetRemoveCommand(key);
         }
 
         // Also for the opened file, the list next to it shows which one that is
@@ -88,6 +90,10 @@ namespace Skmr.Editor.App.Views.Files
 
         /// <returns>What a key does with the opened file, null for nothing</returns>
         public Action? GetPageCommand(Key key, bool isShift)
-            => (vm.Opened is { } file ? pages.FirstOrDefault(x => x.Kind == file.Kind)?.GetCommand(key, isShift) : null) ?? GetRemoveCommand(key);
+        {
+            if (vm.Opened is { } file && pages.FirstOrDefault(x => x.Kind == file.Kind)?.GetCommand(key, isShift) is { } command) return command;
+            // There it deletes markers and segments, pressing it once more must not remove the file
+            return vm.Opened is { Kind: FileKind.Video or FileKind.Audio } ? (key is Key.Delete or Key.X ? () => { } : null) : GetRemoveCommand(key);
+        }
     }
 }

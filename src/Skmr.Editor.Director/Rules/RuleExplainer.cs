@@ -29,10 +29,12 @@ namespace Skmr.Editor.Director.Rules
         /// <returns>The names of all scenes that need this track or data, in the order of the rules</returns>
         public IReadOnlyList<string> FindScenes(string name)
         {
+            // The case of notes does not matter
+            var comparison = DataInfo.FindNote(name) is null ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
             return scenes.Select(x => x.Name).Where(x => Uses(statements[x], [])).ToArray();
 
             bool Uses(StatementSyntax statement, HashSet<string> known)
-                => GetTokens(statement).Any(x => GetReferences(x).Any(y => y.Name == name || known.Add(y.Name) && statements.TryGetValue(y.Name, out var next) && Uses(next, known)));
+                => GetTokens(statement).Any(x => GetReferences(x).Any(y => string.Equals(y.Name, name, comparison) || known.Add(y.Name) && statements.TryGetValue(y.Name, out var next) && Uses(next, known)));
         }
 
         /// <param name="name">Of a scene or track in the rules</param>
@@ -64,7 +66,7 @@ namespace Skmr.Editor.Director.Rules
             {
                 foreach (var (reference, value) in GetReferences(source))
                 {
-                    if (data.FirstOrDefault(x => reference == x.FullName || reference == $"count({x.FullName})") is not { } info) Add(reference, level);
+                    if ((data.FirstOrDefault(x => reference == x.FullName || reference == $"count({x.FullName})") ?? DataInfo.FindNote(reference)) is not { } info) Add(reference, level);
                     else if (known.Add(reference)) sources.Add(new(ExplanationKind.Data, reference, reference, Format(value.GetValue(video, picture))) { Data = info, Value = ToNumber(value.GetValue(video, picture)) });
                 }
             }

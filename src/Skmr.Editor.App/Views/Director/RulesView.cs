@@ -18,6 +18,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace Skmr.Editor.App.Views.Director
 {
@@ -75,8 +76,8 @@ namespace Skmr.Editor.App.Views.Director
             fix.Click += (_, _) => Fix();
             status.PointerPressed += (_, e) =>
             {
-                if (vm.File.Problems.Count == 0) return;
-                editor.MoveTo(GetRange(vm.File.Problems[0]).Start);
+                if (Problems.Count == 0) return;
+                editor.MoveTo(GetRange(Problems[0]).Start);
                 editor.Focus();
                 e.Handled = true;
             };
@@ -166,7 +167,7 @@ namespace Skmr.Editor.App.Views.Director
                 curves.Items.Clear();
                 foreach (var data in vm.Data)
                 {
-                    var item = new MenuItem { Header = RuleInsert.GetText(data), Tag = data };
+                    var item = new MenuItem { Header = Palette.Escape(RuleInsert.GetText(data)), Tag = data };
                     item.Click += (_, _) => Insert(RuleInsert.GetText(data), () => RuleInsert.CreateTrack(vm.File, data, editor.Caret.Line));
                     curves.Items.Add(item);
                 }
@@ -272,7 +273,8 @@ namespace Skmr.Editor.App.Views.Director
             document.EndTyping();
             document.Replace(new TextRange(start, start), text);
 
-            var index = text.IndexOf(insert.Argument, StringComparison.Ordinal);
+            // A short name can also be a part of the word before it
+            var index = Regex.Match(text, $@"(?<!\w){Regex.Escape(insert.Argument)}(?!\w)") is { Success: true } match ? match.Index : text.IndexOf(insert.Argument, StringComparison.Ordinal);
             // The argument of a filter is behind its name, which can contain the same characters
             if (text.LastIndexOf('(') is var arguments and >= 0 && text.IndexOf(insert.Argument, arguments, StringComparison.Ordinal) is var later and >= 0) index = later;
             var before = text[..index];
@@ -285,7 +287,7 @@ namespace Skmr.Editor.App.Views.Director
 
         private void Fix()
         {
-            if (vm.File.Problems is not [{ Suggestion: { } suggestion } problem, ..]) return;
+            if (Problems is not [{ Suggestion: { } suggestion } problem, ..]) return;
             editor.Document.EndTyping();
             editor.MoveTo(editor.Document.Replace(GetRange(problem), suggestion));
             editor.Focus();
@@ -295,9 +297,13 @@ namespace Skmr.Editor.App.Views.Director
 
         #region Results
 
+        // Errors are more important
+        private IReadOnlyList<Problem> Problems => vm.File.Problems.Count > 0 ? vm.File.Problems : vm.File.Warnings;
+
         private void UpdateStatus()
         {
-            var problems = vm.File.Problems;
+            var problems = Problems;
+            var isWarning = vm.File.Problems.Count == 0;
             fix.IsVisible = problems is [{ Suggestion: not null }, ..];
             status.Inlines!.Clear();
             if (problems.Count == 0)
@@ -310,10 +316,10 @@ namespace Skmr.Editor.App.Views.Director
             var (position, message, suggestion) = (problems[0].Position, problems[0].Message, problems[0].Suggestion);
             if (suggestion is not null)
             {
-                fix.Content = suggestion;
+                fix.Content = Palette.Escape(suggestion);
                 message = message[..message.LastIndexOf($" '{suggestion}'", StringComparison.Ordinal)];
             }
-            status.Inlines.Add(new Run(problems.Count == 1 ? "1 error" : $"{problems.Count} errors") { Foreground = Palette.Error });
+            status.Inlines.Add(new Run((isWarning ? "warning" : "error") is var kind && problems.Count == 1 ? $"1 {kind}" : $"{problems.Count} {kind}s") { Foreground = isWarning ? Palette.Snap : Palette.Error });
             status.Inlines.Add(new Run($"   {position}  {message}") { Foreground = Palette.Text });
             status.Cursor = new Cursor(StandardCursorType.Hand);
             ToolTip.SetTip(status, string.Join("\n", problems));

@@ -24,6 +24,12 @@ namespace Skmr.Editor.UI.Components.Explorer
         /// <summary>Empty ones are only visible if they want to. The same object has to be used as long as it means the same.</summary>
         IReadOnlyList<IExplorerSection> Sections { get; }
 
+        /// <summary>Each has a button to show only the items with this tag</summary>
+        IReadOnlyList<string> Tags => [];
+
+        /// <summary><see cref="Tags"/> or the tags of items changed</summary>
+        event Action? TagsChanged { add { } remove { } }
+
         /// <summary>Next to the title</summary>
         IReadOnlyList<ExplorerCommand> Commands => [];
 
@@ -79,6 +85,12 @@ namespace Skmr.Editor.UI.Components.Explorer
         /// <summary>null for folders</summary>
         ExplorerCategory? Category { get; }
 
+        /// <summary>The search finds them like the name</summary>
+        IReadOnlyList<string> Tags => [];
+
+        /// <summary>The search also finds them, but they are not shown</summary>
+        IReadOnlyList<string> Keywords => [];
+
         /// <summary>The content of a folder. Tiles do not show folders.</summary>
         IReadOnlyList<IExplorerItem> Items => [];
 
@@ -110,7 +122,8 @@ namespace Skmr.Editor.UI.Components.Explorer
     /// <param name="Progress">From 0 to 1, null if nothing is running</param>
     /// <param name="HasProblem">The item is marked, the tool tip or the state should contain the reason</param>
     /// <param name="Command">Button at the right side of a row</param>
-    public record ExplorerDetails(IImage? Picture = null, string? Length = null, string? State = null, double? Progress = null, bool HasProblem = false, string? ToolTip = null, ExplorerCommand? Command = null);
+    /// <param name="Mark">Color of a small square in front of the name of a tile</param>
+    public record ExplorerDetails(IImage? Picture = null, string? Length = null, string? State = null, double? Progress = null, bool HasProblem = false, string? ToolTip = null, ExplorerCommand? Command = null, IBrush? Mark = null);
 
     /// <summary>An item that is being dragged out of the explorer</summary>
     public interface IExplorerDrag

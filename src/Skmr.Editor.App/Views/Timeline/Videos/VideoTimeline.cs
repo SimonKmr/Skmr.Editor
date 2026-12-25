@@ -1,4 +1,5 @@
 ﻿using Skmr.Editor.App.ViewModels;
+using Skmr.Editor.App.Views.Timeline.Notes;
 using Skmr.Editor.App.Views.Timeline.Sounds;
 using Skmr.Editor.UI.Components.Timeline;
 using System;
@@ -7,10 +8,11 @@ using System.Linq;
 
 namespace Skmr.Editor.App.Views.Timeline.Videos
 {
-    /// <summary>Shows the sound of the selected video and everything that the analyzer knows about it.</summary>
+    /// <summary>Shows the notes and the sound of the selected video, and everything that the analyzer knows about it.</summary>
     internal class VideoTimeline : ITimeline
     {
         private readonly VideosViewModel vm;
+        private readonly NoteRows notes;
         private IReadOnlyList<AnalysisTrack> tracks = [];
         private ITimelineRow[] rows = [];
         private VideoViewModel? shown;
@@ -23,9 +25,10 @@ namespace Skmr.Editor.App.Views.Timeline.Videos
 
         public event Action<TimelineChange>? Changed;
 
-        public VideoTimeline(VideosViewModel vm)
+        public VideoTimeline(VideosViewModel vm, NotesViewModel notes)
         {
             this.vm = vm;
+            this.notes = new(notes, this, x => Changed?.Invoke(x));
             vm.SelectionChanged += () => Update(TimelineChange.Subject | OtherContent);
             vm.PositionChanged += () => Changed?.Invoke(TimelineChange.Position);
             vm.VideoChanged += video =>
@@ -48,7 +51,7 @@ namespace Skmr.Editor.App.Views.Timeline.Videos
             {
                 (shown, tracks, showsSound) = (video, current, hasSound);
                 var graphs = tracks.Select(x => new GraphRow(video!, x));
-                rows = hasSound ? [new WaveformRow(() => video!.Waveform, PositionsPerSecond, 72, () => video!.SoundError), .. graphs] : [.. graphs];
+                rows = hasSound ? [.. notes.Rows, new WaveformRow(() => video!.Waveform, PositionsPerSecond, 72, () => video!.SoundError), .. graphs] : [.. notes.Rows, .. graphs];
                 change |= TimelineChange.Rows;
             }
             Changed?.Invoke(change);

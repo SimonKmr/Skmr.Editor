@@ -1,11 +1,12 @@
 ﻿using Skmr.Editor.App.ViewModels;
+using Skmr.Editor.App.Views.Timeline.Notes;
 using Skmr.Editor.UI.Components.Timeline;
 using System;
 using System.Collections.Generic;
 
 namespace Skmr.Editor.App.Views.Timeline.Sounds
 {
-    /// <summary>Shows the waveform of the opened sound.</summary>
+    /// <summary>Shows the notes and the waveform of the opened sound.</summary>
     internal class SoundTimeline : ITimeline
     {
         private readonly SoundsViewModel vm;
@@ -17,10 +18,10 @@ namespace Skmr.Editor.App.Views.Timeline.Sounds
 
         public event Action<TimelineChange>? Changed;
 
-        public SoundTimeline(SoundsViewModel vm)
+        public SoundTimeline(SoundsViewModel vm, NotesViewModel notes)
         {
             this.vm = vm;
-            Rows = [new WaveformRow(() => vm.Selected?.Waveform, SoundViewModel.PositionsPerSecond, 200)];
+            Rows = [.. new NoteRows(notes, this, x => Changed?.Invoke(x)).Rows, new WaveformRow(() => vm.Selected?.Waveform, SoundViewModel.PositionsPerSecond, 200)];
             vm.SelectionChanged += () => Changed?.Invoke(TimelineChange.Subject | TimelineChange.Position | TimelineChange.Content);
             vm.PositionChanged += () => Changed?.Invoke(TimelineChange.Position);
             vm.Changed += () => Changed?.Invoke(TimelineChange.Content);

@@ -125,7 +125,7 @@ namespace Skmr.Editor.Director.Rules
             if (first.Is("max_length")) return numbers;
             IEnumerable<Completion> value = first.Is("visible") ? [new(Binder.SceneValue, "The value of this scene")] : [];
             return value.Concat(known.Where(x => x.Kind == DefinitionKind.Track).Select(x => new Completion(x.Name, "Track"))).Concat(numbers)
-                .Concat(data.Select(x => x.Kind == DataKind.Feature ? new Completion($"count({x.FullName})", "How many of them are visible") : new Completion(x.FullName, "Measured by the analyzer")));
+                .Concat(data.Select(x => x.Kind == DataKind.Feature ? new Completion($"count({x.FullName})", "How many of them are visible") : new Completion(x.FullName, x.IsNote ? $"{x.Kind} from Files, 1 or 0" : "Measured by the analyzer")));
         }
 
         private static Completion[] GetOptions(string statement) => statement switch

@@ -42,6 +42,13 @@ namespace Skmr.Editor.Director.Rules
         public override IReadOnlyList<T?> Evaluate(VideoTracks video) => video.Analysis.Frames.Select(read).ToArray();
     }
 
+    /// <summary>What the user wrote down, it is 1 or 0</summary>
+    internal class NoteExpression(DataInfo info) : Expression<float>
+    {
+        public override bool IsFixed => false;
+        public override IReadOnlyList<float?> Evaluate(VideoTracks video) => video.Analysis.GetValues(info);
+    }
+
     /// <summary>A track with a name, it is only calculated once per video</summary>
     internal class TrackExpression<T>(Expression<T> value) : Expression<T> where T : struct
     {
