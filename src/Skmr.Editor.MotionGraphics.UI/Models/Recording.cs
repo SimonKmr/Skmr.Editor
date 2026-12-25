@@ -53,6 +53,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         /// <summary>One of the takes, null only as long as there are none</summary>
         public Take? Used { get; set; }
 
+        /// <summary>File of the script for which it was recorded, null if that was written in the project</summary>
+        public string? Script { get; set; }
+
         /// <summary>Number of the passage when it was recorded, only to distinguish passages with the same text</summary>
         public int Passage { get; set; }
     }
@@ -137,7 +140,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
 
         private static string[] GetWords(string text)
         {
-            var words = text.ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            var words = text.ToLowerInvariant().Replace('–', '-').Replace('−', '-').Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
                 .Select(x => new string(x.Where((_, i) => IsAudible(x, i)).ToArray())).Where(x => x.Length > 0).ToArray();
             return words.Length > 0 ? words : [text.Trim()];
         }
@@ -152,7 +155,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
                 '`' or '´' => false,
                 '%' or '‰' or '#' or '&' or '@' or '/' => true,
                 '.' or ',' or ':' => IsDigit(index - 1) && IsDigit(index + 1),
-                '-' or '–' => IsDigit(index + 1) && !(index > 0 && char.IsLetter(word[index - 1])),
+                '-' => IsDigit(index + 1) && !(index > 0 && char.IsLetter(word[index - 1])),
                 // The parts of other characters, for example emojis, belong together
                 _ => char.IsLetterOrDigit(character) || char.IsSymbol(character) || char.IsSurrogate(character),
             };
