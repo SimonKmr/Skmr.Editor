@@ -148,7 +148,7 @@ fn read_coefs(
             }
             // Damaged data can have larger values than those for which the transform is made.
             let value = ((value as i64 * quantizer as i64) >> kind.shift).min(1 << 22) as i32;
-            extent.sum += value as u32;
+            extent.sum = extent.sum.saturating_add(value as u32);
             extent.last = extent.last.max(position);
             extent.bits |= position;
             coefs.values[position] = if r.bit() { -value } else { value };
@@ -282,5 +282,34 @@ impl Tile<'_, '_> {
             }
         }
         has_coefs
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::encoder::sink::Sink;
+    use crate::encoder::BoolWriter;
+
+    /// Damaged data can have the largest value in every coefficient of a block.
+    #[test]
+    fn largest_sum() {
+        let probs = [[[128; 3]; 6]; 6];
+        let mut writer = BoolWriter::new();
+        for _ in 0..1024 {
+            // There is a value, it is larger than one, and it belongs to the last category.
+            let large = &LARGE_VALUES[128];
+            let probs = [128, 128, 128, large[0], large[3], large[5], large[7]];
+            probs.iter().chain(&CATEGORY_6[4..]).for_each(|&prob| writer.bit(true, prob));
+            writer.bit(false, 128);
+        }
+        let data = writer.finish();
+        let steps = scan(3, TxType::Dct);
+        let kind = CoefKind { probs: &probs, steps, quantizers: [1828; 2], shift: 1, bit_depth: 8 };
+        let mut coefs = Coefs::default();
+        let mut reader = BoolReader::new(&data).unwrap();
+        let extent = read_coefs(&mut reader, &mut coefs, &mut CoefCounts::default(), &kind, 0);
+        assert_eq!((extent.count, extent.sum), (1024, u32::MAX));
+        assert!(coefs.values.iter().all(|&value| value == 1 << 22));
     }
 }

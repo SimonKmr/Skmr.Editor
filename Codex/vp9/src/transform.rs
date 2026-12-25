@@ -165,3 +165,29 @@ pub fn add_lossless(rows: &mut [&mut [u16]], x: usize, coefs: &mut [i32; 1024], 
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Damaged data can have the largest value in every coefficient.
+    #[test]
+    fn huge_coefficients() {
+        for tx in 0..4 {
+            for kind in [TxType::Dct, TxType::AdstDct, TxType::DctAdst, TxType::Adst] {
+                for pattern in 0..64 {
+                    let count = 16 << (2 * tx);
+                    let mut coefs = [0; 1024];
+                    for (i, coef) in coefs[..count].iter_mut().enumerate() {
+                        *coef = if (i & pattern).count_ones() & 1 == 1 { -(1 << 22) } else { 1 << 22 };
+                    }
+                    let extent = Extent { count, sum: u32::MAX, last: count - 1, bits: count - 1 };
+                    let mut samples = vec![vec![100; 32]; 4 << tx];
+                    let mut rows: Vec<_> = samples.iter_mut().map(|row| &mut row[..]).collect();
+                    add(&mut rows, 0, &mut coefs, tx, kind, &extent, 255);
+                    assert!(coefs == [0; 1024] && samples.iter().flatten().all(|&sample| sample <= 255));
+                }
+            }
+        }
+    }
+}

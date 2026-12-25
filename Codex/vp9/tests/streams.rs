@@ -94,6 +94,19 @@ fn huge_picture_is_refused() {
     assert!(matches!(Vp9Decoder::new().decode(&data, 0), Err(Error::Invalid(_) | Error::Unsupported(_))));
 }
 
+/// A compressed header that needs more bits than it has must not lead to a picture.
+#[test]
+fn short_compressed_header() {
+    let frame = |size: u8| {
+        // A lossless key frame with one sample, the first bits say that there are new probabilities.
+        let mut data = vec![0x82, 0x49, 0x83, 0x42, 0, 0, 0, 0, 0, 0, 0, 0, 0, size, 0x7f];
+        data.resize(14 + size as usize + 20, 0);
+        data
+    };
+    assert_eq!(Vp9Decoder::new().decode(&frame(100), 0).unwrap().len(), 1);
+    assert!(matches!(Vp9Decoder::new().decode(&frame(1), 0), Err(Error::Invalid(_))));
+}
+
 /// Only checks that nothing panics, the pictures can be anything.
 #[test]
 fn damaged_data() {

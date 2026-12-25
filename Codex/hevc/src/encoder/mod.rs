@@ -222,7 +222,8 @@ impl HevcEncoder {
             bits::escape(data, &mut parameter_sets);
         }
         // The same structures as in the decoder, which checks the sizes too
-        let params = Arc::new(Params::new(Arc::new(Sps::parse(&sps)?), Arc::new(Pps::parse(&pps)?))?);
+        let sps = Sps::parse(&sps).map_err(|_| Error::Unsupported("the picture is too large"))?;
+        let params = Arc::new(Params::new(Arc::new(sps), Arc::new(Pps::parse(&pps)?))?);
         let threads = if settings.threads > 0 { settings.threads } else { std::thread::available_parallelism().map_or(1, |count| count.get()) };
         Ok(Stream {
             rate: RateControl::new(settings, frame.width * frame.height),

@@ -182,7 +182,7 @@ fn does_not_use_old_parameter_sets() {
     let sps = nals.iter().position(|nal| kind(nal) == 33).unwrap();
     let mut data = nals[sps].to_vec();
     // Chroma format 4:4:4 with separate planes, after the profile: 1 00100 1
-    data[18] = 0b1001001_0;
+    data[18] = 0b1001_0010;
     let changed = [&nals[..sps], &[&data], &nals[sps + 1..]].concat();
     assert!(matches!(decoder.decode(&with_start_codes(&changed), 0), Err(Error::Unsupported(_))));
     assert!(decoder.flush().map_or(true, |frames| frames.is_empty()));
