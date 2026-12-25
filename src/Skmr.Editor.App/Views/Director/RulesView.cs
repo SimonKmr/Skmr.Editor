@@ -250,8 +250,10 @@ namespace Skmr.Editor.App.Views.Director
         {
             var result = Complete(editor.Caret);
             var word = editor.Document.GetText(result.Range);
-            // Behind the beginning of a word, but not instead of a complete one
-            var isPossible = editor.Selection.IsEmpty && result.Range.End == editor.Caret && word != text && result.Items.Any(x => x.Text == text);
+            // Behind the beginning of a word, but neither instead of a complete one nor directly in front of another value
+            var following = editor.Document.Lines[editor.Caret.Line][editor.Caret.Column..].TrimStart();
+            var isPossible = editor.Selection.IsEmpty && result.Range.End == editor.Caret && result.Items.Any(x => x.Text == text) && result.Items.All(x => x.Text != word)
+                && (following.Length == 0 || "|<>=!&+-*/),{".Contains(following[0]));
             if (isPossible)
             {
                 editor.Document.EndTyping();
