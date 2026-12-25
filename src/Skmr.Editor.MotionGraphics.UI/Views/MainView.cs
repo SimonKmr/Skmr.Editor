@@ -161,6 +161,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                             CreateCompositionItem("_Easy ease", "F9", () => vm.Keyframes.SetEasing(Easing.EaseInOut)),
                             new Separator(),
                             CreateCompositionItem("_Split clip", "S", vm.Clips.Split, clipItems),
+                            CreateCompositionItem("_Group clips", "Ctrl+G", vm.Clips.Group, clipItems),
+                            CreateCompositionItem("U_ngroup clips", "Ctrl+Shift+G", vm.Clips.Ungroup, clipItems),
                             CreateCompositionItem("_Duplicate", "Ctrl+D", Duplicate),
                             CreateCompositionItem("De_lete", "Delete", Delete),
                         },
@@ -211,7 +213,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             {
                 action ??= isCommand ? GetUndoCommand(e.Key, isShift) : null;
                 if (vm.OpenArea == Area.Files) action ??= isCommand ? null : files.GetCommand(e.Key, isShift);
-                else if (vm.IsCompositionVisible) action ??= isCommand ? GetEditCommand(e.Key) : GetTimelineCommand(e.Key, isShift, isAlt);
+                else if (vm.IsCompositionVisible) action ??= isCommand ? GetEditCommand(e.Key, isShift) : GetTimelineCommand(e.Key, isShift, isAlt);
             }
 
             if (action is null) return;
@@ -237,9 +239,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             _ => null,
         };
 
-        private Action? GetEditCommand(Key key) => key switch
+        private Action? GetEditCommand(Key key, bool isShift) => key switch
         {
             Key.D => Duplicate,
+            Key.G when vm.Compositions.IsVideo => isShift ? vm.Clips.Ungroup : vm.Clips.Group,
             _ when vm.Compositions.IsVideo => null,
             Key.C => vm.Keyframes.Copy,
             Key.V => vm.Keyframes.Paste,

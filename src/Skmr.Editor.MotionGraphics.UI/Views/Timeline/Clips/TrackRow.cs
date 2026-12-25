@@ -114,10 +114,15 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
         public void Draw(DrawingContext context, Rect area, TimelineScale scale)
         {
             using var opacity = context.PushOpacity(Track.IsVisible ? 1 : 0.35);
+            var selection = vm.Clips.Selection;
+            Layer? previous = null;
             foreach (var clip in vm.Clips.GetClips(Track))
             {
                 var bar = GetBar(clip, area, scale);
-                if (bar.Right > 0 && bar.Left < area.Width) DrawClip(context, vm.Clips, clip, bar, area.Width, scale, clip == vm.Clips.Selected);
+                if (bar.Right > 0 && bar.Left < area.Width) DrawClip(context, vm.Clips, clip, bar, area.Width, scale, selection.Contains(clip));
+                if (Track.IsAudio) DrawSingleFades(context, clip, bar, scale);
+                if (previous is not null && previous.End > clip.Start) DrawFade(context, bar.WithWidth(GetBar(previous, area, scale).Right - bar.Left));
+                previous = clip;
             }
         }
 
@@ -126,6 +131,27 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
             var left = scale.ToX(clip.Start);
             // The gap shows where one clip ends and the next one begins
             return new Rect(left, area.Top + 2, Math.Max(2, scale.ToX(clip.End) - left - 1), area.Height - 5);
+        }
+
+        // Two lines as in other programs: one clip becomes less, the other one more
+        private static void DrawFade(DrawingContext context, Rect area)
+        {
+            if (area.Width < 1) return;
+            context.FillRectangle(new SolidColorBrush(Colors.Black, 0.45), area);
+            var pen = new Pen(Palette.Text, 1);
+            context.DrawLine(pen, area.TopLeft, area.BottomRight);
+            context.DrawLine(pen, area.BottomLeft, area.TopRight);
+            context.DrawRectangle(null, pen, area.Deflate(0.5));
+        }
+
+        // The sound fades with its picture, although there is no other sound on this track
+        private void DrawSingleFades(DrawingContext context, Layer clip, Rect bar, TimelineScale scale)
+        {
+            var (first, last) = vm.Clips.GetFade(clip);
+            var pen = new Pen(Palette.Text, 1);
+            var clips = vm.Clips.GetClips(Track).Where(x => x != clip).ToArray();
+            if (first > clip.Start && !clips.Any(x => x.Start < clip.Start && x.End > clip.Start)) context.DrawLine(pen, bar.BottomLeft, new Point(scale.ToX(first), bar.Top));
+            if (last < clip.End && !clips.Any(x => x.Start > clip.Start && x.Start < clip.End)) context.DrawLine(pen, new Point(scale.ToX(last), bar.Top), bar.BottomRight);
         }
 
         /// <summary>Also used for a clip that is not on a track yet.</summary>
@@ -196,7 +222,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
 
         private static void DrawWaveform(DrawingContext context, MediaFile file, Layer clip, float start, ClipsViewModel vm, Rect visible, TimelineScale scale)
         {
-            if (file.Waveform is not Waveform waveform) return;
+            if (vm.GetWaveform(file) is not Waveform waveform) return;
             var partsPerFrame = Waveform.PartsPerSecond / (double)vm.FramesPerSecond;
             int GetPart(double x) => (int)Math.Floor(start * Waveform.PartsPerSecond + (scale.ToFrame(x) - clip.Start) * partsPerFrame);
 
@@ -224,15 +250,18 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
         private (Layer Clip, LayerPart Part)? Find(TimelinePointer pointer)
         {
             var x = pointer.Point.X;
+            (Layer Clip, LayerPart Part)? result = null;
             foreach (var clip in vm.Clips.GetClips(Track))
             {
                 var bar = GetBar(clip, new Rect(0, 0, 0, Height), pointer.Scale);
                 // Without the gap
                 if (x < bar.Left || x >= bar.Right + 1) continue;
                 var edge = Math.Min(EdgeWidth, bar.Width / 4);
-                return (clip, x <= bar.Left + edge ? LayerPart.Start : x >= bar.Right - edge ? LayerPart.End : LayerPart.Whole);
+                var part = x <= bar.Left + edge ? LayerPart.Start : x >= bar.Right - edge ? LayerPart.End : LayerPart.Whole;
+                // Where clips fade, the end of the first one is more important than the middle of the second one, which is in front otherwise
+                if (result is null || part != LayerPart.Whole || result.Value.Part == LayerPart.Whole) result = (clip, part);
             }
-            return null;
+            return result;
         }
 
         public StandardCursorType? GetCursor(TimelinePointer pointer) => Find(pointer)?.Part is LayerPart.Start or LayerPart.End ? StandardCursorType.SizeWestEast : null;
@@ -240,7 +269,13 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
         public ITimelineDrag? Press(TimelinePointer pointer)
         {
             if (Find(pointer) is not var (clip, part)) return null;
-            vm.Layers.Select(clip);
+            // Shift is for snapping
+            if ((pointer.Modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0)
+            {
+                vm.Clips.Select(clip, isAdding: true);
+                return new NoDrag();
+            }
+            vm.Clips.Select(clip);
             if (pointer.ClickCount == 2 && clip.Element is Graphic graphic)
             {
                 vm.EditGraphic(graphic);
@@ -260,14 +295,15 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
         public ContextMenu? CreateMenu(TimelinePointer pointer)
         {
             if (Find(pointer) is not var (clip, _)) return null;
-            vm.Layers.Select(clip);
-            var isAtPlayhead = clip.Start < vm.Playback.CurrentFrame && clip.End > vm.Playback.CurrentFrame;
+            vm.Clips.Select(clip);
             var menu = new ContextMenu
             {
                 Items =
                 {
-                    ClipTimeline.CreateItem("Split at playhead", "S", isAtPlayhead, vm.Clips.Split),
+                    ClipTimeline.CreateItem("Split at playhead", "S", vm.Clips.CanSplit, vm.Clips.Split),
                     ClipTimeline.CreateItem("Duplicate", "Ctrl+D", true, vm.Clips.Duplicate),
+                    ClipTimeline.CreateItem("Group", "Ctrl+G", vm.Clips.CanGroup, vm.Clips.Group),
+                    ClipTimeline.CreateItem("Ungroup", "Ctrl+Shift+G", vm.Clips.CanUngroup, vm.Clips.Ungroup),
                     ClipTimeline.CreateItem("Delete", "Delete", true, vm.Clips.Delete),
                 },
             };

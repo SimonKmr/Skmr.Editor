@@ -26,13 +26,18 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         /// <summary>null as long as it is loading, and for sounds</summary>
         public Bitmap? Picture { get; internal set; }
 
-        /// <summary>Only for sounds</summary>
+        /// <summary>For sounds, and for videos after <see cref="MediaViewModel.LoadWaveform"/></summary>
         public Waveform? Waveform { get; internal set; }
 
         /// <summary>Why the file can not be used, null without problems</summary>
         public string? Error { get; internal set; }
 
+        /// <summary>false as long as it is loading</summary>
+        public bool HasSound => Sound is not null;
+
         internal VideoFile? Video { get; set; }
+        internal AudioFile? Sound { get; set; }
+        internal bool IsWaveformRequested { get; set; }
 
         /// <summary>Completed as soon as the length is known, or the reason why there is none</summary>
         internal TaskCompletionSource Opened { get; } = new();
@@ -56,6 +61,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         private readonly Dictionary<string, MediaFile> files = new(FilesViewModel.PathComparer);
         private readonly List<(MediaFile File, long Time)> waiting = [];
         private readonly Queue<(MediaFile File, long Time)> loaded = [];
+        private CancellationTokenSource cancellation = new();
         private bool isLoadingFrames;
 
         /// <summary>Something was loaded</summary>
@@ -64,6 +70,9 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         // Files can have been changed by another program since they were read
         public MediaViewModel(DocumentViewModel document) => document.Opened += () =>
         {
+            // A long sound would delay the ones of the new project
+            cancellation.Cancel();
+            cancellation = new();
             files.Clear();
             waiting.Clear();
             loaded.Clear();
@@ -89,27 +98,28 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         {
             try
             {
-                AudioFile? sound = null;
                 await Run(opening, async () =>
                 {
                     if (!IsUsed(file)) return;
                     if (file.Kind == FileKind.Audio)
                     {
-                        sound = await Task.Run(() => AudioFile.Open(file.Path));
+                        var sound = await Task.Run(() => AudioFile.Open(file.Path));
                         if (!sound.HasSound) throw new NotSupportedException("The file does not contain any sound");
                         file.Duration = sound.Duration;
+                        file.Sound = sound;
                     }
                     else if (file.Kind == FileKind.Video)
                     {
                         file.Video = await Task.Run(() => VideoFile.Open(file.Path));
+                        file.Sound = await Task.Run(() => OpenSound(file.Path));
                         file.Duration = file.Video.Duration;
                     }
                 });
                 file.Opened.TrySetResult();
                 Changed?.Invoke();
 
-                if (sound is not null) await Run(waveforms, () => LoadWaveform(file, sound));
-                else if (file.Kind != FileKind.Audio) await Run(pictures, async () =>
+                if (file.Kind == FileKind.Audio) LoadWaveform(file);
+                else await Run(pictures, async () =>
                 {
                     if (IsUsed(file)) file.Picture = await Task.Run(() => file.Video is VideoFile video ? Thumbnail.Create(video) : LoadPicture(file.Path));
                 });
@@ -122,13 +132,48 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             Changed?.Invoke();
         }
 
+        // Without a sound that can be read the video is still useful
+        private static AudioFile? OpenSound(string path)
+        {
+            try
+            {
+                return AudioFile.Open(path) is { HasSound: true } sound ? sound : null;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>Has to be called for videos when their waveform is needed, because it takes long. Nothing happens the second time.</summary>
+        public async void LoadWaveform(MediaFile file)
+        {
+            if (file.IsWaveformRequested || file.Sound is not AudioFile sound) return;
+            file.IsWaveformRequested = true;
+            try
+            {
+                await Run(waveforms, () => LoadWaveform(file, sound));
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception e)
+            {
+                // The picture of a video can be used nevertheless
+                if (file.Kind == FileKind.Audio) file.Error = e.Message;
+            }
+            Changed?.Invoke();
+        }
+
         private async Task LoadWaveform(MediaFile file, AudioFile sound)
         {
             if (!IsUsed(file)) return;
             // Reported to this thread
             IProgress<int> progress = new Progress<int>(_ => Changed?.Invoke());
+            var token = cancellation.Token;
             var waveform = file.Waveform = new Waveform(sound.Duration);
-            await Task.Run(() => waveform.Load(sound, () => progress.Report(0), CancellationToken.None));
+            await Task.Run(() => waveform.Load(sound, () => progress.Report(0), token));
         }
 
         private static async Task Run(SemaphoreSlim semaphore, Func<Task> action)

@@ -158,6 +158,8 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             try
             {
                 var file = await Task.Run(() => AudioFile.Open(video.Path), token);
+                // Meanwhile it can have been selected again
+                token.ThrowIfCancellationRequested();
                 if (!file.HasSound) return;
                 var waveform = video.Waveform = new Waveform(file.Duration);
                 Report();
@@ -166,7 +168,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             catch (OperationCanceledException) { }
             catch (Exception e)
             {
-                video.SoundError = e.Message;
+                if (!token.IsCancellationRequested) video.SoundError = e.Message;
             }
             Report();
         }

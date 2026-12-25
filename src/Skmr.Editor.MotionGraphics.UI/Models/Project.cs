@@ -118,8 +118,15 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
             if (layer.Element is not Graphic graphic || FindTemplate(graphic.Composition) is not Composition source) return;
             var begin = layer.Start - graphic.SourceFrame;
             if (layer.End != begin + oldLength && layer.End <= begin + source.Length) return;
-            var limit = parent == Main ? parent.GetClips(layer.Track!).Where(x => x != layer && x.Start >= layer.End).Select(x => x.Start).DefaultIfEmpty(MaximumLength).Min() : parent.Length;
-            layer.End = Math.Max(layer.Start + 1, Math.Min(limit, begin + source.Length));
+            if (parent != Main)
+            {
+                layer.End = Math.Max(layer.Start + 1, Math.Min(parent.Length, begin + source.Length));
+                return;
+            }
+            var (minimum, maximum) = Main.GetEndRange(layer);
+            // It only grows into the next clip if it already fades into it
+            if (Main.GetNext(layer) is Layer next && next.Start >= layer.End) maximum = next.Start;
+            layer.End = Math.Clamp(begin + source.Length, minimum, maximum);
         }
 
         /// <summary>Compositions can not contain themselves, also not through another one.</summary>
@@ -150,6 +157,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         {
             var sequence = new Sequence(Width, Height) { EndFrame = composition.Length };
             var inner = context with { Parents = context.Parents.Push(composition) };
+            ClipTrack? track = null;
             foreach (var layer in layers.Reverse())
             {
                 if (layer.Element is ITimedElement timed) timed.FirstFrame = layer.Start;
@@ -159,7 +167,14 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
                     video.OpenSource = context.OpenVideo;
                 }
                 if (layer.Element is Graphic graphic) graphic.Context = inner;
-                sequence.Add(layer);
+                if (layer.Track is null)
+                {
+                    sequence.Add(layer);
+                    continue;
+                }
+                // The clips are sorted by their tracks
+                if (track?.Track != layer.Track) sequence.Add(track = new ClipTrack(layer.Track));
+                track.Add(layer);
             }
             return sequence;
         }
@@ -238,15 +253,20 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
             return result;
         }
 
-        public static JObject SaveLayer(Layer layer) => new()
+        public static JObject SaveLayer(Layer layer)
         {
-            ["type"] = layer.Type,
-            ["name"] = layer.Name,
-            ["visible"] = layer.IsVisible,
-            ["start"] = layer.Start,
-            ["end"] = layer.End,
-            ["properties"] = new JObject(layer.Properties.Select(x => new JProperty(x.Name, SaveProperty(x)))),
-        };
+            var json = new JObject
+            {
+                ["type"] = layer.Type,
+                ["name"] = layer.Name,
+                ["visible"] = layer.IsVisible,
+                ["start"] = layer.Start,
+                ["end"] = layer.End,
+                ["properties"] = new JObject(layer.Properties.Select(x => new JProperty(x.Name, SaveProperty(x)))),
+            };
+            if (layer.Group != 0) json["group"] = layer.Group;
+            return json;
+        }
 
         /// <exception cref="FormatException">The text is not a project</exception>
         public static Project Load(string text)
@@ -298,6 +318,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
             layer.IsVisible = Get<bool>(json, "visible");
             layer.Start = Get<int>(json, "start");
             layer.End = Math.Max(layer.Start + 1, Get<int>(json, "end"));
+            layer.Group = (int?)json["group"] ?? 0;
 
             var properties = Get<JObject>(json, "properties");
             foreach (var property in layer.Properties)
