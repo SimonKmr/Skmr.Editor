@@ -94,7 +94,7 @@ impl Contexts {
         Contexts(INIT[table].map(|init| {
             let slope = (init >> 4) as i32 * 5 - 45;
             let offset = ((init & 15) as i32) * 8 - 16;
-            let state = ((slope * qp >> 4) + offset).clamp(1, 126);
+            let state = (((slope * qp) >> 4) + offset).clamp(1, 126);
             if state <= 63 { (63 - state) as u8 * 2 } else { (state - 64) as u8 * 2 + 1 }
         }))
     }

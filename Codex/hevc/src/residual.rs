@@ -72,7 +72,7 @@ impl SliceDecoder<'_> {
         for index in (0..=last_group).rev() {
             let (group_x, group_y) = (groups[index].0 as usize, groups[index].1 as usize);
             let bit = group_y * (groups_per_line + 1) + group_x;
-            let around = (coded_groups >> (bit + 1) & 1) as usize | (coded_groups >> (bit + groups_per_line + 1) & 1) as usize * 2;
+            let around = (coded_groups >> (bit + 1) & 1) as usize | ((coded_groups >> (bit + groups_per_line + 1) & 1) as usize * 2);
             let is_inner = index > 0 && index < last_group;
             if is_inner && !self.cabac.bin(ctx::CODED_GROUP + (around > 0) as usize + if is_chroma { 2 } else { 0 }) {
                 continue;

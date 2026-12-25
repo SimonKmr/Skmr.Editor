@@ -42,7 +42,7 @@ static MATRIX: [[i16; 16]; 32] = [
 pub fn skip(coeffs: &mut [i16], bit_depth: u32) {
     let shift = 20 - bit_depth;
     for value in coeffs {
-        *value = (((*value as i32) << 7) + (1 << (shift - 1)) >> shift) as i16;
+        *value = ((((*value as i32) << 7) + (1 << (shift - 1))) >> shift) as i16;
     }
 }
 

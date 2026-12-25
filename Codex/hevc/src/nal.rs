@@ -38,7 +38,7 @@ impl Kind {
     /// Whether pictures of the same temporal layer can refer to its number.
     pub fn is_anchor(self) -> bool {
         let is_leading = (RADL_N..=RASL_R).contains(&self.0);
-        let is_sub_layer_non_ref = self.0 < 16 && self.0 % 2 == 0;
+        let is_sub_layer_non_ref = self.0 < 16 && self.0.is_multiple_of(2);
         !is_leading && !is_sub_layer_non_ref
     }
 }

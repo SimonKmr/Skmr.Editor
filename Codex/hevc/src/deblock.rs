@@ -74,7 +74,7 @@ impl Work {
         }
         // Chroma has only edges with a distance of 8 of its own samples
         let (sx, sy) = sps.shift[1];
-        let (distance, along_shift) = if is_vertical { (x * 4 >> sx, sy) } else { (y * 4 >> sy, sx) };
+        let (distance, along_shift) = if is_vertical { ((x * 4) >> sx, sy) } else { ((y * 4) >> sy, sx) };
         if distance % 8 != 0 {
             return;
         }
@@ -82,7 +82,7 @@ impl Work {
             let qp = chroma_qp(qp + job.params.pps.chroma_qp[i - 1], sps.chroma);
             let tc = (TC[(qp + 2 + header.tc_offset).clamp(0, 53) as usize] as i32) << scale;
             let stride = self.stride[i];
-            let position = (y * 4 >> sy) * stride + (x * 4 >> sx);
+            let position = ((y * 4) >> sy) * stride + ((x * 4) >> sx);
             let (across, along) = if is_vertical { (1, stride) } else { (stride, 1) };
             filter_chroma(&mut self.planes[i], position, across, along, 4 >> along_shift, tc, max, kept);
         }
