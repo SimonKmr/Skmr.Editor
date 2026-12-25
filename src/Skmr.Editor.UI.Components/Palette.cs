@@ -91,16 +91,17 @@ namespace Skmr.Editor.UI.Components
             return button;
         }
 
-        private static StackPanel CreateContent(string text, string icon)
+        private static Control CreateContent(string text, string icon)
         {
             var path = new Path { Data = Geometry.Parse("M0,0 M20,20 " + icon), Width = 20, Height = 20, StrokeThickness = 1.6 };
             // The color of the text depends on the button and the mouse
             path.Bind(Shape.StrokeProperty, path.GetObservable(TextElement.ForegroundProperty));
-            return new StackPanel
+            var view = new Viewbox { Width = 14, Height = 14, Child = path };
+            return text.Length == 0 ? view : new StackPanel
             {
                 Orientation = Orientation.Horizontal,
                 Spacing = 6,
-                Children = { new Viewbox { Width = 14, Height = 14, Child = path }, new TextBlock { Text = text } },
+                Children = { view, new TextBlock { Text = text } },
             };
         }
     }

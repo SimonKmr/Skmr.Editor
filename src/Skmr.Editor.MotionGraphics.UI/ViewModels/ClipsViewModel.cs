@@ -578,10 +578,11 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             return result;
         }
 
-        /// <returns>null if a part of the group begins before the clip, picture and sound would not be synchronous anymore</returns>
+        /// <returns>null if the track does not take part, or if a part of the group begins before the clip, picture and sound would not be synchronous anymore</returns>
         public RippleTrim? CreateRippleTrim(Layer clip, bool isStart)
         {
             var trimmed = GetTrimmed(clip, isStart);
+            if (!trimmed.Any(x => x.Track!.IsRippling)) return null;
             if (isStart && AddGroups([clip]).Any(x => x.Start < clip.Start && x.End > clip.Start)) return null;
             var maximum = trimmed.Min(x => isStart ? GetSourceStart(x)
                 : Math.Min(Project.MaximumLength - x.End, GetSourceLength(x) is int length ? length - GetSourceStart(x) - (x.End - x.Start) : int.MaxValue));
@@ -777,6 +778,14 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public void ToggleTrack(VideoTrack track)
         {
             track.IsVisible = !track.IsVisible;
+            document.Commit();
+            document.Notify(Change.Values);
+        }
+
+        /// <inheritdoc cref="VideoTrack.IsRippling"/>
+        public void ToggleRippling(VideoTrack track)
+        {
+            track.IsRippling = !track.IsRippling;
             document.Commit();
             document.Notify(Change.Values);
         }

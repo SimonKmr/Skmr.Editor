@@ -267,12 +267,17 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         }
 
         /// <summary>The whole content of the video</summary>
-        public static JArray SaveTracks(Composition video) => new(video.Tracks.Select(track => new JObject
+        public static JArray SaveTracks(Composition video) => new(video.Tracks.Select(track =>
         {
-            ["name"] = track.Name,
-            ["kind"] = track.Kind.ToString(),
-            ["visible"] = track.IsVisible,
-            ["clips"] = new JArray(video.GetClips(track).Select(SaveLayer)),
+            var json = new JObject
+            {
+                ["name"] = track.Name,
+                ["kind"] = track.Kind.ToString(),
+                ["visible"] = track.IsVisible,
+            };
+            if (!track.IsRippling) json["ripple"] = false;
+            json["clips"] = new JArray(video.GetClips(track).Select(SaveLayer));
+            return json;
         }));
 
         private void LoadTracks(JArray tracks)
@@ -280,7 +285,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
             Main.Tracks.Clear();
             foreach (var json in tracks)
             {
-                var track = new VideoTrack(Get<string>(json, "name"), Enum.Parse<TrackKind>(Get<string>(json, "kind"))) { IsVisible = Get<bool>(json, "visible") };
+                var track = new VideoTrack(Get<string>(json, "name"), Enum.Parse<TrackKind>(Get<string>(json, "kind"))) { IsVisible = Get<bool>(json, "visible"), IsRippling = (bool?)json["ripple"] ?? true };
                 Main.Tracks.Add(track);
                 foreach (var clip in Get<JArray>(json, "clips"))
                 {

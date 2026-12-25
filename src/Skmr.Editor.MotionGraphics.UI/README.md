@@ -172,6 +172,8 @@ While `Ripple` is switched on, everything after a clip follows when the clip is 
 
 All clips move by the same distance. If one of the tracks has less space, because a clip that stays is in the way, a part of the gap remains. `Undo` restores everything at once.
 
+A button at the right end of every track shows whether it takes part. Click it to keep the clips of this track where they are, for example music that consists of several pieces. Changes on such a track do not move the others either. Clips that are in a group with one on another track still follow it, so that picture and sound stay synchronous.
+
 ### Cache
 While the video is paused, its frames are rendered in the background, beginning at the playhead. The green line in the ruler shows which parts are ready and play smoothly, no matter how many clips, videos and motion graphics are visible there. This stops while the video is played or exported.
 
