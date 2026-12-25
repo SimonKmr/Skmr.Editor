@@ -132,7 +132,7 @@ impl Stream {
             }
             row_above.save(picture, row);
             if header.filter.level > 0 {
-                filter_row(picture, row, &strengths, &header.filter, tag.is_keyframe);
+                filter_row(picture, row, &strengths, &header.filter, tag.is_keyframe, true);
             }
         }
     }

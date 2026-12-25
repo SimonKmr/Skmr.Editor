@@ -17,6 +17,10 @@ impl Mv {
     pub fn plus(self, other: Mv) -> Mv {
         Mv { y: self.y + other.y, x: self.x + other.x }
     }
+
+    pub fn minus(self, other: Mv) -> Mv {
+        Mv { y: self.y - other.y, x: self.x - other.x }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -42,11 +46,30 @@ pub struct MacroblockModes {
     pub reference: u8,
     pub motion: Motion,
     pub mvs: [Mv; 16],
-    /// The parts of `Split` are at least 8x8 large.
-    pub has_large_parts: bool,
+    /// Which of the `SPLITS` is used
+    pub split: u8,
 }
 
 impl MacroblockModes {
+    pub fn new(segment: u8) -> Self {
+        MacroblockModes {
+            segment,
+            is_skipped: false,
+            y_mode: DC,
+            uv_mode: DC,
+            b_modes: [B_DC; 16],
+            reference: 0,
+            motion: Motion::None,
+            mvs: [Mv::ZERO; 16],
+            split: 0,
+        }
+    }
+
+    /// What neighbors get as mode of the 4x4 blocks if the whole macroblock has one mode
+    pub fn same_b_mode(&self) -> u8 {
+        [B_DC, B_VERTICAL, B_HORIZONTAL, B_TRUE_MOTION][self.y_mode as usize]
+    }
+
     /// Whether the DC coefficients are in a block of their own.
     pub fn has_y2(&self) -> bool {
         self.y_mode != BLOCKS && self.motion != Motion::Split
@@ -204,17 +227,8 @@ impl<'a> ModeReader<'a> {
             None if self.is_keyframe => 0,
             None => segment,
         };
-        let mut modes = MacroblockModes {
-            segment,
-            is_skipped: self.header.skip_prob.is_some_and(|prob| reader.read(prob)),
-            y_mode: DC,
-            uv_mode: DC,
-            b_modes: [B_DC; 16],
-            reference: 0,
-            motion: Motion::None,
-            mvs: [Mv::ZERO; 16],
-            has_large_parts: false,
-        };
+        let mut modes = MacroblockModes::new(segment);
+        modes.is_skipped = self.header.skip_prob.is_some_and(|prob| reader.read(prob));
         if self.is_keyframe {
             self.read_key_modes(reader, column, &mut modes);
         } else if reader.read(self.header.inter_prob) {
@@ -242,8 +256,7 @@ impl<'a> ModeReader<'a> {
                 modes.b_modes[i] = reader.tree(&B_MODE_TREE, &KEY_B_MODE_PROBS[above as usize][left as usize]);
             }
         } else {
-            let same = [B_DC, B_VERTICAL, B_HORIZONTAL, B_TRUE_MOTION][modes.y_mode as usize];
-            modes.b_modes = [same; 16];
+            modes.b_modes = [modes.same_b_mode(); 16];
         }
         modes.uv_mode = reader.tree(&UV_MODE_TREE, &KEY_UV_MODE_PROBS);
     }
@@ -269,9 +282,8 @@ impl<'a> ModeReader<'a> {
     }
 
     fn read_split(&self, reader: &mut BoolReader, column: usize, best: Mv, modes: &mut MacroblockModes) {
-        let kind = reader.tree(&SPLIT_TREE, &SPLIT_PROBS) as usize;
-        modes.has_large_parts = kind < 3;
-        let parts = &SPLITS[kind];
+        modes.split = reader.tree(&SPLIT_TREE, &SPLIT_PROBS);
+        let parts = &SPLITS[modes.split as usize];
         for part in 0..=parts[15] {
             let first = parts.iter().position(|&p| p == part).unwrap_or(0);
             let (left, above, probs) = self.surroundings.part_mvs(column, &modes.mvs, first);

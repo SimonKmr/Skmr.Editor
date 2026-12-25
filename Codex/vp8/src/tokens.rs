@@ -5,10 +5,11 @@ use crate::coeff_tables::CoeffProbs;
 use crate::header::{Quantizers, Segmentation};
 use crate::tables::{AC_QUANT, DC_QUANT};
 
-const ZIGZAG: [u8; 16] = [0, 1, 4, 8, 5, 2, 3, 6, 9, 12, 13, 10, 7, 11, 14, 15];
-const BANDS: [u8; 16] = [0, 1, 2, 3, 6, 4, 5, 6, 6, 6, 6, 6, 6, 6, 6, 7];
+pub const ZIGZAG: [u8; 16] = [0, 1, 4, 8, 5, 2, 3, 6, 9, 12, 13, 10, 7, 11, 14, 15];
+pub const BANDS: [u8; 16] = [0, 1, 2, 3, 6, 4, 5, 6, 6, 6, 6, 6, 6, 6, 6, 7];
 
-const LARGE: [(i32, &[u8]); 6] = [
+/// Ranges of larger values: the smallest one and the probabilities of the bits that are added to it
+pub const LARGE: [(i32, &[u8]); 6] = [
     (5, &[159]),
     (7, &[165, 145]),
     (11, &[173, 148, 140]),
@@ -20,15 +21,15 @@ const LARGE: [(i32, &[u8]); 6] = [
 /// Factors for DC and the other coefficients
 #[derive(Clone, Copy, Default)]
 pub struct BlockFactors {
-    dc: i32,
-    ac: i32,
+    pub dc: i32,
+    pub ac: i32,
 }
 
 #[derive(Clone, Copy, Default)]
 pub struct Factors {
-    y: BlockFactors,
-    y2: BlockFactors,
-    uv: BlockFactors,
+    pub y: BlockFactors,
+    pub y2: BlockFactors,
+    pub uv: BlockFactors,
 }
 
 impl Factors {
@@ -53,7 +54,7 @@ impl Factors {
 
 /// Which blocks at the edge of a macroblock contain coefficients: 4 of Y, 2 of U, 2 of V and Y2
 #[derive(Clone, Copy, Default)]
-pub struct Context([u8; 9]);
+pub struct Context(pub [u8; 9]);
 
 impl Context {
     /// For a macroblock without coefficients. Y2 is only changed by the ones which can have it.

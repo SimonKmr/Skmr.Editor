@@ -67,7 +67,14 @@ impl Limits {
 }
 
 /// Filters one row of macroblocks, after the ones above it.
-pub fn filter_row(picture: &mut Picture, row: usize, strengths: &[Strength], header: &FilterHeader, is_keyframe: bool) {
+pub fn filter_row(
+    picture: &mut Picture,
+    row: usize,
+    strengths: &[Strength],
+    header: &FilterHeader,
+    is_keyframe: bool,
+    with_color: bool,
+) {
     let [y_plane, u_plane, v_plane] = &mut picture.planes;
     for (column, strength) in strengths.iter().enumerate() {
         if strength.level == 0 {
@@ -79,8 +86,10 @@ pub fn filter_row(picture: &mut Picture, row: usize, strengths: &[Strength], hea
             simple_macroblock(y_plane, x, y, &limits, strength.has_inner_edges);
         } else {
             normal_macroblock::<16>(y_plane, x, y, &limits, strength.has_inner_edges);
-            normal_macroblock::<8>(u_plane, x / 2, y / 2, &limits, strength.has_inner_edges);
-            normal_macroblock::<8>(v_plane, x / 2, y / 2, &limits, strength.has_inner_edges);
+            if with_color {
+                normal_macroblock::<8>(u_plane, x / 2, y / 2, &limits, strength.has_inner_edges);
+                normal_macroblock::<8>(v_plane, x / 2, y / 2, &limits, strength.has_inner_edges);
+            }
         }
     }
 }

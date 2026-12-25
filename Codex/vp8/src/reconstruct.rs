@@ -14,7 +14,7 @@ const LEFT: u8 = 129;
 
 /// The last row of the macroblocks above, because the ones in the picture are already changed by the loop filter.
 /// The first value is the one left of the picture, and there are 4 more on the right.
-pub struct RowAbove([Vec<u8>; 3]);
+pub struct RowAbove(pub [Vec<u8>; 3]);
 
 impl RowAbove {
     pub fn new(columns: usize) -> Self {

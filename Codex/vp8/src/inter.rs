@@ -47,7 +47,7 @@ impl Interpolation {
             self.block::<8>(v, to_v, px / 2, py / 2, mv);
             return;
         }
-        if modes.has_large_parts {
+        if modes.split < 3 {
             for i in 0..4 {
                 let (bx, by) = (i % 2, i / 2);
                 self.block::<8>(y, to_y.at(bx * 8, by * 8), px + bx * 8, py + by * 8, double(modes.mvs[by * 8 + bx * 2]));
