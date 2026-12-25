@@ -9,6 +9,7 @@ using Skmr.Editor.MotionGraphics.UI.Directing;
 using Skmr.Editor.MotionGraphics.UI.Files;
 using Skmr.Editor.MotionGraphics.UI.Models;
 using Skmr.Editor.MotionGraphics.UI.ViewModels;
+using Skmr.Editor.MotionGraphics.UI.Views.Explorer;
 using Skmr.Editor.MotionGraphics.UI.Views.Files;
 using Skmr.Editor.UI.Components;
 using Skmr.Editor.UI.Components.Explorer;
@@ -138,12 +139,12 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Director
 
         private void Choose()
         {
-            var flyout = new Flyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
+            var flyout = new ChooserFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
             var isChosen = false;
             var explorer = new ContentExplorer(main, passage, column, content =>
             {
                 isChosen = true;
-                flyout.Hide();
+                flyout.Complete();
                 vm.SetContent(passage, column, content);
             });
             var content = new DockPanel { Width = 366, Height = 400 };

@@ -97,10 +97,13 @@ namespace Skmr.Editor.UI.Components.Explorer
             base.OnPointerPressed(e);
             // Completes the input in a text box, and the keys do not belong to it anymore
             TopLevel.GetTopLevel(this)?.FocusManager?.ClearFocus();
+            e.Handled = true;
+            var isLeft = e.GetCurrentPoint(this).Properties.IsLeftButtonPressed;
+            // The other buttons only select the item to which the menu belongs
+            if (!isLeft && ContextMenu is null) return;
             if (explorer.IsSelected(Item)) explorer.SelectAgain(Item);
             else explorer.Select(Item);
-            e.Handled = true;
-            if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+            if (!isLeft) return;
             if (e.ClickCount == 2)
             {
                 Item.Open();

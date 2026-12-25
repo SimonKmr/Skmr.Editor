@@ -45,6 +45,13 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 if (change != Change.Selection) image.RequestDraw();
             };
             playback.SoundErrorChanged += image.RequestDraw;
+            string? cacheError = null;
+            if (cache is not null) cache.Changed += () =>
+            {
+                if (cache.Error == cacheError) return;
+                cacheError = cache.Error;
+                image.RequestDraw();
+            };
             videos.Loaded += image.RequestDraw;
             image.RequestDraw();
         }

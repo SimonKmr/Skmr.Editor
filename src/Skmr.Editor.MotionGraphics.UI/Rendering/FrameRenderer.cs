@@ -90,6 +90,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Rendering
                     // Reports errors
                     tasks[i].GetAwaiter().GetResult();
                     var surface = surfaces[i];
+                    var count = surface.Canvas.SaveCount;
                     try
                     {
                         sequence.DrawOn(frame, surface.Canvas);
@@ -98,6 +99,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Rendering
                     {
                         // A missing video for example, the preview shows the reason. The next frames would have the same problem.
                         failed.Add(state);
+                        // The error can come from the middle of a fade
+                        surface.Canvas.RestoreToCount(count);
                         continue;
                     }
                     surface.Canvas.DrawColor(SKColors.Black, SKBlendMode.DstOver);

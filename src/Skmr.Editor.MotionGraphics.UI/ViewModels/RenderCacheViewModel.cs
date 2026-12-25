@@ -1,4 +1,5 @@
 ﻿using Avalonia.Threading;
+using Skmr.Editor.MotionGraphics.UI.Models;
 using Skmr.Editor.MotionGraphics.UI.Rendering;
 using System;
 using System.Collections.Generic;
@@ -25,6 +26,9 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         private FrameRenderer? renderer;
         private IReadOnlyList<FrameRange> frames = [];
         private bool isOutdated = true;
+
+        // The one to which the frames belong
+        private Project? project;
         private bool isActive;
         private int shownVersion;
 
@@ -93,7 +97,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         private UInt128? GetState(int frame)
         {
             // Everything is only examined again when the change is complete
-            if (isOutdated) return new FrameStates(document.Project).Get(frame);
+            if (isOutdated || project != document.Project) return new FrameStates(document.Project).Get(frame);
             foreach (var range in frames)
             {
                 if (frame >= range.Start && frame < range.End) return range.State;
@@ -122,16 +126,24 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         private void Update()
         {
             start.Stop();
-            if (!IsEnabled || !IsActive || !compositions.IsVideo || playback.IsPlaying || export.IsRunning)
+            if (!IsEnabled || !IsActive || !compositions.IsVideo)
             {
                 Stop();
                 return;
             }
-            if (isOutdated)
+            // Another project can already be there before its change is announced
+            if (isOutdated || project != document.Project)
             {
-                frames = new FrameStates(document.Project).GetRanges();
+                Stop();
+                project = document.Project;
+                frames = new FrameStates(project).GetRanges();
                 isOutdated = false;
                 UpdateRanges();
+            }
+            if (playback.IsPlaying || export.IsRunning)
+            {
+                Stop();
+                return;
             }
             if (renderer is not null) return;
 
