@@ -85,7 +85,8 @@ impl SliceDecoder<'_> {
                         total += count;
                     }
                 }
-                if total > 0 {
+                // Only luma counts for the deblocking, also in the other components of 4:4:4
+                if total > 0 && component == 0 {
                     self.mb.coded |= 0x33 << BLOCKS[first];
                 }
                 continue;
@@ -99,7 +100,7 @@ impl SliceDecoder<'_> {
                     self.cavlc_block(kind, component, expected, scan, four, block * 16)?
                 };
                 self.mb.counts[component][block] = count as u8;
-                self.mb.coded |= ((count > 0) as u16) << block;
+                self.mb.coded |= ((count > 0 && component == 0) as u16) << block;
             }
         }
         Ok(())
