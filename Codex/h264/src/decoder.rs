@@ -248,17 +248,22 @@ impl H264Decoder {
         if is_start || header.is_idr || position.has_gap {
             self.recovery = Recovery::Unknown;
         }
-        match recovery_count {
-            Some(0) => self.recovery = Recovery::Poc(poc),
-            Some(count) => self.recovery = Recovery::Frame(header.frame_num.wrapping_add(count) % (1 << sps.log2_max_frame_num)),
-            None => {}
+        let numbers = 1 << sps.log2_max_frame_num;
+        match (recovery_count, self.recovery) {
+            (None, _) => {}
+            (Some(0), _) => self.recovery = Recovery::Poc(poc),
+            // The next refresh can begin before this one is finished, then the first one counts.
+            (Some(_), Recovery::Poc(_)) => {}
+            (Some(count), Recovery::Frame(frame)) if frame.wrapping_sub(header.frame_num) % numbers <= count => {}
+            (Some(count), _) => self.recovery = Recovery::Frame(header.frame_num.wrapping_add(count) % numbers),
         }
         if self.recovery == Recovery::Frame(header.frame_num) {
-            self.recovery = Recovery::Poc(poc);
+            // Not before pictures that were already decoded, otherwise one of them would be missing in between.
+            self.recovery = Recovery::Poc(poc.max(self.start_poc));
         }
         let is_waiting = matches!(self.recovery, Recovery::Frame(_));
         if is_waiting && self.start_poc != i32::MIN {
-            self.start_poc = poc.saturating_add(1);
+            self.start_poc = self.start_poc.max(poc.saturating_add(1));
         }
         let is_leading = poc < self.start_poc;
         let picture = Arc::new(Picture::new(sps.clone(), header.structure, is_leading));

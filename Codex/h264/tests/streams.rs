@@ -19,6 +19,7 @@ const STREAMS: &[(&str, usize, u64)] = &[
     ("mbaff", 8, 0x3376c7b66ebf8fc3),
     ("open_gop", 30, 0xb0a2be18b3428a65),
     ("refresh", 30, 0x06584bbeaa34eed2),
+    ("refresh_b", 40, 0xb194fafcdcd05faa),
     ("syntax_cavlc", 5, 0x2529d3f5d025a616),
     ("syntax_field422", 4, 0xe79e96da4a1882cc),
     ("syntax_fields_mmco", 7, 0xa7394fbe492b74da),
@@ -178,7 +179,7 @@ fn reads_samples_of_mp4() {
 
 #[test]
 fn starts_at_every_keyframe() {
-    for (name, expected_count) in [("open_gop", 2), ("baseline", 1), ("refresh", 3)] {
+    for (name, expected_count) in [("open_gop", 2), ("baseline", 1), ("refresh", 3), ("refresh_b", 4)] {
         let stream = read(name);
         let units = units(&stream);
         let sets = parameter_sets(&stream);
@@ -196,9 +197,9 @@ fn starts_at_every_keyframe() {
             decoder.reset();
             decoder.decode(&with_start_codes(&sets), 0).unwrap();
             let frames = decode(&mut decoder, units.iter().map(|unit| with_start_codes(unit)).enumerate().skip(start));
-            if name == "refresh" {
-                // Only the pictures after the whole area was renewed
-                assert!(frames.len() + start + 10 >= units.len() && all.ends_with(&frames), "from {start}");
+            if name.starts_with("refresh") {
+                // Only the pictures after the whole area was renewed. With B-frames the next renewal begins before that.
+                assert!(frames.len() + start + 20 >= units.len() && all.ends_with(&frames), "from {start}");
             } else {
                 // Pictures that are shown before the keyframe need the ones before it, all others are the same.
                 let first = all.iter().position(|frame| frame.timestamp == start as i64).unwrap();
