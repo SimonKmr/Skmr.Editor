@@ -11,8 +11,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
     /// </summary>
     public sealed record Easing
     {
-        public const double MinimumY = -1;
-        public const double MaximumY = 2;
+        public const double MinimumY = -0.6;
+        public const double MaximumY = 1.6;
 
         private const double Third = 1 / 3.0;
 

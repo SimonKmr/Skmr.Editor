@@ -77,12 +77,25 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             document.Notify(Change.Values);
         }
 
+        /// <returns>The different curves after the selected keyframes, empty if none of them is followed by another one</returns>
+        public IReadOnlyList<Easing> GetEasings() => [.. document.Project.Layers.SelectMany(x => x.AnimatedProperties)
+            .SelectMany(x => x.Keyframes.SkipLast(1)).Where(selected.Contains).Select(x => x.Easing).Distinct()];
+
         public void SetEasing(Easing easing)
+        {
+            ChangeEasing(easing);
+            CompleteEdit();
+        }
+
+        /// <summary><see cref="CompleteEasing"/> has to follow.</summary>
+        public void ChangeEasing(Easing easing)
         {
             foreach (var keyframe in selected) keyframe.Easing = easing;
             foreach (var property in GetSelectedProperties()) property.Update();
-            CompleteEdit();
+            document.Notify(Change.Values);
         }
+
+        public void CompleteEasing() => CompleteEdit();
 
         public void Delete()
         {

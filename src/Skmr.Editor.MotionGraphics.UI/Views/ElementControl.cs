@@ -54,6 +54,22 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             Rebuild();
         }
 
+        private void AddFade(Layer clip, bool isStart)
+        {
+            var editor = new EasingEditor(isStart ? "Fade at the start" : "Fade at the end", isFade: true);
+            editor.ValueChanged += x => vm.Clips.SetFadeEasing(clip, isStart, x);
+            editor.Completed += vm.Clips.CompleteEdit;
+            void Refresh()
+            {
+                var easing = vm.Clips.GetFadeEasing(clip, isStart);
+                editor.IsVisible = easing is not null;
+                if (easing is not null) editor.Show(isStart ? "From the previous clip to this one" : "From this clip to the next one", easing);
+            }
+            refreshActions.Add(Refresh);
+            Refresh();
+            panel.Children.Add(editor);
+        }
+
         private void Rebuild()
         {
             panel.Children.Clear();
@@ -86,7 +102,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                     case SettingProperty setting: AddRow(setting.Name, CreateSetting(shown, setting)); break;
                 }
             }
-            if (isClip) AddTimes(shown);
+            if (!isClip) return;
+            AddTimes(shown);
+            AddFade(shown, isStart: true);
+            AddFade(shown, isStart: false);
         }
 
         /// <returns>Everything that decides which controls there are</returns>

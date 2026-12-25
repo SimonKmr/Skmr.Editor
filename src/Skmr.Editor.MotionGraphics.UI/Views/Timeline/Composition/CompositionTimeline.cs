@@ -81,6 +81,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Composition
             Add("Easy ease", "F9", hasSelection, () => vm.Keyframes.SetEasing(Easing.EaseInOut));
             Add("Ease in", null, hasSelection, () => vm.Keyframes.SetEasing(Easing.EaseIn));
             Add("Ease out", null, hasSelection, () => vm.Keyframes.SetEasing(Easing.EaseOut));
+            Add("Overshoot", null, hasSelection, () => vm.Keyframes.SetEasing(Easing.Overshoot));
             Add("Hold", null, hasSelection, () => vm.Keyframes.SetEasing(Easing.Hold));
             menu.Items.Add(new Separator());
             Add("Copy", "Ctrl+C", hasSelection, vm.Keyframes.Copy);
