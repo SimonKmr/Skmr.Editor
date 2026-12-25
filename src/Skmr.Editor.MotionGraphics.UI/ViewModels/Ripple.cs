@@ -12,9 +12,9 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
     internal static class Ripple
     {
         /// <param name="from">Clips that begin here or later are moved. Groups are never torn apart.</param>
-        /// <param name="bound">Groups that begin earlier stay, and nothing is moved before it</param>
+        /// <param name="bound">Groups that begin here or earlier stay, and nothing is moved before it</param>
         /// <param name="trimmed">Were just changed, their overlaps with their neighbours stay as they are</param>
-        /// <param name="isMovingTrimmed">Otherwise they stay, and the others of their group are moved on their own</param>
+        /// <param name="isMovingTrimmed">Otherwise they stay</param>
         /// <returns>By how many frames the clips were moved, at most the offset. Trimmed clips that stay can become longer by the same number.</returns>
         public static int Move(Composition video, int from, int offset, int bound, IReadOnlySet<Layer> trimmed, bool isMovingTrimmed = false)
         {
@@ -39,19 +39,40 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 
         private static HashSet<Layer> FindMoved(Composition video, int from, int bound, IReadOnlySet<Layer> trimmed, bool isMovingTrimmed)
         {
-            var separate = isMovingTrimmed ? [] : trimmed.Select(x => x.Group).ToHashSet();
-            var groups = video.Layers.Where(x => isMovingTrimmed || !trimmed.Contains(x))
-                .GroupBy(x => x.Group == 0 || separate.Contains(x.Group) ? (object)x : x.Group)
-                .Select(x => x.ToArray()).ToArray();
-            var moved = groups.Where(x => x.Any(y => y.Start >= from) && x.All(y => y.Start >= bound)).SelectMany(x => x).ToHashSet();
+            var units = GetUnits(video, trimmed, isMovingTrimmed);
+            var moved = units.Where(x => x.Any(trimmed.Contains) ? isMovingTrimmed : x.Any(y => y.Start >= from) && x.All(y => y.Start > bound)).SelectMany(x => x).ToHashSet();
 
-            // A clip that fades from one that stays also stays, otherwise the fade would change
+            // If only one of two clips moved, the fade between them would change
             var fading = GetPairs(video).Where(x => x.Previous.End > x.Next.Start && !trimmed.Contains(x.Previous) && !trimmed.Contains(x.Next)).ToArray();
-            while (fading.Where(x => moved.Contains(x.Next) && !moved.Contains(x.Previous)).Select(x => x.Next).ToArray() is { Length: > 0 } staying)
+            while (fading.Where(x => moved.Contains(x.Next) != moved.Contains(x.Previous)).ToArray() is { Length: > 0 } torn)
             {
-                foreach (var clip in staying) moved.ExceptWith(groups.First(x => x.Contains(clip)));
+                foreach (var (previous, next) in torn) moved.ExceptWith(units.First(x => x.Contains(moved.Contains(next) ? next : previous)));
             }
             return moved;
+        }
+
+        /// <returns>The clips that only move together, usually the groups</returns>
+        private static List<Layer[]> GetUnits(Composition video, IReadOnlySet<Layer> trimmed, bool isMovingTrimmed)
+        {
+            var groups = trimmed.Select(x => x.Group).Where(x => x != 0).ToHashSet();
+            var result = video.Layers.Where(x => !trimmed.Contains(x) && !groups.Contains(x.Group)).GroupBy(x => x.Group == 0 ? (object)x : x.Group).Select(x => x.ToArray()).ToList();
+
+            // The group of a trimmed clip has to be divided, because something changes in the middle of it
+            var own = video.Layers.Where(x => trimmed.Contains(x) || groups.Contains(x.Group)).ToArray();
+            if (isMovingTrimmed)
+            {
+                var start = trimmed.Min(x => x.Start);
+                result.Add([.. own.Where(x => x.End > start)]);
+                result.AddRange(own.Where(x => x.End <= start).Select(x => new[] { x }));
+                return result;
+            }
+
+            // Every sound belongs to the picture of the same file with which it has the most in common
+            static int GetOverlap(Layer x, Layer y) => Math.Min(x.End, y.End) - Math.Max(x.Start, y.Start);
+            var pictures = own.Where(x => x.Track is not { IsAudio: true }).ToArray();
+            result.AddRange(own.GroupBy(x => x.Track is not { IsAudio: true } ? x
+                : pictures.Where(y => Composition.IsSameFile(x, y) && GetOverlap(x, y) > 0).MaxBy(y => GetOverlap(x, y)) ?? x).Select(x => x.ToArray()));
+            return result;
         }
 
         /// <returns>All neighbours on the same track</returns>
@@ -75,13 +96,10 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             }
             video.Layers.RemoveAll(deleted.Contains);
 
-            // From the last to the first one, so that the others stay where they are. What begins at the end of any of them has to move, even if another one is longer.
+            // From the last to the first one, so that the others stay where they are. A gap can be longer than the first one of its clips,
+            // what begins there then limits how far everything moves.
             var none = new HashSet<Layer>();
-            foreach (var (start, end) in Merge(gaps).Reverse())
-            {
-                var ends = gaps.Select(x => x.End).Where(x => x > start && x <= end).Append(start).Distinct().OrderDescending().ToArray();
-                for (int i = 0; i < ends.Length - 1; i++) Move(video, ends[i], ends[i + 1] - ends[i], start, none);
-            }
+            foreach (var (start, end) in Merge(gaps).Reverse()) Move(video, gaps.Where(x => x.Start >= start && x.End <= end).Min(x => x.End), start - end, start, none);
         }
 
         private static IEnumerable<(int Start, int End)> Merge(IEnumerable<(int Start, int End)> ranges)

@@ -583,7 +583,8 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         {
             var trimmed = GetTrimmed(clip, isStart);
             if (isStart && AddGroups([clip]).Any(x => x.Start < clip.Start && x.End > clip.Start)) return null;
-            var maximum = trimmed.Min(x => isStart ? GetSourceStart(x) : GetSourceLength(x) is int length ? length - GetSourceStart(x) - (x.End - x.Start) : Project.MaximumLength);
+            var maximum = trimmed.Min(x => isStart ? GetSourceStart(x)
+                : Math.Min(Project.MaximumLength - x.End, GetSourceLength(x) is int length ? length - GetSourceStart(x) - (x.End - x.Start) : int.MaxValue));
             return new RippleTrim(Video, clip, isStart, trimmed, -Project.MaximumLength, Math.Min(maximum, Project.MaximumLength), CutStart);
         }
 

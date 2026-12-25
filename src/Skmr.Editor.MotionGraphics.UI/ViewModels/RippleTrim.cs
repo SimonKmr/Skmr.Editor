@@ -51,6 +51,8 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         /// <param name="frame">Of the first or the last picture, as if the other clips did not move</param>
         public void MoveTo(int frame)
         {
+            // Something was added or deleted meanwhile, the old places do not fit anymore
+            if (video.Layers.Count != origin.Count || !video.Layers.All(origin.ContainsKey)) return;
             Restore();
             var (start, end, _) = origin[clip];
             var change = Math.Clamp(isStart ? start - frame : frame - end, minimum, maximum);
@@ -64,7 +66,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             else if (change > 0)
             {
                 // Makes the space first
-                change = Ripple.Move(video, start, change, start, trimmed, isMovingTrimmed: true);
+                change = Ripple.Move(video, start + 1, change, start, trimmed, isMovingTrimmed: true);
                 foreach (var x in trimmed) Cut(x, -change);
             }
             else
