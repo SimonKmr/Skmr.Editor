@@ -84,6 +84,26 @@ fn needs_a_keyframe() {
     assert!(decoder.decode(frames[1], 0).is_err());
 }
 
+/// Also at the ones in the middle, with and without a reset before the jump.
+#[test]
+fn decoding_can_start_at_every_keyframe() {
+    let frames = frames(include_bytes!("data/syntax1.ivf"));
+    let mut decoder = Vp8Decoder::new();
+    let expected: Vec<_> = frames.iter().map(|data| decoder.decode(data, 0).unwrap()).collect();
+    let keyframes: Vec<usize> = (0..frames.len()).filter(|&i| frames[i][0] & 1 == 0).collect();
+    assert!(keyframes.len() > 2);
+    for start in keyframes {
+        for with_reset in [true, false] {
+            if with_reset {
+                decoder.reset();
+            }
+            for i in start..frames.len() {
+                assert!(decoder.decode(frames[i], 0).unwrap() == expected[i], "frame {i} after a start at {start}");
+            }
+        }
+    }
+}
+
 #[test]
 fn huge_size_without_data_is_an_error() {
     let mut data = frames(STREAM)[0].to_vec();

@@ -3,6 +3,8 @@
 //! One call of [`Vp8Decoder::decode`] takes one frame as it is stored in WebM, MP4 or IVF,
 //! and [`Vp8Encoder::encode`] returns such frames.
 
+#![forbid(unsafe_code)]
+
 mod bits;
 mod coeff_tables;
 mod decoder;
