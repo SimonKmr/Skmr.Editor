@@ -16,25 +16,32 @@ namespace Skmr.Editor.Director.Rules
 
         private static readonly Dictionary<string, FilterInfo> filters = new()
         {
-            ["Filter::MovingAverage"] = new("10s", x => x is FixedExpression<TimeSpan> { Value: { } window } ? new MovingAverage(window) : null),
-            ["Filter::AtLeast"] = new("0.5", x => Operations.ToFloat(x) is FixedExpression<float> { Value: { } limit } ? new AtLeast(limit) : null),
-            ["Filter::MinDuration"] = new("3s", x => x is FixedExpression<TimeSpan> { Value: { } minimum } ? new MinDuration(minimum) : null),
-            ["Filter::Margin"] = new("1s", x => x is FixedExpression<TimeSpan> { Value: { } length } ? new Margin(length) : null),
+            ["Filter::MovingAverage"] = new("10s", "Average around every moment", x => x is FixedExpression<TimeSpan> { Value: { } window } ? new MovingAverage(window) : null),
+            ["Filter::AtLeast"] = new("0.5", "Lower values become 0", x => Operations.ToFloat(x) is FixedExpression<float> { Value: { } limit } ? new AtLeast(limit) : null),
+            ["Filter::MinDuration"] = new("3s", "Parts that are shorter become 0", x => x is FixedExpression<TimeSpan> { Value: { } minimum } ? new MinDuration(minimum) : null),
+            ["Filter::Margin"] = new("1s", "Parts above 0 become longer on both sides", x => x is FixedExpression<TimeSpan> { Value: { } length } ? new Margin(length) : null),
         };
 
         /// <param name="Example">An argument for error messages</param>
         /// <param name="Create">Returns null if the argument has the wrong type</param>
-        private record FilterInfo(string Example, Func<Expression, ITrackFilter?> Create);
+        private record FilterInfo(string Example, string Description, Func<Expression, ITrackFilter?> Create);
+
+        /// <summary>Everything that can stand behind |>, in alphabetical order</summary>
+        public static IReadOnlyList<Filter> Filters { get; } = filters.Select(x => new Filter(x.Key, x.Value.Example, x.Value.Description)).OrderBy(x => x.Name, StringComparer.Ordinal).ToArray();
 
         private readonly Dictionary<string, Expression> names = [];
         private readonly HashSet<string> namesWithProblem = [];
 
         // Only known in the block of a scene
-        private const string SceneValue = "Scene::Value";
+        public const string SceneValue = "Scene::Value";
         private Expression? sceneValue;
 
         public List<Variable> Variables { get; } = [];
         public List<SceneRule> Scenes { get; } = [];
+
+        /// <summary>All with a number or a condition, their names and values</summary>
+        public List<(string Name, Expression<float> Value)> Tracks { get; } = [];
+        public List<Limit> Limits { get; } = [];
 
         /// <summary>null if the file does not contain one</summary>
         public FilmRule? Film { get; private set; }
@@ -57,7 +64,13 @@ namespace Skmr.Editor.Director.Rules
 
                     CheckName(statement.Name);
                     if (statement is VariableSyntax variable) names.Add(name, BindVariable(variable));
-                    if (statement is TrackSyntax track) names.Add(name, BindTrack(track));
+                    if (statement is TrackSyntax track)
+                    {
+                        var value = BindTrack(track);
+                        names.Add(name, value);
+                        if (Operations.ToTrack(value) is { } numbers) Tracks.Add((name, numbers));
+                        if (FindLimit(track) is { } limit) Limits.Add(limit);
+                    }
                     if (statement is SceneSyntax scene) Scenes.Add(BindScene(scene));
                 }
                 catch (RuleException e)
@@ -139,6 +152,29 @@ namespace Skmr.Editor.Director.Rules
             };
         }
 
+        // Only the simple cases that can be shown in a curve
+        private Limit? FindLimit(TrackSyntax syntax)
+        {
+            if (syntax.Value is BinarySyntax { Operator: "<" or "<=" or ">" or ">=" } comparison)
+            {
+                if (GetName(comparison.Left) is { } left && GetVariable(comparison.Right) is var (right, rightValue)) return new Limit(left, right, rightValue);
+                if (GetName(comparison.Right) is { } other && GetVariable(comparison.Left) is var (variable, value)) return new Limit(other, variable, value);
+            }
+            // What was compared is only a part of the curve then
+            if (syntax.Filters.LastOrDefault(x => x.Name is "Filter::AtLeast" or "Filter::MovingAverage") is { Name: "Filter::AtLeast", Arguments: [var argument] }
+                && GetVariable(argument) is var (name, limit)) return new Limit(syntax.Name.Text, name, limit);
+            return null;
+
+            string? GetName(ExpressionSyntax value) => value switch
+            {
+                NameSyntax x when GetVariable(x) is null => x.Name,
+                CallSyntax { Arguments: [NameSyntax feature] } x => $"{x.Name}({feature.Name})",
+                _ => null,
+            };
+            (string Name, float Value)? GetVariable(ExpressionSyntax value)
+                => value is NameSyntax x && names.TryGetValue(x.Name, out var known) && Operations.ToFloat(known) is FixedExpression<float> { Value: { } number } ? (x.Name, number) : null;
+        }
+
         private SceneRule BindScene(SceneSyntax syntax)
         {
             var value = Bind(syntax.Value);
@@ -189,7 +225,7 @@ namespace Skmr.Editor.Director.Rules
 
             if (data.FirstOrDefault(x => x.FullName == syntax.Name) is not { } info)
             {
-                throw new RuleException(syntax.Position, $"Unknown name '{syntax.Name}'{Suggestion.For(syntax.Name, names.Keys.Concat(data.Select(x => x.FullName)).Concat(sceneValue is null ? [] : [SceneValue]))}");
+                throw Suggestion.CreateProblem(syntax.Position, $"Unknown name '{syntax.Name}'", syntax.Name, names.Keys.Concat(data.Select(x => x.FullName)).Concat(sceneValue is null ? [] : [SceneValue]));
             }
             if (info.Kind == DataKind.Feature) throw new RuleException(syntax.Position, $"'{syntax.Name}' is something found in the picture, use count({syntax.Name})");
             return new DataExpression<float>(x => x.Measurements.TryGetValue(info.Name, out var value) ? value : null);
@@ -198,13 +234,13 @@ namespace Skmr.Editor.Director.Rules
         private DataExpression<int> BindCall(CallSyntax syntax)
         {
             if (filters.ContainsKey(syntax.Name)) throw new RuleException(syntax.Position, $"'{syntax.Name}' is a filter and stands behind a track and |>");
-            if (syntax.Name != "count") throw new RuleException(syntax.Position, $"Unknown function '{syntax.Name}'{Suggestion.For(syntax.Name, ["count"])}");
+            if (syntax.Name != "count") throw Suggestion.CreateProblem(syntax.Position, $"Unknown function '{syntax.Name}'", syntax.Name, ["count"]);
 
             var features = data.Where(x => x.Kind == DataKind.Feature).ToArray();
             if (syntax.Arguments is not [NameSyntax name]) throw new RuleException(syntax.Position, "count needs something found in the picture, for example count(Feature::Healthbar)");
             if (features.FirstOrDefault(x => x.FullName == name.Name) is not { } info)
             {
-                throw new RuleException(name.Position, $"Unknown feature '{name.Name}'{Suggestion.For(name.Name, features.Select(x => x.FullName))}");
+                throw Suggestion.CreateProblem(name.Position, $"Unknown feature '{name.Name}'", name.Name, features.Select(x => x.FullName));
             }
             return new DataExpression<int>(x => x.Features.Count(y => y.Name == info.Name));
         }
@@ -212,7 +248,7 @@ namespace Skmr.Editor.Director.Rules
         private FilterExpression BindFilter(Expression input, CallSyntax syntax)
         {
             var name = syntax.Name;
-            if (!filters.TryGetValue(name, out var info)) throw new RuleException(syntax.Position, $"Unknown filter '{name}'{Suggestion.For(name, filters.Keys)}");
+            if (!filters.TryGetValue(name, out var info)) throw Suggestion.CreateProblem(syntax.Position, $"Unknown filter '{name}'", name, filters.Keys);
             if (Operations.ToTrack(input) is not { } track) throw new RuleException(syntax.Position, $"A filter needs numbers, but this track is {input.TypeName}");
 
             var example = $"for example {name}({info.Example})";

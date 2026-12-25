@@ -117,7 +117,7 @@
 
         private bool IsNext(string symbol) => string.CompareOrdinal(text, index, symbol, 0, symbol.Length) == 0;
         private static bool IsNameStart(char c) => char.IsLetter(c) || c == '_';
-        private static bool IsNamePart(char c) => char.IsLetterOrDigit(c) || c == '_';
+        public static bool IsNamePart(char c) => char.IsLetterOrDigit(c) || c == '_';
 
         private Position GetPosition(int start) => new(line, start - lineStart + 1);
         private void Add(TokenKind kind, int start) => tokens.Add(new Token(kind, text[start..index], GetPosition(start), start, index));

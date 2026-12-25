@@ -39,6 +39,13 @@ namespace Skmr.Editor.Director.Rules
 
         private StatementSyntax ReadStatement()
         {
+            int line = Current.Position.Line;
+            var statement = ReadStatementContent();
+            return statement with { FirstLine = line, LastLine = tokens[index - 1].Position.Line };
+        }
+
+        private StatementSyntax ReadStatementContent()
+        {
             if (Accept("var")) return ReadVariable();
             if (Accept("track")) return ReadTrack();
             if (Accept("scene")) return ReadScene();

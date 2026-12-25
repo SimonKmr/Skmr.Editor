@@ -10,12 +10,18 @@
     /// <summary>An error in a rule file</summary>
     public record Problem(Position Position, string Message)
     {
+        /// <summary>Of the wrong word, at least 1</summary>
+        public int Length { get; init; } = 1;
+
+        /// <summary>What was probably meant instead of the wrong word, null if nothing is similar</summary>
+        public string? Suggestion { get; init; }
+
         public override string ToString() => $"{Position}  {Message}";
     }
 
     /// <summary>Ends the current statement, the others are still checked</summary>
-    internal class RuleException(Position position, string message) : Exception(message)
+    internal class RuleException(Position position, string message, string? suggestion = null) : Exception(message)
     {
-        public Problem Problem { get; } = new(position, message);
+        public Problem Problem { get; } = new(position, message) { Suggestion = suggestion };
     }
 }

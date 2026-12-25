@@ -3,12 +3,19 @@
     /// <summary>Finds what was probably meant by a typo</summary>
     internal static class Suggestion
     {
-        /// <returns>The end of an error message, empty if nothing is similar</returns>
-        public static string For(string name, IEnumerable<string> known)
+        /// <param name="message">The suggestion is added to it</param>
+        public static RuleException CreateProblem(Position position, string message, string name, IEnumerable<string> known)
+        {
+            var suggestion = Find(name, known);
+            return new RuleException(position, suggestion is null ? message : $"{message}, did you mean '{suggestion}'?", suggestion);
+        }
+
+        /// <returns>null if nothing is similar</returns>
+        private static string? Find(string name, IEnumerable<string> known)
         {
             var best = known.OrderBy(x => GetDistance(name, x)).FirstOrDefault();
             var maximum = Math.Max(name.Length < 4 ? 1 : 2, GetLastPart(name).Length / 3);
-            return best is not null && GetDistance(name, best) <= maximum ? $", did you mean '{best}'?" : "";
+            return best is not null && GetDistance(name, best) <= maximum ? best : null;
         }
 
         // Also finds Track::Motion for motion
