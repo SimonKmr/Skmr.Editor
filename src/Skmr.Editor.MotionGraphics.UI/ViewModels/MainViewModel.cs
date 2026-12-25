@@ -1,4 +1,5 @@
 ﻿using Skmr.Editor.MotionGraphics.UI.Models;
+using Skmr.Editor.MotionGraphics.UI.Cameras;
 using Skmr.Editor.MotionGraphics.UI.Sound;
 using System;
 using System.Linq;
@@ -43,7 +44,8 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         private bool showsGraphics = true;
 
         /// <param name="microphones">null for the ones of Windows</param>
-        public MainViewModel(IMicrophones? microphones = null)
+        /// <param name="cameras">null for the ones of Windows</param>
+        public MainViewModel(IMicrophones? microphones = null, ICameras? cameras = null)
         {
             Document = new();
             Workspaces = new(Document);
@@ -60,7 +62,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             Media = new(Document);
             Clips = new(Document, Layers, Playback, Media, Blocks);
             Explorer = new(Document, Files, Media, Blocks);
-            Soundbooth = new(Document, Blocks, Media, microphones ?? new WindowsMicrophones());
+            Soundbooth = new(Document, Blocks, Media, microphones ?? new WindowsMicrophones(), cameras ?? new WindowsCameras());
             Export = new(Document);
 
             // Last, so that all others already know the restored project

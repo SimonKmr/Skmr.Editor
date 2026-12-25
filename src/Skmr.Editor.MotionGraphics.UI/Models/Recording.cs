@@ -15,6 +15,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         /// <summary>Of the WAV file. It changes if the folder of the project was moved.</summary>
         public string Path { get; set; } = path;
 
+        /// <summary>MP4 file with the picture of the webcam, it begins at the same time as the sound. null if there is none.</summary>
+        public string? Video { get; set; }
+
         /// <summary>Begins with 1 for every passage</summary>
         public int Number => number;
 
