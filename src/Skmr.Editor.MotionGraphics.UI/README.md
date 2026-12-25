@@ -19,7 +19,7 @@ The menu at the left side switches between the areas of the editor. A click on t
 | Soundbooth | Records the script, passage by passage | `Ctrl` + `3` |
 | Director | Plans what is shown during every passage of the script, and creates the video from that | `Ctrl` + `4` |
 | Nonlinear Editor | Puts videos, sounds, pictures and motion graphics together to the video | `Ctrl` + `5` |
-| Export | Saves the video of the Nonlinear Editor as a file, editing remains possible meanwhile | `Ctrl` + `6` |
+| Export | Saves the video of the Nonlinear Editor as a file with AV1, editing remains possible meanwhile | `Ctrl` + `6` |
 
 A new area needs an entry in `Area`, in the list in `MainView`, and its panels in `LayoutsViewModel`. Each part of the editor has its own view model, `MainViewModel` only connects them.
 
@@ -135,7 +135,7 @@ If the words of a passage are changed afterwards it is marked with `Text changed
 ### Webcam
 `Webcam` chooses a camera that films you while you speak, it is off by default. A small window shows its picture, mirrored as usual. It can be dragged to another corner. `Hide` removes it if it distracts you, the webcam still records. It only appears again on its own if the webcam has a problem. While a take is played, the window shows what was filmed.
 
-The picture is an MP4 file without sound next to the WAV file of the take, with up to 1280x720 pixels. It begins at the same time as the sound and is as long. It is not mirrored. If the webcam fails, the sound is recorded nevertheless. The camera is only switched on while the area is open.
+The picture is a Matroska file (`.mkv`, VP8) without sound next to the WAV file of the take, with up to 1280x720 pixels. It begins at the same time as the sound and is as long. It is not mirrored. If the webcam fails, the sound is recorded nevertheless. The camera is only switched on while the area is open.
 
 ### Files
 The takes are WAV files in the folder `<project> recordings` next to the project, therefore it has to be saved before. They are never deleted, also not after `Undo` or `Remove take`. Recording is only possible on Windows. Desktop apps need access to the microphone in its privacy settings.
@@ -211,7 +211,7 @@ The frames are compressed in a temporary file that is deleted with the editor. I
 `Font` of a text lists all installed fonts. `FontFile` is only needed for fonts that are not installed, it replaces the other font settings. The font folder of Windows can not be used there, because the file dialog shows no files in it.
 
 ## Videos
-The element `Video` shows H.264, H.265, VP8 and VP9 from MP4, MOV, Matroska and WebM files. H.264 only with 8 bits and 4:2:0, as almost all recordings use it. HDR videos, for example of iPhones with Dolby Vision, are converted to the colors of normal screens. Videos of phones are turned as the MP4 or MOV file says. The files are read by the engine, FFmpeg is not needed.
+The element `Video` shows H.264, H.265, VP8 and VP9 from MP4, MOV, Matroska and WebM files. Not AV1, so that exported videos can not be opened again. HDR videos, for example of iPhones with Dolby Vision, are converted to the colors of normal screens. Videos of phones are turned as the MP4 or MOV file says. The files are read by the engine, FFmpeg is not needed.
 
 `VideoStart` is the time in the video, in seconds, at which the layer begins. Trimming the beginning of the layer changes it, so that the picture stays at the same place in the timeline. The frame rates of video and composition can be different.
 

@@ -14,11 +14,9 @@ using System.Threading;
 
 namespace Skmr.Editor.MotionGraphics.UI.Export
 {
-    public enum VideoCodec { H264, Av1 }
-
     public enum VideoContainer { Mp4, Mkv }
 
-    public record ExportSettings(string Path, VideoCodec Codec, VideoContainer Container);
+    public record ExportSettings(string Path, VideoContainer Container);
 
     public static class VideoExporter
     {
@@ -44,10 +42,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Export
         private static void Write(Project project, ExportSettings settings, string path, IProgress<int> progress, CancellationToken cancellation)
         {
             var (width, height, fps) = (project.Width, project.Height, project.Fps);
-            var isH264 = settings.Codec == VideoCodec.H264;
-
-            using IVideoEncoder encoder = isH264 ? new OpenH264Enc(width, height, fps) : new Rav1e(width, height, fps);
-            IVideoFormat format = isH264 ? new H264Format() : new Av1Format();
+            using var encoder = new Rav1e(width, height, fps);
+            var format = new Av1Format();
 
             var mixer = new AudioMixer(ProjectSound.CreateClips(project));
             using var audioEncoder = mixer.Prepare() ? new AacEncoder(AudioMixer.SampleRate, AudioMixer.Channels, AudioBitrate) : null;

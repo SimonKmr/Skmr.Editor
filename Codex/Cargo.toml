@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["common", "hevc", "library", "vp8", "vp9"]
+members = ["common", "h264", "hevc", "library", "vp8", "vp9"]
 
 [workspace.package]
 version = "0.1.0"

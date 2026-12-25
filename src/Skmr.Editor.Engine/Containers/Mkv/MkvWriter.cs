@@ -171,13 +171,23 @@ namespace Skmr.Editor.Engine.Containers.Mkv
 
             return new EbmlBuilder().Master(ElementId.Tracks, tracks =>
             {
-                tracks.Master(ElementId.TrackEntry, x => WriteTrackStart(x, VideoTrack, MkvTrackType.Video)
-                    .UInt(ElementId.DefaultDuration, Math.Max(1, frameDuration))
-                    .Text(ElementId.CodecId, Video.MatroskaCodecId)
-                    .Binary(ElementId.CodecPrivate, Video.CreateMatroskaConfiguration())
-                    .Master(ElementId.Video, video => video
-                        .UInt(ElementId.PixelWidth, Width)
-                        .UInt(ElementId.PixelHeight, Height)));
+                tracks.Master(ElementId.TrackEntry, x =>
+                {
+                    WriteTrackStart(x, VideoTrack, MkvTrackType.Video);
+                    // Otherwise it is only the unit of the times, and the length of the frames is different
+                    if (FpsNumerator / FpsDenominator < TicksPerSecond) x.UInt(ElementId.DefaultDuration, Math.Max(1, frameDuration));
+                    x.Text(ElementId.CodecId, Video.MatroskaCodecId);
+                    var configuration = Video.CreateMatroskaConfiguration();
+                    if (configuration.Length > 0) x.Binary(ElementId.CodecPrivate, configuration);
+                    x.Master(ElementId.Video, video =>
+                    {
+                        video.UInt(ElementId.PixelWidth, Width).UInt(ElementId.PixelHeight, Height);
+                        if (Video.Color == new VideoColor()) return;
+                        video.Master(ElementId.Colour, color => color
+                            .UInt(ElementId.MatrixCoefficients, (ulong)Video.Color.Matrix)
+                            .UInt(ElementId.TransferCharacteristics, (ulong)Video.Color.Transfer));
+                    });
+                });
 
                 if (Audio is null) return;
                 tracks.Master(ElementId.TrackEntry, x => WriteTrackStart(x, AudioTrack, MkvTrackType.Audio)

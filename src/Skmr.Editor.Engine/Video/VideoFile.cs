@@ -127,7 +127,7 @@ namespace Skmr.Editor.Engine.Video
 
             return codec switch
             {
-                "avc1" or "avc3" or "V_MPEG4/ISO/AVC" => new H264Configuration(data),
+                "avc1" or "avc3" or "V_MPEG4/ISO/AVC" => CreateCodex(CodexCodec.H264),
                 "hvc1" or "hev1" or "V_MPEGH/ISO/HEVC" => CreateCodex(CodexCodec.Hevc),
                 "vp08" or "V_VP8" => CreateCodex(CodexCodec.Vp8),
                 "vp09" or "V_VP9" => CreateCodex(CodexCodec.Vp9),
@@ -194,7 +194,7 @@ namespace Skmr.Editor.Engine.Video
         /// <summary>The data for the decoder</summary>
         internal byte[] Read(int decodingIndex)
         {
-            return configuration.Convert(ReadFrame(decodingIndex), frames[decodingIndex].IsKeyFrame || decodingIndex == 0);
+            return ReadFrame(decodingIndex);
         }
 
         private byte[] ReadFrame(int decodingIndex)

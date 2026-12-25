@@ -13,8 +13,8 @@ namespace Skmr.Editor.Engine.Video
         private bool hasPicture;
         private DecodedPicture current;
 
-        // OpenH264 returns some pictures too early, for example with the B-frames of iPhones. These wait here,
-        // sorted by their index, until the ones before them were returned. If more wait than H.264 allows, one is missing.
+        // The times of the container can have another order than the pictures of the decoder. Those that come too early wait here,
+        // sorted by their index, until the ones before them were returned. If more wait than any codec allows, one is missing.
         private const int MaximumEarlyPictures = 16;
         private readonly SortedList<int, DecodedPicture> earlyPictures = [];
         private DecodedPicture unusedPicture;
