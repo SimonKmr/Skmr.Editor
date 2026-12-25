@@ -1,25 +1,14 @@
-﻿using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
-using Avalonia.Controls.Shapes;
-using Avalonia.Input;
-using Avalonia.Layout;
-using Avalonia.Media;
-using Skmr.Editor.App.Models;
+﻿using Skmr.Editor.App.Models;
 using Skmr.Editor.App.ViewModels;
-using Skmr.Editor.UI.Components;
-using System;
-using System.Collections.Generic;
+using Skmr.Editor.UI.Components.Navigation;
 
 namespace Skmr.Editor.App.Views
 {
-    /// <param name="Icon">Lines in a square with a size of 20</param>
-    internal record WorkspaceItem(Workspace Workspace, string Name, string Description, string Icon);
-
     /// <summary>The page on which the workspace of the project is chosen.</summary>
-    internal class WorkspacesControl : UserControl
+    internal class WorkspacesControl : CardPage<Workspace>
     {
         // New workspaces only have to be added here and to the enum
-        private static readonly WorkspaceItem[] items =
+        private static readonly CardItem<Workspace>[] items =
         [
             new(Workspace.General, "General", "All tools, nothing prepared", "M2,2 H8 V8 H2 Z M12,2 H18 V8 H12 Z M2,12 H8 V18 H2 Z M12,12 H18 V18 H12 Z"),
             new(Workspace.Travel, "Travel", "Days and places become chapters", "M10,18 C5,12 4,10 4,7.5 A6,6 0 0 1 16,7.5 C16,10 15,12 10,18 Z M8,7.5 A2,2 0 1 1 12,7.5 A2,2 0 1 1 8,7.5 Z"),
@@ -33,83 +22,11 @@ namespace Skmr.Editor.App.Views
         ];
 
         public WorkspacesControl(WorkspacesViewModel vm)
+            : base("Workspaces", "What do you want to make? You can switch at any time, the content of the project stays the same.", items, vm.Select)
         {
-            var updates = new List<Action>();
-            var cards = new WrapPanel { Margin = new(16, 0) };
-            foreach (var item in items) cards.Children.Add(CreateCard(vm, item, updates));
-
-            Background = Palette.Background;
-            Content = new ScrollViewer
-            {
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                Content = new StackPanel
-                {
-                    Margin = new(0, 16),
-                    Children =
-                    {
-                        new TextBlock { Text = "Workspaces", FontSize = 20, FontWeight = FontWeight.SemiBold, Foreground = Palette.Text, Margin = new(24, 0) },
-                        new TextBlock { Text = "What do you want to make? You can switch at any time, the content of the project stays the same.", FontSize = 12, Foreground = Palette.DimText, TextWrapping = TextWrapping.Wrap, Margin = new(24, 4, 24, 12) },
-                        cards,
-                    },
-                },
-            };
-
-            void Update()
-            {
-                foreach (var update in updates) update();
-            }
+            void Update() => Show(vm.Current);
             vm.CurrentChanged += Update;
             Update();
-        }
-
-        private static Border CreateCard(WorkspacesViewModel vm, WorkspaceItem item, List<Action> updates)
-        {
-            var icon = new Viewbox
-            {
-                Height = 44,
-                Child = new Path { Data = Geometry.Parse("M0,0 M20,20 " + item.Icon), Width = 20, Height = 20, Stroke = Palette.Accent, StrokeThickness = 1 },
-            };
-            var current = new TextBlock { Text = "Current", FontSize = 11, Foreground = Palette.Accent, VerticalAlignment = VerticalAlignment.Center };
-            DockPanel.SetDock(current, Dock.Right);
-
-            var card = new Border
-            {
-                Width = 260,
-                Margin = new(8),
-                Background = Palette.Item,
-                BorderThickness = new(2),
-                CornerRadius = new(4),
-                ClipToBounds = true,
-                Cursor = new Cursor(StandardCursorType.Hand),
-                Child = new StackPanel
-                {
-                    Children =
-                    {
-                        new Border { Height = 100, Background = Palette.Track, Child = icon },
-                        new StackPanel
-                        {
-                            Spacing = 4,
-                            Margin = new(12, 10),
-                            Children =
-                            {
-                                new DockPanel { Children = { current, new TextBlock { Text = item.Name, FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = Palette.Text } } },
-                                new TextBlock { Text = item.Description, FontSize = 12, Foreground = Palette.DimText, TextTrimming = TextTrimming.CharacterEllipsis },
-                            },
-                        },
-                    },
-                },
-            };
-            card.PointerPressed += (_, e) =>
-            {
-                if (e.GetCurrentPoint(card).Properties.IsLeftButtonPressed) vm.Select(item.Workspace);
-            };
-
-            updates.Add(() =>
-            {
-                current.IsVisible = vm.Current == item.Workspace;
-                card.BorderBrush = current.IsVisible ? Palette.Accent : Brushes.Transparent;
-            });
-            return card;
         }
     }
 }

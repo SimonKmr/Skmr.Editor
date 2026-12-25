@@ -44,6 +44,19 @@ Everything below then works without further settings. The theme is always dark a
 
 - Panels in a `DockView` have no title of their own, the tab already shows the name. Tabs and the space next to them have the color of the panel, without lines. Only the panel that gets the keys has a border in the accent color.
 
+## Structure of a program
+| Part | Class |
+|---|---|
+| Menu at the left side that switches between the areas | `SideMenu` |
+| Page to choose one of several things, such as the workspace | `CardPage` |
+| Panels of an area, which the user can move | `DockView` |
+
+They only know the values that they show, what happens with them is decided by the program:
+```csharp
+var menu = new SideMenu<Area>([new(Area.Files, "Files", "M2,4 H8 L10,6 H18 V16 H2 Z")], open);
+menu.Show(Area.Files);
+```
+
 ## Change a control
 The names of all colors of a control are in the [source of the FluentTheme](https://github.com/AvaloniaUI/Avalonia/tree/11.3.0/src/Avalonia.Themes.Fluent), for example `SliderThumbBackground` in `Controls/Slider.xaml`. Those that are set in `EditorTheme` replace the original ones:
 ```csharp
