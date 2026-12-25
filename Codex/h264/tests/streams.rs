@@ -229,6 +229,28 @@ fn changes_the_format() {
     assert!(frames == expected);
 }
 
+/// The baseline profile allows the slices of a picture in any order.
+#[test]
+fn accepts_slices_in_any_order() {
+    let stream = read("baseline");
+    let units = units(&stream).into_iter().map(|mut unit| {
+        let first = unit.iter().position(|nal| is_slice(nal)).unwrap();
+        assert_eq!(unit.len() - first, 3);
+        unit[first..].reverse();
+        with_start_codes(&unit)
+    });
+    assert!(decode(&mut H264Decoder::with_threads(2), units.enumerate()) == decode_stream(&stream, 1));
+}
+
+/// `units` separates the fields, but usually both come together.
+#[test]
+fn accepts_several_pictures_at_once() {
+    let stream = read("syntax_paff");
+    let frames = decode(&mut H264Decoder::with_threads(2), [(0, stream.clone())]);
+    let expected = decode_stream(&stream, 1);
+    assert!(frames.len() == 6 && frames.iter().zip(&expected).all(|(a, b)| a.planes == b.planes));
+}
+
 /// Nothing may panic or take forever, and good data works again afterwards.
 #[test]
 fn survives_damaged_data() {

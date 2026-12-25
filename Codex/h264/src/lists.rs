@@ -92,7 +92,9 @@ fn alternate(dpb: &Dpb, frames: &[usize], usage: Use, structure: Structure) -> V
     let mut sources = [fields(parity).collect::<Vec<_>>().into_iter(), fields(1 - parity).collect::<Vec<_>>().into_iter()];
     let mut out = Vec::new();
     let mut turn = 0;
-    for field in sources[turn].by_ref() {
+    // Not a `for` loop, because the source changes every time
+    #[allow(clippy::while_let_on_iterator)]
+    while let Some(field) = sources[turn].next() {
         out.push(field);
         turn = 1 - turn;
     }
