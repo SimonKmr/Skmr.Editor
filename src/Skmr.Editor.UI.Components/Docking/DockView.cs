@@ -143,8 +143,7 @@ namespace Skmr.Editor.UI.Components.Docking
                     else grid.ColumnDefinitions.Add(new ColumnDefinition(gap));
                     grid.Children.Add(CreateSplitter(split, definitions, i * 2 - 1));
                 }
-                var size = split.Children[i].Size;
-                var length = new GridLength(size.Value, size.IsShare ? GridUnitType.Star : GridUnitType.Pixel);
+                var length = GetLength(split.Children[i]);
                 var child = Create(split.Children[i]);
                 if (split.IsVertical)
                 {
@@ -168,6 +167,8 @@ namespace Skmr.Editor.UI.Components.Docking
             limits.Add(Limit);
             return grid;
         }
+
+        private static GridLength GetLength(DockNode node) => new(node.Size.Value, node.Size.IsShare ? GridUnitType.Star : GridUnitType.Pixel);
 
         private GridSplitter CreateSplitter(DockSplit split, List<DefinitionBase> definitions, int index)
         {
@@ -214,8 +215,9 @@ namespace Skmr.Editor.UI.Components.Docking
             for (int i = 0; i < definitions.Count; i++)
             {
                 var maximum = minimums[i] + (wanted.Sum() > room && wanted[i] > 0 ? wanted[i] * room / wanted.Sum() : room);
-                if (definitions[i] is RowDefinition row) (row.MinHeight, row.MaxHeight) = (minimums[i], maximum);
-                else if (definitions[i] is ColumnDefinition column) (column.MinWidth, column.MaxWidth) = (minimums[i], maximum);
+                var length = GetLength(split.Children[i]);
+                if (definitions[i] is RowDefinition row) (row.Height, row.MinHeight, row.MaxHeight) = (length, minimums[i], maximum);
+                else if (definitions[i] is ColumnDefinition column) (column.Width, column.MinWidth, column.MaxWidth) = (length, minimums[i], maximum);
             }
         }
 
