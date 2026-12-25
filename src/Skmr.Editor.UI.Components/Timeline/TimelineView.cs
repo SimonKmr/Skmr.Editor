@@ -126,6 +126,11 @@ namespace Skmr.Editor.UI.Components.Timeline
 
         private void OnChanged(TimelineChange change)
         {
+            if (change == TimelineChange.Cache)
+            {
+                ruler.InvalidateVisual();
+                return;
+            }
             if (change.HasFlag(TimelineChange.Rows)) header.Rebuild();
             else header.Refresh();
 

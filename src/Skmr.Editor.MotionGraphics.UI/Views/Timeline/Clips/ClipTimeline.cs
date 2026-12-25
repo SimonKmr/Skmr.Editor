@@ -30,6 +30,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
         public int PositionsPerSecond => Project.Fps;
         public int Position => vm.Compositions.IsVideo ? vm.Playback.CurrentFrame : 0;
         public IReadOnlyList<ITimelineRow> Rows => rows;
+        public IReadOnlyList<(int Start, int End)> CachedRanges => vm.RenderCache.Ranges;
         public IEnumerable<int> SnapPositions => Project.Main.Layers.SelectMany(x => new[] { x.Start, x.End });
 
         public event Action<TimelineChange>? Changed;
@@ -39,6 +40,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
             this.vm = vm;
             rows = CreateRows();
             vm.Document.Changed += OnChanged;
+            vm.RenderCache.Changed += () => Changed?.Invoke(TimelineChange.Cache);
             vm.Media.Changed += () =>
             {
                 if (vm.Compositions.IsVideo) Changed?.Invoke(TimelineChange.Content);
