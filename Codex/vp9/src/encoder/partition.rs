@@ -15,7 +15,7 @@ pub struct Level {
     contexts: Contexts,
     /// Vectors that were found for the whole block, by reference
     pub vectors: [Option<Mv>; 4],
-    /// References that are similar enough to be tried for smaller blocks too
+    /// References that are similar enough to be tried for the halves of the block too
     pub is_similar: [bool; 4],
 }
 

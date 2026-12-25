@@ -78,7 +78,7 @@ struct Effort {
     motion_range: i32,
     /// Only references whose rough cost is less than this many times the best one are searched exactly.
     max_reference_cost: f32,
-    /// Only references whose rough cost is less than this many times the best one are used for the parts of a block.
+    /// Only references whose rough cost is less than this many times the best one are used for the halves of a block.
     max_similar_cost: f32,
     /// How much smaller the first step of the search is for the parts of a block, as a shift
     range_shift: u32,
@@ -119,7 +119,7 @@ const TUNING: Tuning = Tuning {
     lambda_satd: 0.38,
     lambda_sad: 0.5,
     good_sad: 0.2,
-    accepted_cost: 0.03,
+    accepted_cost: 0.6,
     negligible_error: 0.005,
 };
 
@@ -169,6 +169,10 @@ impl Effort {
                 uses_small_blocks: false,
                 max_intra_cost: 0.9,
                 filter_tries: 1,
+                chooses_filter: false,
+                motion_range: 8,
+                max_reference_cost: 1.05,
+                tuning: Tuning { accepted_cost: 1.5, ..TUNING },
                 ..good
             },
         }
