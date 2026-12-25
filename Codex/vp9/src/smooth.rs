@@ -171,3 +171,53 @@ pub fn transpose(rows: &Block) -> Block {
 pub fn transpose(rows: &Block) -> Block {
     std::array::from_fn(|y| std::array::from_fn(|x| rows[x][y]))
 }
+
+#[cfg(all(test, target_arch = "x86_64"))]
+mod tests {
+    use super::*;
+    use crate::samples::{avx2::*, Portable};
+
+    #[test]
+    fn same_result_with_avx2() {
+        fn filter<V: Samples>(samples: &[[u16; 16]; 16], size: Size, limits: &Limits, max: i32) -> [[u16; 16]; 16] {
+            let mut result = *samples;
+            for start in (0..16).step_by(V::LINES) {
+                let mut lines = samples.map(|line| V::load(&line[start..]));
+                smooth(&mut lines, size, limits, max);
+                for (line, to) in lines.into_iter().zip(&mut result) {
+                    line.store(&mut to[start..]);
+                }
+            }
+            result
+        }
+
+        if !is_x86_feature_detected!("avx2") {
+            return;
+        }
+        let mut random = 1u32;
+        let mut next = |end: i32| {
+            random = random.wrapping_mul(1664525).wrapping_add(1013904223);
+            (random >> 16) as i32 % end
+        };
+        for round in 0..2000 {
+            let bit_depth = [8, 10, 12][round % 3];
+            let max = (1 << bit_depth) - 1;
+            let limits = Limits::new(next(64), next(8), bit_depth);
+            let size = [Size::Four, Size::Eight, Size::Sixteen][round / 3 % 3];
+            let (base, noise) = ([next(max), next(max)], 1 + next(6) * next(6));
+            let line = |k: usize| std::array::from_fn(|_| (base[k / 8 * (round & 1)] + next(noise)).min(max) as u16);
+            let samples: [_; 16] = std::array::from_fn(line);
+            let expected = filter::<Portable<8>>(&samples, size, &limits, max);
+            assert_eq!(filter::<Portable<16>>(&samples, size, &limits, max), expected);
+            assert_eq!(filter::<Half>(&samples, size, &limits, max), expected);
+            assert_eq!(filter::<Whole>(&samples, size, &limits, max), expected);
+        }
+    }
+
+    #[test]
+    fn transposed() {
+        let rows = std::array::from_fn(|y| std::array::from_fn(|x| (y * 8 + x) as u16));
+        let columns = transpose(&rows);
+        assert!((0..64).all(|i| columns[i & 7][i >> 3] == i as u16));
+    }
+}

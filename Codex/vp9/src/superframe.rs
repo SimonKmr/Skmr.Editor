@@ -1,7 +1,11 @@
 //! Several frames in one packet, annex B of the specification.
 
-/// Splits a packet into frames. Without a valid index the whole packet is one frame.
+/// Splits a packet into frames. Without a valid index the whole packet is one frame. An encoder can leave out a
+/// frame with an empty packet.
 pub fn split(data: &[u8]) -> Vec<&[u8]> {
+    if data.is_empty() {
+        return Vec::new();
+    }
     split_by_index(data).unwrap_or_else(|| vec![data])
 }
 

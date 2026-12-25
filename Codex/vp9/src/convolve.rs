@@ -235,3 +235,36 @@ mod avx2 {
         _mm256_min_epu16(result, max)
     }
 }
+
+#[cfg(all(test, target_arch = "x86_64"))]
+mod tests {
+    use super::*;
+    use crate::tables::FILTERS;
+
+    #[test]
+    fn same_result_with_avx2() {
+        if !is_x86_feature_detected!("avx2") {
+            return;
+        }
+        let mut random = 1u32;
+        let mut next = || {
+            random = random.wrapping_mul(1664525).wrapping_add(1013904223);
+            random >> 20
+        };
+        let data: Vec<_> = (0..80 * 80).map(|_| next() as u16).collect();
+        for round in 0..200 {
+            let fraction = (next() as usize & 15, 1 + next() as usize % 15);
+            let (width, height) = ([4, 8, 12, 32, 60, 64][round % 6], 1 + next() as usize % 64);
+            let calculate = |convolve: fn(Job, Source, &mut Middle)| {
+                let mut result = vec![vec![100; 70]; height];
+                let mut rows: Vec<_> = result.iter_mut().map(|row| &mut row[..]).collect();
+                let kernels = &FILTERS[round % 4];
+                let job =
+                    Job { rows: &mut rows, column: 3, width, kernels, fraction, is_second: round & 1 == 1, max: 4095 };
+                convolve(job, Source { data: &data, stride: 80 }, &mut [0; 64 * MAX_ROWS]);
+                result
+            };
+            assert_eq!(calculate(run::<avx2::Avx2>), calculate(run::<Portable>));
+        }
+    }
+}
