@@ -7,7 +7,7 @@ using System.Linq;
 namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 {
     /// <summary>The parts of the editor that can be opened with the menu at the left side, or with Ctrl and their number</summary>
-    public enum Area { Workspaces, Files, MotionGraphics, Soundbooth, NonlinearEditor, Export }
+    public enum Area { Workspaces, Files, MotionGraphics, Soundbooth, Director, NonlinearEditor, Export }
 
     /// <summary>
     /// Connects the parts of the editor. Each of them has its own view model, this one only knows which area is open.
@@ -30,6 +30,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public ClipsViewModel Clips { get; }
         public ExplorerViewModel Explorer { get; }
         public SoundboothViewModel Soundbooth { get; }
+        public DirectorViewModel Director { get; }
         public ExportViewModel Export { get; }
         public RenderCacheViewModel RenderCache { get; }
 
@@ -37,7 +38,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public Area? OpenArea { get; private set; } = Area.MotionGraphics;
 
         /// <summary>false when the area replaces the preview and the timeline</summary>
-        public bool IsCompositionVisible => OpenArea is not (Area.Workspaces or Area.Files or Area.Soundbooth);
+        public bool IsCompositionVisible => OpenArea is not (Area.Workspaces or Area.Files or Area.Soundbooth or Area.Director);
 
         public event Action? OpenAreaChanged;
 
@@ -64,6 +65,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             Clips = new(Document, Layers, Playback, Media, Blocks);
             Explorer = new(Document, Files, Media, Blocks);
             Soundbooth = new(Document, Blocks, Media, microphones ?? new WindowsMicrophones(), cameras ?? new WindowsCameras());
+            Director = new(Document, Blocks, Files, Media, Videos);
             Export = new(Document);
             RenderCache = new(Document, Compositions, Playback, Export);
 
@@ -98,6 +100,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             if (!IsCompositionVisible && Playback.IsPlaying) Playback.TogglePlaying();
             Sounds.Stop();
             if (area == Area.Soundbooth) Soundbooth.IsActive = true;
+            Director.IsActive = area == Area.Director;
             RenderCache.IsActive = IsCompositionVisible;
             OpenAreaChanged?.Invoke();
         }
@@ -116,6 +119,16 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public void EditGraphic(Graphic graphic)
         {
             if (Document.Project.FindTemplate(graphic.Composition) is Composition source) EditTemplate(source, new TemplateContent(graphic.Text, graphic.Picture));
+        }
+
+        /// <summary>Replaces the video with the one of the director and shows it.</summary>
+        public void CreateVideo()
+        {
+            if (!Director.CanCreateVideo) return;
+            Layers.Select(null);
+            Director.CreateVideo();
+            Playback.GoTo(0);
+            Open(Area.NonlinearEditor);
         }
 
         /// <summary>Adds an element and shows its properties.</summary>
