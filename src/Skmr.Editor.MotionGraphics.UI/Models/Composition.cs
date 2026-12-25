@@ -1,4 +1,5 @@
-﻿using System;
+﻿using Skmr.Editor.MotionGraphics.Elements;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -34,7 +35,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         public Layer? GetNext(Layer clip) => GetLater(clip).FirstOrDefault();
 
         /// <inheritdoc cref="ClipTrack.GetFade"/>
-        /// <remarks>A sound fades together with the picture of its group if it does not overlap with another one on its own track.</remarks>
+        /// <remarks>A sound fades together with its picture if it does not overlap with another one on its own track.</remarks>
         public (int First, int Last) GetFade(Layer clip)
         {
             var start = GetFadeSource(clip, isStart: true);
@@ -47,11 +48,27 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         private bool IsOverlapping(Layer clip, bool isStart) => isStart ? ClipTrack.IsOverlapping(GetPrevious(clip), clip) : ClipTrack.IsOverlapping(clip, GetNext(clip));
 
         /// <returns>The clip itself, or the picture that decides how the sound fades</returns>
-        private Layer GetFadeSource(Layer clip, bool isStart)
+        public Layer GetFadeSource(Layer clip, bool isStart)
         {
             if (clip.Group == 0 || clip.Track is not { IsAudio: true } || IsOverlapping(clip, isStart)) return clip;
-            var pictures = Layers.Where(x => x.Group == clip.Group && x.Track is { IsAudio: false } && (isStart ? x.Start == clip.Start : x.End == clip.End)).ToArray();
-            return pictures.FirstOrDefault(x => IsOverlapping(x, isStart)) ?? pictures.FirstOrDefault() ?? clip;
+            var pictures = GetGrouped(clip, isStart).Where(x => x.Track is { IsAudio: false }).ToArray();
+            // Other pictures of the group, for example titles, only decide if the sound does not belong to one of them
+            var own = pictures.FirstOrDefault(x => IsSameFile(x, clip));
+            if (own is null) return pictures.FirstOrDefault(x => IsOverlapping(x, isStart)) ?? clip;
+            return IsOverlapping(own, isStart) || (isStart ? own.FadeInLength : own.FadeOutLength) > 0 ? own : clip;
+        }
+
+        /// <returns>The clip, and the sound or the picture that belongs to it and begins or ends at the same time</returns>
+        public IEnumerable<Layer> GetFadePartners(Layer clip, bool isStart) => clip.Group == 0 ? [clip]
+            : GetGrouped(clip, isStart).Where(x => x.Track?.IsAudio != clip.Track?.IsAudio && IsSameFile(x, clip)).Prepend(clip);
+
+        private IEnumerable<Layer> GetGrouped(Layer clip, bool isStart)
+            => Layers.Where(x => x != clip && x.Group == clip.Group && (isStart ? x.Start == clip.Start : x.End == clip.End));
+
+        private static bool IsSameFile(Layer first, Layer second)
+        {
+            static string? GetPath(Layer clip) => clip.Element switch { Video video => video.VideoPath, Audio audio => audio.AudioPath, _ => null };
+            return GetPath(first) is { Length: > 0 } path && path == GetPath(second);
         }
 
         /// <returns>

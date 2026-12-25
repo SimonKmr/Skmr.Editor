@@ -102,12 +102,27 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         private void SetGroup(int group)
         {
             document.CompleteInput();
-            foreach (var clip in Selection) clip.Group = group;
+            foreach (var clip in Selection)
+            {
+                KeepFade(clip, isStart: true);
+                KeepFade(clip, isStart: false);
+            }
+            foreach (var clip in Selection.ToArray()) clip.Group = group;
             marked.Clear();
             CompleteEdit();
         }
 
         #endregion
+
+        // It could come from the picture, which does not belong to the sound anymore
+        private void KeepFade(Layer clip, bool isStart)
+        {
+            var source = Video.GetFadeSource(clip, isStart);
+            if (source == clip || HasTransition(clip, isStart)) return;
+            var length = GetFadeLength(clip, isStart);
+            if (isStart) (clip.FadeInLength, clip.Fade) = (length, source.Fade);
+            else (clip.FadeOutLength, clip.FadeOut) = (length, source.FadeOut);
+        }
 
         public IEnumerable<Layer> GetClips(VideoTrack track) => Video.GetClips(track);
 
@@ -131,27 +146,31 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public void SetFadeLength(Layer clip, bool isStart, int length)
         {
             if (HasTransition(clip, isStart)) return;
-            var other = GetFadeLength(clip, !isStart);
-            // It can have been shortened, it would become longer again otherwise
-            if (!HasTransition(clip, !isStart)) Set(!isStart, other);
-            Set(isStart, Math.Clamp(length, 0, Math.Max(0, clip.End - clip.Start - other)));
+            // The picture and its sound can have different lengths, a shorter sound does not limit its picture
+            var partners = Video.GetFadePartners(clip, isStart).Where(x => x == clip || !HasTransition(x, isStart)).ToArray();
+            var limiting = clip.Track?.IsAudio == true ? partners : [clip];
+            length = Math.Clamp(length, 0, Math.Max(0, limiting.Min(x => x.End - x.Start - GetFadeLength(x, !isStart))));
+            foreach (var x in limiting)
+            {
+                // It can have been shortened, it would become longer again otherwise
+                if (!HasTransition(x, !isStart)) Set(x, !isStart, GetFadeLength(x, !isStart));
+            }
+            foreach (var x in partners) Set(x, isStart, length);
             document.Notify(Change.Values);
 
-            void Set(bool isStart, int value)
+            static void Set(Layer clip, bool isStart, int value)
             {
-                foreach (var x in GetTrimmed(clip, isStart))
-                {
-                    if (isStart) x.FadeInLength = value;
-                    else x.FadeOutLength = value;
-                }
+                if (isStart) clip.FadeInLength = value;
+                else clip.FadeOutLength = value;
             }
         }
 
         /// <summary>Changes the fade for the picture and its sound, <see cref="CompleteEdit"/> has to follow.</summary>
         public void SetFadeEasing(Layer clip, bool isStart, Easing easing)
         {
-            if (Video.GetTransition(clip, isStart) is Layer later) (clip, isStart) = (later, true);
-            foreach (var other in GetTrimmed(clip, isStart))
+            var later = Video.GetTransition(clip, isStart);
+            if (later is not null) (clip, isStart) = (later, true);
+            foreach (var other in Video.GetFadePartners(clip, isStart).Where(x => x == clip || later is not null || !HasTransition(x, isStart)).ToArray())
             {
                 if (isStart) other.Fade = easing;
                 else other.FadeOut = easing;
