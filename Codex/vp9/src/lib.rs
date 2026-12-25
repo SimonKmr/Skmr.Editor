@@ -20,6 +20,7 @@ mod mvpred;
 mod prob_tables;
 mod probs;
 mod residual;
+mod samples;
 mod scan;
 mod scan_tables;
 mod smooth;

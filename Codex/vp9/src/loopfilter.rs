@@ -3,6 +3,9 @@
 use crate::block::*;
 use crate::frame::{Picture, PicturePlane};
 use crate::header::FilterDeltas;
+#[cfg(target_arch = "x86_64")]
+use crate::samples::avx2;
+use crate::samples::{Portable, Samples};
 use crate::smooth::{smooth, transpose, Limits, Size};
 use crate::tile::FrameContext;
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -149,21 +152,21 @@ impl Filter<'_> {
             // SAFETY: the processor has AVX2.
             return unsafe { self.filter_band_avx2(band) };
         }
-        self.filter_band_any(band)
+        self.filter_band_any::<Portable<8>, Portable<16>>(band)
     }
 
     #[cfg(target_arch = "x86_64")]
     #[target_feature(enable = "avx2")]
     fn filter_band_avx2(&self, band: Band) -> Vec<u16> {
-        self.filter_band_any(band)
+        self.filter_band_any::<avx2::Half, avx2::Whole>(band)
     }
 
     #[inline(always)]
-    fn filter_band_any(&self, mut band: Band) -> Vec<u16> {
+    fn filter_band_any<Half: Samples, Whole: Samples>(&self, mut band: Band) -> Vec<u16> {
         let width = 64 >> band.shift.0;
         for (i, col) in (0..self.cols).step_by(8).enumerate() {
             band.receive(i * width);
-            self.filter_superblock(&mut band, col);
+            self.filter_superblock::<Half, Whole>(&mut band, col);
             // The next superblock has changed the last columns of the one before.
             if i > 0 {
                 band.send((i - 1) * width);
@@ -176,7 +179,7 @@ impl Filter<'_> {
     /// First all vertical edges, then all horizontal ones. The order of the superblocks is important, because the
     /// first edge changes samples of the block before.
     #[inline(always)]
-    fn filter_superblock(&self, band: &mut Band, col: usize) {
+    fn filter_superblock<Half: Samples, Whole: Samples>(&self, band: &mut Band, col: usize) {
         let (shift, stride) = (band.shift, band.stride);
         // In units of 8 samples of this plane
         let rows = ((self.rows - band.row).min(8) + shift.1 as usize) >> shift.1;
@@ -198,10 +201,10 @@ impl Filter<'_> {
                 let at = y * 8 * stride + start + x * 8;
                 for (at, one, other) in [(at, one.0, other.0), (at + 4, one.1, other.1)] {
                     if one == other {
-                        self.filter_vertical::<16>(band.lines, at, stride, one);
+                        self.filter_vertical::<Whole>(band.lines, at, stride, one);
                     } else {
-                        self.filter_vertical::<8>(band.lines, at, stride, one);
-                        self.filter_vertical::<8>(band.lines, at + 8 * stride, stride, other);
+                        self.filter_vertical::<Half>(band.lines, at, stride, one);
+                        self.filter_vertical::<Half>(band.lines, at + 8 * stride, stride, other);
                     }
                 }
             }
@@ -217,10 +220,10 @@ impl Filter<'_> {
                     let [one, other] = [line[x], line[x + 1]].map(|edges| if is_inner { edges.1 } else { edges.0 });
                     let x = start + x * 8;
                     if one == other {
-                        self.filter_horizontal::<16>(above, below, x, stride, one);
+                        self.filter_horizontal::<Whole>(above, below, x, stride, one);
                     } else {
-                        self.filter_horizontal::<8>(above, below, x, stride, one);
-                        self.filter_horizontal::<8>(above, below, x + 8, stride, other);
+                        self.filter_horizontal::<Half>(above, below, x, stride, one);
+                        self.filter_horizontal::<Half>(above, below, x + 8, stride, other);
                     }
                 }
             }
@@ -268,44 +271,47 @@ impl Filter<'_> {
         (first, has_middle.then_some(Edge { size: Size::Four, level }))
     }
 
-    /// The edge is before the sample at `at`, `L` lines are filtered.
+    /// The edge is before the sample at `at`.
     #[inline(always)]
-    fn filter_vertical<const L: usize>(&self, data: &mut [u16], at: usize, stride: usize, edge: Option<Edge>) {
+    fn filter_vertical<V: Samples>(&self, data: &mut [u16], at: usize, stride: usize, edge: Option<Edge>) {
         let Some(edge) = edge else { return };
         // Groups of 8 columns
         let (start, groups) = if edge.size == Size::Sixteen { (0, 2) } else { (4, 1) };
+        let parts = V::LINES / 8;
         let data = &mut data[at + start - 8..];
-        let mut lines = [[0; L]; 16];
-        for part in 0..L / 8 {
-            for group in 0..groups {
-                let mut block = [[0; 8]; 8];
-                for (i, row) in block.iter_mut().enumerate() {
+        let mut lines = [V::all(0); 16];
+        for group in 0..groups {
+            let mut blocks = [[[0; 8]; 8]; 2];
+            for (part, block) in blocks.iter_mut().enumerate().take(parts) {
+                let mut rows = [[0; 8]; 8];
+                for (i, row) in rows.iter_mut().enumerate() {
                     row.copy_from_slice(&data[(part * 8 + i) * stride + group * 8..][..8]);
                 }
-                for (line, column) in lines[start + group * 8..].iter_mut().zip(transpose(&block)) {
-                    line[part * 8..part * 8 + 8].copy_from_slice(&column);
-                }
+                *block = transpose(&rows);
+            }
+            for i in 0..8 {
+                lines[start + group * 8 + i] = V::gather(&blocks, i);
             }
         }
         if smooth(&mut lines, edge.size, &self.limits[edge.level as usize], self.max) == 0 {
             return;
         }
-        for part in 0..L / 8 {
-            for group in 0..groups {
-                let mut block = [[0; 8]; 8];
-                for (column, line) in block.iter_mut().zip(&lines[start + group * 8..]) {
-                    column.copy_from_slice(&line[part * 8..part * 8 + 8]);
-                }
-                for (i, row) in transpose(&block).iter().enumerate() {
+        for group in 0..groups {
+            let mut blocks = [[[0; 8]; 8]; 2];
+            for i in 0..8 {
+                lines[start + group * 8 + i].scatter(&mut blocks, i);
+            }
+            for (part, block) in blocks.iter().enumerate().take(parts) {
+                for (i, row) in transpose(block).iter().enumerate() {
                     data[(part * 8 + i) * stride + group * 8..][..8].copy_from_slice(row);
                 }
             }
         }
     }
 
-    /// The edge is between `above` and `below`, `L` samples from column `x` are filtered.
+    /// The edge is between `above` and `below`, the samples from column `x` are filtered.
     #[inline(always)]
-    fn filter_horizontal<const L: usize>(
+    fn filter_horizontal<V: Samples>(
         &self,
         above: &mut [u16],
         below: &mut [u16],
@@ -315,21 +321,18 @@ impl Filter<'_> {
     ) {
         let Some(edge) = edge else { return };
         let half = edge.size.reach();
-        let mut lines = [[0; L]; 16];
-        let (lines_above, lines_below) = lines.split_at_mut(8);
-        for (line, from) in lines_above.iter_mut().rev().zip(above.rchunks_exact(stride)).take(half) {
-            line.copy_from_slice(&from[x..x + L]);
-        }
-        for (line, from) in lines_below.iter_mut().zip(below.chunks_exact(stride)).take(half) {
-            line.copy_from_slice(&from[x..x + L]);
+        let start = above.len() - half * stride + x;
+        let above = &mut above[start..];
+        let below = &mut below[x..];
+        let mut lines = [V::all(0); 16];
+        for i in 0..half {
+            lines[8 - half + i] = V::load(&above[i * stride..]);
+            lines[8 + i] = V::load(&below[i * stride..]);
         }
         let changed = smooth(&mut lines, edge.size, &self.limits[edge.level as usize], self.max);
-        let (lines_above, lines_below) = lines.split_at(8);
-        for (line, to) in lines_above.iter().rev().zip(above.rchunks_exact_mut(stride)).take(changed) {
-            to[x..x + L].copy_from_slice(line);
-        }
-        for (line, to) in lines_below.iter().zip(below.chunks_exact_mut(stride)).take(changed) {
-            to[x..x + L].copy_from_slice(line);
+        for i in 0..changed {
+            lines[7 - i].store(&mut above[(half - 1 - i) * stride..]);
+            lines[8 + i].store(&mut below[i * stride..]);
         }
     }
 }
