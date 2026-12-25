@@ -105,6 +105,16 @@ pub struct ModeProbs {
     pub golden: u8,
 }
 
+impl ModeProbs {
+    /// For the next frame, where also something can happen that did not in this one
+    pub fn for_estimates(mut self) -> Self {
+        for prob in [&mut self.skip, &mut self.inter, &mut self.last, &mut self.golden] {
+            *prob = (*prob).clamp(8, 248);
+        }
+        self
+    }
+}
+
 /// Everything about a macroblock except the coefficients
 pub fn write_modes(
     sink: &mut impl Sink,

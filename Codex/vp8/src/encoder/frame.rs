@@ -52,7 +52,7 @@ pub struct Stream {
     probs: Probs,
     /// Estimates for the next frame of the same kind
     key_probs: (Probs, ModeProbs),
-    mode_probs: ModeProbs,
+    estimates: (Probs, ModeProbs),
     filter_level: u8,
     /// Of the last frame if it was not a keyframe
     novelty: Option<f64>,
@@ -72,7 +72,7 @@ impl Stream {
             references: None,
             probs: Probs::default(),
             key_probs: (Probs::default(), mode_probs(true)),
-            mode_probs: mode_probs(false),
+            estimates: (Probs::default(), mode_probs(false)),
             filter_level: 0,
             novelty: None,
         }
@@ -98,6 +98,13 @@ impl Stream {
             return Ok(None);
         }
         self.macroblocks = macroblocks;
+        for _ in 1..if is_keyframe { effort.key_passes } else { 1 } {
+            // The probabilities of this frame fit better than the ones of the last keyframe
+            let (probs, mode_probs) = self.best_probs(is_keyframe);
+            self.key_probs = (probs, mode_probs.for_estimates());
+            rows::Decision { picture, macroblocks: self.macroblocks, .. } =
+                self.decide(is_keyframe, quantizer, effort, threads);
+        }
         self.novelty = (!is_keyframe).then_some(novelty);
         self.choose_filter(&mut picture, is_keyframe, quantizer);
         let data = self.write(kind, quantizer)?;
@@ -128,7 +135,7 @@ impl Stream {
                 }
             }
         }
-        let (probs, mode_probs) = if is_keyframe { (&self.key_probs.0, self.key_probs.1) } else { (&self.probs, self.mode_probs) };
+        let (probs, mode_probs) = if is_keyframe { &self.key_probs } else { &self.estimates };
         let quantizers = Quantizers { y_ac: quantizer as i32, y_dc: 0, y2_dc: 0, y2_ac: 0, uv_dc: 0, uv_ac: 0 };
         let factor = AC_QUANT[quantizer as usize] as i32;
         let step = factor as f64 / 2.0;
@@ -136,7 +143,7 @@ impl Stream {
         let frame = FrameSettings {
             source: &self.source,
             references,
-            mode_probs,
+            mode_probs: *mode_probs,
             probs,
             tokens: token_costs(probs),
             mvs: MvCosts::new(probs),
@@ -189,15 +196,10 @@ impl Stream {
 
     fn write(&mut self, kind: Kind, quantizer: u8) -> Result<Vec<u8>> {
         let is_keyframe = kind == Kind::Key;
+        let (probs, mode_probs) = self.best_probs(is_keyframe);
         if is_keyframe {
             self.probs = Probs::default();
         }
-        let mut counter = Counter::default();
-        self.write_coefficients(&mut counter);
-        let mut mode_probs = self.count_modes(is_keyframe);
-        self.write_all_modes(&mut counter, &mode_probs);
-        let probs = choose_probs(&self.probs, &counter, is_keyframe);
-
         let settings = HeaderSettings {
             quantizer,
             filter_level: self.filter_level,
@@ -228,17 +230,25 @@ impl Stream {
         data.extend(second);
 
         self.probs = probs;
-        // Zero would be no estimate, even if nothing happened in this frame
-        mode_probs.last = mode_probs.last.clamp(8, 248);
-        mode_probs.golden = mode_probs.golden.clamp(8, 248);
-        mode_probs.inter = mode_probs.inter.clamp(8, 248);
-        mode_probs.skip = mode_probs.skip.clamp(8, 248);
+        let estimates = (self.probs.clone(), mode_probs.for_estimates());
         if is_keyframe {
-            self.key_probs = (self.probs.clone(), mode_probs);
+            // The next frame starts with them too
+            self.estimates.0 = estimates.0.clone();
+            self.key_probs = estimates;
         } else {
-            self.mode_probs = mode_probs;
+            self.estimates = estimates;
         }
         Ok(data)
+    }
+
+    /// The probabilities which make the current macroblocks smallest
+    fn best_probs(&self, is_keyframe: bool) -> (Probs, ModeProbs) {
+        let mut counter = Counter::default();
+        self.write_coefficients(&mut counter);
+        let mode_probs = self.count_modes(is_keyframe);
+        self.write_all_modes(&mut counter, &mode_probs);
+        let default = Probs::default();
+        (choose_probs(if is_keyframe { &default } else { &self.probs }, &counter, is_keyframe), mode_probs)
     }
 
     fn count_modes(&self, is_keyframe: bool) -> ModeProbs {

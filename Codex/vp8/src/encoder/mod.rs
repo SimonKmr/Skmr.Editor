@@ -61,6 +61,8 @@ pub enum Speed {
 /// How many modes are really tried after a rough estimate.
 #[derive(Clone, Copy)]
 pub(crate) struct Effort {
+    /// How often a keyframe is coded, with better estimates of the size every time
+    key_passes: usize,
     chroma_modes: usize,
     luma_modes: usize,
     /// For blocks of 4x4
@@ -80,6 +82,7 @@ impl Speed {
     fn effort(self) -> Effort {
         match self {
             Speed::Best => Effort {
+                key_passes: 2,
                 chroma_modes: 4,
                 luma_modes: 4,
                 block_modes: 10,
@@ -90,6 +93,7 @@ impl Speed {
                 other_search_step: 32,
             },
             Speed::Good => Effort {
+                key_passes: 1,
                 chroma_modes: 2,
                 luma_modes: 2,
                 block_modes: 3,
@@ -100,6 +104,7 @@ impl Speed {
                 other_search_step: 2,
             },
             Speed::Fast => Effort {
+                key_passes: 1,
                 chroma_modes: 1,
                 luma_modes: 1,
                 block_modes: 2,
