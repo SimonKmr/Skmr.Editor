@@ -67,30 +67,27 @@ impl Limits {
 }
 
 /// Filters one row of macroblocks, after the ones above it.
-pub fn filter_row(
-    picture: &mut Picture,
+pub fn filter_row(picture: &mut Picture, row: usize, strengths: &[Strength], header: &FilterHeader, is_keyframe: bool) {
+    let [y, u, v] = &mut picture.planes;
+    filter_plane::<16>(y, row, strengths, header, is_keyframe);
+    if !header.is_simple {
+        filter_plane::<8>(u, row, strengths, header, is_keyframe);
+        filter_plane::<8>(v, row, strengths, header, is_keyframe);
+    }
+}
+
+/// The same for one plane, whose macroblocks have a size of N
+pub fn filter_plane<const N: usize>(
+    pixels: &mut Pixels,
     row: usize,
     strengths: &[Strength],
     header: &FilterHeader,
     is_keyframe: bool,
-    with_color: bool,
 ) {
-    let [y_plane, u_plane, v_plane] = &mut picture.planes;
-    for (column, strength) in strengths.iter().enumerate() {
-        if strength.level == 0 {
-            continue;
-        }
+    for (column, strength) in strengths.iter().enumerate().filter(|(_, strength)| strength.level > 0) {
         let limits = Limits::new(strength.level, header.sharpness, is_keyframe);
-        let (x, y) = (column * 16, row * 16);
-        if header.is_simple {
-            simple_macroblock(y_plane, x, y, &limits, strength.has_inner_edges);
-        } else {
-            normal_macroblock::<16>(y_plane, x, y, &limits, strength.has_inner_edges);
-            if with_color {
-                normal_macroblock::<8>(u_plane, x / 2, y / 2, &limits, strength.has_inner_edges);
-                normal_macroblock::<8>(v_plane, x / 2, y / 2, &limits, strength.has_inner_edges);
-            }
-        }
+        let macroblock = if header.is_simple { simple_macroblock } else { normal_macroblock::<N> };
+        macroblock(pixels, column * N, row * N, &limits, strength.has_inner_edges);
     }
 }
 

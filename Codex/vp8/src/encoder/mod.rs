@@ -141,7 +141,7 @@ impl Speed {
                 references: 1,
                 inter_modes: 1,
                 accepted_error: 0.0,
-                intra_limit: 0.8,
+                intra_limit: 1.0,
                 is_quick: true,
                 search_step: 0,
                 other_search_step: 0,
@@ -174,12 +174,13 @@ impl Vp8Encoder {
         let stream = if is_new { self.stream.insert(Stream::new(size.0, size.1)) } else { self.stream.as_mut().expect("checked above") };
         stream.set_source(frame);
 
+        let effort = self.settings.speed.effort();
         let mut kind = match () {
             _ if is_new || self.since_key >= self.settings.keyframe_interval => Kind::Key,
-            _ if self.since_golden >= GOLDEN_INTERVAL => Kind::Golden,
+            // Better golden frames would take longer than others
+            _ if self.since_golden >= GOLDEN_INTERVAL && !effort.is_quick => Kind::Golden,
             _ => Kind::Normal,
         };
-        let effort = self.settings.speed.effort();
         let threads = match self.settings.threads {
             0 => std::thread::available_parallelism().map_or(1, |count| count.get()),
             threads => threads,

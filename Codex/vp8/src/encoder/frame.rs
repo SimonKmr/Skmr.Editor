@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use codex_common::{Error, Frame, Result};
 
-use crate::filter::{filter_row, Strength};
+use crate::filter::{filter_plane, Strength};
 use crate::header::{FilterDeltas, FilterHeader, Probs, Quantizers, Segmentation};
 use crate::modes::{MacroblockModes, Surroundings};
 use crate::picture::{Picture, Pixels};
@@ -26,7 +26,12 @@ const FILTER_DELTAS: FilterDeltas = FilterDeltas { is_enabled: true, by_referenc
 /// How many bits an error is worth, found by experiments
 const LAMBDA: f64 = 0.13;
 
-const R0:f64=0.33; const R1:f64=0.2;
+/// The part of a step from which on `Effort::is_quick` rounds up, in keyframes and in others
+const QUICK_ROUNDING: [f64; 2] = [0.33, 0.17];
+
+/// Up to which difference of a pixel, in steps of the quantizer, `Effort::is_quick` does not search for motion
+const QUIET: f64 = 0.08;
+
 /// The size of the first partition has only 19 bits.
 const MODES_LIMIT: usize = 1 << 19;
 
@@ -116,8 +121,25 @@ impl Stream {
             rows::Decision { picture, macroblocks: self.macroblocks, .. } =
                 self.decide(is_keyframe, quantizer, effort, threads);
         }
-        self.choose_filter(&mut picture, is_keyframe, quantizer);
-        let Some(data) = self.write(kind, quantizer) else {
+        let (level, probs) = join(
+            threads,
+            || self.choose_filter(&picture, is_keyframe, quantizer, effort.is_quick),
+            || self.best_probs(is_keyframe),
+        );
+        self.filter_level = level;
+        let (y, uv) = picture.planes.split_at_mut(1);
+        let ((), ((), data)) = join(
+            threads,
+            || self.filter::<16>(&mut y[0], is_keyframe),
+            || {
+                join(
+                    threads - 1,
+                    || uv.iter_mut().for_each(|plane| self.filter::<8>(plane, is_keyframe)),
+                    || self.write(kind, quantizer, &probs),
+                )
+            },
+        );
+        let Some(data) = data else {
             if !effort.has_parts {
                 return Err(Error::Unsupported("picture is too large for one partition"));
             }
@@ -125,6 +147,7 @@ impl Stream {
             return self.encode(kind, quantizer, effort, threads);
         };
         self.novelty = (!is_keyframe).then_some(novelty);
+        self.remember(is_keyframe, probs);
 
         let picture = Arc::new(picture);
         self.references = Some(match self.references.take() {
@@ -158,8 +181,7 @@ impl Stream {
         let step = factor as f64 / 2.0;
         let lambda = Lambda::new(factor, LAMBDA);
         let factors = Factors::for_segments(&quantizers, &Segmentation::default())[0];
-        let rounding = if is_keyframe { R0 } else { R1 };
-        let quick = |factors| QuickFactors::new(factors, rounding);
+        let quick = |factors| QuickFactors::new(factors, QUICK_ROUNDING[!is_keyframe as usize]);
         let frame = FrameSettings {
             source: &self.source,
             references,
@@ -171,35 +193,39 @@ impl Stream {
             quick: effort.is_quick.then(|| [factors.y, factors.y2, factors.uv, factors.y].map(quick)),
             lambda,
             good_enough: lambda.cost((384.0 * step * step * effort.accepted_error) as u32, 0),
-            quiet: lambda.rough_cost((256.0 * step * 0.08) as u32, 0),
+            quiet: lambda.rough_cost((256.0 * step * QUIET) as u32, 0),
             effort,
         };
 
         rows::decide(&frame, &Size { columns: self.columns, rows: self.rows }, &self.macroblocks, threads)
     }
 
-    /// Applies the loop filter with the level that comes closest to the source.
-    fn choose_filter(&mut self, picture: &mut Picture, is_keyframe: bool, quantizer: u8) {
+    /// The level of the loop filter that comes closest to the source
+    fn choose_filter(&self, picture: &Picture, is_keyframe: bool, quantizer: u8, is_quick: bool) -> u8 {
         // In large pictures some of the rows are enough
-        let distance = (self.rows / 12).max(1);
+        let distance = (self.rows / if is_quick { 6 } else { 12 }).max(1);
         let is_tried = |row: usize| row % distance == distance / 2;
-        let mut trial = Picture::new(self.columns, self.rows);
+        let mut trial = Pixels::new(self.columns * 16, self.rows * 16);
         let mut error = |level: u8| {
             let mut sum = 0;
             for row in (0..self.rows).filter(|&row| is_tried(row)) {
                 let width = self.columns * 16;
                 // The filter also reads 4 rows of pixels above
                 let area = width * (row * 16).saturating_sub(4)..width * (row * 16 + 16);
-                trial.planes[0].data[area.clone()].copy_from_slice(&picture.planes[0].data[area.clone()]);
-                self.filter_row(&mut trial, row, level, is_keyframe, false);
-                let lines = trial.planes[0].data[area.clone()].chunks(width).zip(self.source.planes[0].data[area].chunks(width));
+                trial.data[area.clone()].copy_from_slice(&picture.planes[0].data[area.clone()]);
+                self.filter_row::<16>(&mut trial, row, level, is_keyframe);
+                let lines = trial.data[area.clone()].chunks(width).zip(self.source.planes[0].data[area].chunks(width));
                 sum += lines.map(|(a, b)| sse_row(a, b) as u64).sum::<u64>();
             }
             sum
         };
         let start = if is_keyframe { quantizer / 8 * 3 } else { self.filter_level };
         let mut best = (error(start), start);
-        let mut step = if is_keyframe { 8 } else { 4 };
+        let mut step = match () {
+            _ if is_keyframe => 8,
+            _ if is_quick => 2,
+            _ => 4,
+        };
         while step > 0 {
             for level in [best.1.saturating_sub(step), (best.1 + step).min(63)] {
                 if level != best.1 {
@@ -208,13 +234,17 @@ impl Stream {
             }
             step /= 2;
         }
-        self.filter_level = best.1;
+        best.1
+    }
+
+    /// Applies the loop filter to one plane, whose macroblocks have a size of N.
+    fn filter<const N: usize>(&self, plane: &mut Pixels, is_keyframe: bool) {
         for row in 0..self.rows {
-            self.filter_row(picture, row, best.1, is_keyframe, true);
+            self.filter_row::<N>(plane, row, self.filter_level, is_keyframe);
         }
     }
 
-    fn filter_row(&self, picture: &mut Picture, row: usize, level: u8, is_keyframe: bool, with_color: bool) {
+    fn filter_row<const N: usize>(&self, plane: &mut Pixels, row: usize, level: u8, is_keyframe: bool) {
         if level == 0 {
             return;
         }
@@ -225,13 +255,12 @@ impl Stream {
         };
         let macroblocks = &self.macroblocks[row * self.columns..][..self.columns];
         let strengths: Vec<Strength> = macroblocks.iter().map(strength).collect();
-        filter_row(picture, row, &strengths, &header, is_keyframe, with_color);
+        filter_plane::<N>(plane, row, &strengths, &header, is_keyframe);
     }
 
     /// None if the modes are too large.
-    fn write(&mut self, kind: Kind, quantizer: u8) -> Option<Vec<u8>> {
+    fn write(&self, kind: Kind, quantizer: u8, (probs, mode_probs): &(Probs, ModeProbs)) -> Option<Vec<u8>> {
         let is_keyframe = kind == Kind::Key;
-        let (probs, mode_probs) = self.best_probs(is_keyframe);
         let old_probs = if is_keyframe { &Probs::default() } else { &self.probs };
         let settings = HeaderSettings {
             quantizer,
@@ -239,14 +268,14 @@ impl Stream {
             is_golden: kind == Kind::Golden,
             filter_deltas: FILTER_DELTAS,
         };
-        let bits = write_header(&settings, &mode_probs, old_probs, &probs);
-        let mut first = Writer { bits, probs: &probs };
-        self.write_all_modes(&mut first, &mode_probs);
+        let bits = write_header(&settings, mode_probs, old_probs, probs);
+        let mut first = Writer { bits, probs };
+        self.write_all_modes(&mut first, mode_probs);
         let first = first.bits.finish();
         if first.len() >= self.modes_limit {
             return None;
         }
-        let mut second = Writer { bits: super::bits::BoolWriter::new(), probs: &probs };
+        let mut second = Writer { bits: super::bits::BoolWriter::new(), probs };
         self.write_coefficients(&mut second);
         let second = second.bits.finish();
 
@@ -261,7 +290,11 @@ impl Stream {
         }
         data.extend(first);
         data.extend(second);
+        Some(data)
+    }
 
+    /// Keeps the probabilities of a finished frame for the next ones.
+    fn remember(&mut self, is_keyframe: bool, (probs, mode_probs): (Probs, ModeProbs)) {
         self.probs = probs;
         let estimates = (self.probs.clone(), mode_probs.for_estimates());
         if is_keyframe {
@@ -271,7 +304,6 @@ impl Stream {
         } else {
             self.estimates = estimates;
         }
-        Some(data)
     }
 
     /// The probabilities which make the current macroblocks smallest
@@ -342,6 +374,18 @@ impl Stream {
             }
         }
     }
+}
+
+/// Does two things at the same time if there is more than one thread.
+fn join<A: Send, B>(threads: usize, first: impl FnOnce() -> A + Send, second: impl FnOnce() -> B) -> (A, B) {
+    if threads <= 1 {
+        return (first(), second());
+    }
+    std::thread::scope(|scope| {
+        let first = scope.spawn(first);
+        let second = second();
+        (first.join().expect("threads do not panic"), second)
+    })
 }
 
 /// The space up to whole macroblocks is filled with the last pixels.
