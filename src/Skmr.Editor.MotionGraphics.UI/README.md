@@ -130,7 +130,7 @@ A click on a picture selects it, another one shows everything that can be there 
 
 The explorer contains the material. Without its check mark something is not used anymore, except where it was chosen for a passage. `Analyze` finds cuts and hectic movements in a video, afterwards gaps are only filled with the calm parts between them.
 
-The upper timeline is an example of the video, `Space` plays it. The lower one shows the whole video from which the selected clip comes, with the curves of the analyzer. The blue area is the part that is visible, drag it to choose another one.
+The upper timeline is an example of the video, `Space` plays it. The lower one shows the whole video from which the selected clip comes, with the curves of the analyzer. The blue area is the part that is visible, drag it to choose another one. This is possible for the first clip of a passage, the ones after it only fill the rest. The webcam always has to fit to the voice.
 
 `Create video in Nonlinear Editor` replaces the clips of the video. It is a single step for `Undo`, and everything can be edited there afterwards. The plan stays, later changes in the Nonlinear Editor do not affect it.
 
