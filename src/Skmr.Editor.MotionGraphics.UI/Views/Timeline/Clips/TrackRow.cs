@@ -117,7 +117,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
             name.Foreground = Track.IsVisible ? Palette.Text : Palette.DimText;
             visibility.Foreground = Track.IsVisible ? Palette.Text : Palette.Border;
             ripple.IsVisible = vm.Clips.IsRippling;
-            ripple.Foreground = Track.IsRippling ? Palette.Accent : Palette.Border;
+            ripple.Foreground = Track.IsRippling ? Palette.Accent : Palette.Text;
+            // The color is a different one below the mouse
+            ((Control)ripple.Content!).Opacity = Track.IsRippling ? 1 : 0.3;
         }
 
         #region Drawing
