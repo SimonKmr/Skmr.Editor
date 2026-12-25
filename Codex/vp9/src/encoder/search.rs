@@ -1,5 +1,6 @@
 //! What the decisions about the blocks of a tile have in common.
 
+use super::cost::BIT;
 use super::metrics::View;
 use super::motion::{EdgeMemory, MvCosts};
 use super::partition::Level;
@@ -136,6 +137,17 @@ impl<'a, 'f> Search<'a, 'f> {
         intra::predict(&mut plane.rows, position, last, layout.tx, mode, edges, frame.format.bit_depth);
     }
 
+    /// Difference between source and prediction, returns its error in the units of [`Rd`].
+    fn subtract(&mut self, at: Position, layout: &PlaneLayout, place: Place) -> u64 {
+        let Place { plane, x, y } = place;
+        let step = 1 << layout.tx;
+        let (column, row) = self.start(at, place);
+        let rows = &self.tile.planes[plane].rows[row..];
+        let source = self.source_view(at, plane).at(x * 4, y * 4);
+        let visible = (4 * step.min(layout.visible.0 - x), 4 * step.min(layout.visible.1 - y));
+        64 * subtract(source, Block { rows, x: column }, 4 * step, visible, &mut self.difference)
+    }
+
     /// Transforms the difference between source and prediction, and adds the levels to `to`.
     pub fn code(
         &mut self,
@@ -146,24 +158,35 @@ impl<'a, 'f> Search<'a, 'f> {
         contexts: &mut [[u8; 16]; 2],
         to: &mut Vec<i32>,
     ) -> Rd {
-        let frame = self.tile.frame;
+        let error = self.subtract(at, layout, place);
         let Place { plane, x, y } = place;
-        let tx = layout.tx;
-        let step = 1 << tx;
-        let kind = tx_type(block, plane, tx, (y * 2 + x) & 3, false);
-        let (column, row) = self.start(at, place);
-        let rows = &self.tile.planes[plane].rows[row..];
-        let source = self.source_view(at, plane).at(x * 4, y * 4);
-        let visible = (4 * step.min(layout.visible.0 - x), 4 * step.min(layout.visible.1 - y));
-        subtract(source, Block { rows, x: column }, 4 * step, visible, &mut self.difference);
-        transform(&self.difference, &mut self.coefs, tx, kind, frame.format.bit_depth);
-        let quantizer = self.quantizer(block, plane, tx, kind);
+        let kind = tx_type(block, plane, layout.tx, (y * 2 + x) & 3, false);
+        let quantizer = self.quantizer(block, plane, layout.tx, kind);
         let [above, left] = contexts;
         let context = layout.context(above, left, x, y);
         let start = to.len();
-        let rd = quantizer.run(&self.coefs, context, to, &mut self.scratch);
+        let rd = if quantizer.is_negligible(error) {
+            to.push(0);
+            Rd { rate: quantizer.empty_size(context), error: error as f32 }
+        } else {
+            transform(&self.difference, &mut self.coefs, layout.tx, kind, self.tile.frame.format.bit_depth);
+            quantizer.run(&self.coefs, context, to, &mut self.scratch)
+        };
         layout.set_context(above, left, x, y, to[start] > 0);
         rd
+    }
+
+    /// Estimates the result of [`Search::code`].
+    pub fn estimate(&mut self, at: Position, block: &ModeInfo, layout: &PlaneLayout, place: Place) -> Rd {
+        let error = self.subtract(at, layout, place);
+        let Place { plane, x, y } = place;
+        let kind = tx_type(block, plane, layout.tx, (y * 2 + x) & 3, false);
+        let quantizer = self.quantizer(block, plane, layout.tx, kind);
+        if quantizer.is_negligible(error) {
+            return Rd { rate: BIT / 2, error: error as f32 };
+        }
+        transform(&self.difference, &mut self.coefs, layout.tx, kind, self.tile.frame.format.bit_depth);
+        quantizer.estimate(&self.coefs)
     }
 
     fn quantizer(&self, block: &ModeInfo, plane: usize, tx: usize, kind: TxType) -> Quantizer<'f> {

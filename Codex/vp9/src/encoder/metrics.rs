@@ -1,4 +1,5 @@
 //! Differences between two pictures.
+#![allow(clippy::needless_range_loop)]
 
 use super::forward::Difference;
 
@@ -58,37 +59,57 @@ macro_rules! vectorized {
     };
 }
 
+// Plain loops, because the closures of iterators are not always compiled for AVX2 too.
+
 #[inline(always)]
 fn sad_row(a: &[u16], b: &[u16]) -> u32 {
-    a.iter().zip(b).map(|(&a, &b)| (a as i16 - b as i16).unsigned_abs() as u32).sum()
+    let mut sum = 0;
+    for i in 0..a.len().min(b.len()) {
+        sum += (a[i] as i16 - b[i] as i16).unsigned_abs() as u32;
+    }
+    sum
+}
+
+#[inline(always)]
+fn sse_row(a: &[u16], b: &[u16]) -> u64 {
+    let mut sum = 0;
+    for i in 0..a.len().min(b.len()) {
+        let difference = (a[i] as i16 - b[i] as i16) as i32;
+        sum += (difference * difference) as u32;
+    }
+    sum as u64
 }
 
 vectorized! {
     /// Sum of absolute differences
     sad(a: View, b: View, width: usize, height: usize) -> u32 {
-        (0..height).map(|y| sad_row(a.row(y, width), b.row(y, width))).sum()
+        let mut sum = 0;
+        for y in 0..height {
+            sum += sad_row(a.row(y, width), b.row(y, width));
+        }
+        sum
     }
 }
 
 vectorized! {
     /// Sum of squared differences
     sse_views(a: View, b: View, width: usize, height: usize) -> u64 {
-        let row = |y| -> u32 {
-            let differences = a.row(y, width).iter().zip(b.row(y, width)).map(|(&a, &b)| a as i16 - b as i16);
-            differences.map(|difference| (difference as i32 * difference as i32) as u32).sum()
-        };
-        (0..height).map(|y| row(y) as u64).sum()
+        let mut sum = 0;
+        for y in 0..height {
+            sum += sse_row(a.row(y, width), b.row(y, width));
+        }
+        sum
     }
 }
 
 vectorized! {
     /// Sum of squared differences
     sse(a: View, b: Block, width: usize, height: usize) -> u64 {
-        let row = |y| -> u32 {
-            let differences = a.row(y, width).iter().zip(b.row(y, width)).map(|(&a, &b)| a as i16 - b as i16);
-            differences.map(|difference| (difference as i32 * difference as i32) as u32).sum()
-        };
-        (0..height).map(|y| row(y) as u64).sum()
+        let mut sum = 0;
+        for y in 0..height {
+            sum += sse_row(a.row(y, width), b.row(y, width));
+        }
+        sum
     }
 }
 
@@ -143,8 +164,8 @@ fn hadamard_block<const N: usize>(a: View, b: Block, x: usize, y: usize) -> u32 
     for (i, row) in m.iter_mut().enumerate() {
         let a: &[u16; N] = a.row(y + i, x + N)[x..].try_into().unwrap();
         let b: &[u16; N] = b.row(y + i, x + N)[x..].try_into().unwrap();
-        for (to, (&a, &b)) in row.iter_mut().zip(a.iter().zip(b)) {
-            *to = a as i16 - b as i16;
+        for x in 0..N {
+            row[x] = a[x] as i16 - b[x] as i16;
         }
     }
     hadamard(m)
@@ -174,18 +195,22 @@ vectorized! {
 }
 
 vectorized! {
-    /// Stores `a - b` for a block of `size` x `size` samples, with zeros outside of the visible part.
-    subtract(a: View, b: Block, size: usize, visible: (usize, usize), to: &mut Difference) -> () {
+    /// Returns the squared sum and stores `a - b` for a block of `size` x `size` samples, with zeros outside of the visible part.
+    subtract(a: View, b: Block, size: usize, visible: (usize, usize), to: &mut Difference) -> u64 {
+        let mut sum = 0;
         for (y, to) in to.chunks_exact_mut(32).enumerate().take(size) {
             if y >= visible.1 {
                 to[..size].fill(0);
                 continue;
             }
-            for (to, (&a, &b)) in to.iter_mut().zip(a.row(y, visible.0).iter().zip(b.row(y, visible.0))) {
-                *to = a as i32 - b as i32;
+            let (a, b, to_visible) = (a.row(y, visible.0), b.row(y, visible.0), &mut to[..visible.0]);
+            for i in 0..visible.0 {
+                to_visible[i] = a[i] as i32 - b[i] as i32;
             }
+            sum += sse_row(a, b);
             to[visible.0..size].fill(0);
         }
+        sum
     }
 }
 

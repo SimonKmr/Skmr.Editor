@@ -43,15 +43,21 @@ impl Search<'_, '_> {
         }
         let lambda = shared.lambda;
         let mut luma = (f32::INFINITY, Rd::default(), Vec::new(), leaf.clone());
+        let mut estimated = (f32::INFINITY, leaf.clone());
         for candidate in candidates.into_iter() {
             let mut leaf = candidate.leaf;
             for tx in (0..=max_tx).rev().take(shared.effort.transforms) {
+                if !shared.effort.is_thorough {
+                    leaf.block.tx = tx;
+                    let cost = self.estimate_intra(at, &leaf, around, estimated.0);
+                    if cost >= estimated.0 {
+                        break;
+                    }
+                    estimated = (cost, leaf.clone());
+                    continue;
+                }
                 leaf.block.tx = tx;
-                let rate = self.size(|syntax, cost| {
-                    syntax.y_mode(cost, &leaf.block, 0, references(around));
-                    syntax.tx(cost, &leaf.block, references(around));
-                });
-                let mut rd = Rd { rate, error: 0.0 };
+                let mut rd = Rd { rate: self.luma_size(&leaf, around), error: 0.0 };
                 let mut levels = Vec::new();
                 let max = luma.0.min(best.cost).min(limit);
                 if !self.code_intra_plane(at, &leaf.block, 0, &mut rd, max, &mut levels) {
@@ -60,9 +66,52 @@ impl Search<'_, '_> {
                 luma = (rd.cost(lambda), rd, levels, leaf.clone());
             }
         }
+        if estimated.0.is_finite() {
+            let leaf = estimated.1;
+            let mut rd = Rd { rate: self.luma_size(&leaf, around), error: 0.0 };
+            let mut levels = Vec::new();
+            if self.code_intra_plane(at, &leaf.block, 0, &mut rd, best.cost.min(limit), &mut levels) {
+                luma = (rd.cost(lambda), rd, levels, leaf);
+            }
+        }
         if luma.0.is_finite() {
             let (_, rd, levels, leaf) = luma;
             self.finish_intra(at, around, leaf, rd, levels, limit, best);
+        }
+    }
+
+    /// Size of the mode of the first plane and of the size of the transform
+    fn luma_size(&self, leaf: &Leaf, around: &[Option<ModeInfo>; 2]) -> u32 {
+        self.size(|syntax, cost| {
+            syntax.y_mode(cost, &leaf.block, 0, references(around));
+            syntax.tx(cost, &leaf.block, references(around));
+        })
+    }
+
+    /// Cost of the first plane. Inside of the block the source is used instead of the coded picture.
+    fn estimate_intra(&mut self, at: Position, leaf: &Leaf, around: &[Option<ModeInfo>; 2], limit: f32) -> f32 {
+        let layout = self.layout(at, &leaf.block, 0);
+        let mut rd = Rd { rate: self.luma_size(leaf, around), error: 0.0 };
+        for (x, y) in layout.transforms() {
+            let place = Place { plane: 0, x, y };
+            self.predict_intra(at, &layout, place, leaf.block.mode);
+            rd.add(self.estimate(at, &leaf.block, &layout, place));
+            if rd.cost(self.shared.lambda) >= limit {
+                break;
+            }
+            self.copy_source(at, &layout, place);
+        }
+        rd.cost(self.shared.lambda)
+    }
+
+    /// Stores the source in the picture, as neighbor of the next blocks.
+    fn copy_source(&mut self, at: Position, layout: &PlaneLayout, place: Place) {
+        let size = 4 << layout.tx;
+        let source = self.source_view(at, place.plane).at(place.x * 4, place.y * 4);
+        let (column, row) = self.start(at, place);
+        let rows = &mut self.tile.planes[place.plane].rows[row..row + size];
+        for (row, from) in rows.iter_mut().zip(source.data.chunks(source.stride)) {
+            row[column..column + size].copy_from_slice(&from[..size]);
         }
     }
 
@@ -87,26 +136,24 @@ impl Search<'_, '_> {
                 let cost = self.place_cost(at, &layout, place) + size as f32 * shared.lambda_satd;
                 candidates.add(&leaf, cost);
             }
-            let mut part_best = (f32::INFINITY, Rd::default(), Vec::new(), DC, contexts);
+            let mut part_best = (f32::INFINITY, DC);
             for candidate in candidates.into_iter() {
                 let block = &candidate.leaf.block;
-                let mut part_contexts = contexts;
-                let mut part_levels = Vec::new();
-                self.predict_intra(at, &layout, place, block.sub_modes[part]);
-                let mut part_rd = self.code(at, block, &layout, place, &mut part_contexts, &mut part_levels);
+                let mode = block.sub_modes[part];
+                self.predict_intra(at, &layout, place, mode);
+                let mut part_rd = self.estimate(at, block, &layout, place);
                 part_rd.rate += self.size(|syntax, cost| syntax.y_mode(cost, block, part, references(&around)));
                 let cost = part_rd.cost(shared.lambda);
                 if cost < part_best.0 {
-                    part_best = (cost, part_rd, part_levels, block.sub_modes[part], part_contexts);
+                    part_best = (cost, mode);
                 }
             }
-            let mode = part_best.3;
-            leaf.block.sub_modes[part] = mode;
-            contexts = part_best.4;
-            self.predict_intra(at, &layout, place, mode);
-            self.add_levels(at, &leaf.block, &layout, place, &part_best.2);
-            rd.add(part_best.1);
-            levels.append(&mut part_best.2);
+            leaf.block.sub_modes[part] = part_best.1;
+            self.predict_intra(at, &layout, place, part_best.1);
+            let start = levels.len();
+            rd.add(self.code(at, &leaf.block, &layout, place, &mut contexts, &mut levels));
+            rd.rate += self.size(|syntax, cost| syntax.y_mode(cost, &leaf.block, part, references(&around)));
+            self.add_levels(at, &leaf.block, &layout, place, &levels[start..]);
             if rd.cost(shared.lambda) >= limit {
                 return best;
             }
@@ -184,12 +231,7 @@ impl Search<'_, '_> {
                 break;
             }
             if !is_single {
-                let source = self.source_view(at, plane).at(x * 4, y * 4);
-                let (column, row) = self.start(at, place);
-                let rows = &mut self.tile.planes[plane].rows[row..row + 4 * step];
-                for (row, from) in rows.iter_mut().zip(source.data.chunks(source.stride)) {
-                    row[column..column + 4 * step].copy_from_slice(&from[..4 * step]);
-                }
+                self.copy_source(at, layout, place);
             }
         }
         sum

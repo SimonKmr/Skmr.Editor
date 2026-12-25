@@ -3,7 +3,7 @@
 use super::metrics::sse;
 use super::metrics::Block;
 use super::quantize::Rd;
-use super::search::{references, Search, Tried};
+use super::search::{references, Place, Search, Tried};
 use super::syntax::Leaf;
 use crate::block::*;
 use crate::header::SWITCHABLE;
@@ -70,15 +70,27 @@ impl Search<'_, '_> {
         if !self.tile.frame.header.is_intra {
             let candidates = self.inter_candidates(at, &around);
             inter_cost = candidates.best_cost();
+            let all_sizes = (0..=MAX_TX[at.size]).rev().take(self.shared.effort.transforms);
+            let mut estimated: Option<(f32, Leaf, u8)> = None;
             for mut candidate in candidates.into_iter() {
                 if candidate.cost > inter_cost * self.shared.effort.max_rough_cost {
                     break;
                 }
                 self.choose_filter(at, &mut candidate, &around);
-                let tried = self.try_inter(at, candidate.leaf, &around, limit.min(best.cost));
-                if tried.cost < best.cost {
-                    best = tried;
+                if self.shared.effort.is_thorough {
+                    let tried = self.try_inter(at, candidate.leaf, &around, limit.min(best.cost), all_sizes.clone());
+                    if tried.cost < best.cost {
+                        best = tried;
+                    }
+                    continue;
                 }
+                let max = estimated.as_ref().map_or(f32::INFINITY, |estimated| estimated.0);
+                if let Some((cost, tx)) = self.estimate_inter(at, &mut candidate.leaf, &around, max) {
+                    estimated = Some((cost, candidate.leaf, tx));
+                }
+            }
+            if let Some((_, leaf, tx)) = estimated {
+                best = self.try_inter(at, leaf, &around, limit, std::iter::once(tx));
             }
         }
         self.search_intra(at, &around, inter_cost, limit, &mut best);
@@ -219,8 +231,50 @@ impl Search<'_, '_> {
         block.filter = best.1;
     }
 
-    /// Codes a block with inter prediction completely.
-    fn try_inter(&mut self, at: Position, mut leaf: Leaf, around: &[Option<ModeInfo>; 2], limit: f32) -> Tried {
+    /// Finds the best size of the transform and the cost without the colors, if it is less than `limit`.
+    fn estimate_inter(
+        &mut self,
+        at: Position,
+        leaf: &mut Leaf,
+        around: &[Option<ModeInfo>; 2],
+        limit: f32,
+    ) -> Option<(f32, u8)> {
+        let around = references(around);
+        let lambda = self.shared.lambda;
+        leaf.block.is_skipped = true;
+        let mode_size = self.size(|syntax, cost| syntax.block(cost, leaf, around));
+        self.tile.predict_inter(at, &leaf.block, 0).ok()?;
+        let mut best = None;
+        let mut max = limit;
+        for tx in (0..=MAX_TX[at.size]).rev().take(self.shared.effort.transforms) {
+            leaf.block.tx = tx;
+            let layout = self.layout(at, &leaf.block, 0);
+            let rate = mode_size + self.size(|syntax, cost| syntax.tx(cost, &leaf.block, around));
+            let mut rd = Rd { rate, error: 0.0 };
+            for (x, y) in layout.transforms() {
+                rd.add(self.estimate(at, &leaf.block, &layout, Place { plane: 0, x, y }));
+                if rd.cost(lambda) >= max {
+                    break;
+                }
+            }
+            if rd.cost(lambda) >= max {
+                break;
+            }
+            max = rd.cost(lambda);
+            best = Some((max, tx));
+        }
+        best
+    }
+
+    /// Codes a block with inter prediction completely, and selects one of the transforms.
+    fn try_inter(
+        &mut self,
+        at: Position,
+        mut leaf: Leaf,
+        around: &[Option<ModeInfo>; 2],
+        limit: f32,
+        transforms: impl Iterator<Item = u8>,
+    ) -> Tried {
         let failed = Tried { leaf: Leaf::default(), levels: Vec::new(), cost: f32::INFINITY };
         let lambda = self.shared.lambda;
         let around = references(around);
@@ -245,7 +299,7 @@ impl Search<'_, '_> {
         let base = mode_size - skip_size(true) + skip_size(false);
         leaf.block.is_skipped = false;
         let mut luma = (f32::INFINITY, Rd::default(), Vec::new(), 0);
-        for tx in (0..=max_tx).rev().take(self.shared.effort.transforms) {
+        for tx in transforms {
             leaf.block.tx = tx;
             let mut levels = Vec::new();
             let mut rd = Rd { rate: self.size(|syntax, cost| syntax.tx(cost, &leaf.block, around)), error: 0.0 };
@@ -284,7 +338,7 @@ impl Search<'_, '_> {
         let layout = self.layout(at, block, plane);
         let mut contexts = self.coef_contexts(at, &layout, plane);
         for (x, y) in layout.transforms() {
-            let place = super::search::Place { plane, x, y };
+            let place = Place { plane, x, y };
             rd.add(self.code(at, block, &layout, place, &mut contexts, levels));
             if rd.cost(self.shared.lambda) >= limit {
                 return false;
