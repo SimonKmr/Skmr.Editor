@@ -44,7 +44,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             playButton = Palette.CreateButton("▶", "Play or stop (Space)", vm.Playback.TogglePlaying);
 
             files = new FilesControl(vm);
-            soundbooth = new SoundboothControl(vm.Soundbooth, () => Save(false));
+            soundbooth = new SoundboothControl(vm, () => Save(false));
             var clipTimeline = new ClipTimelineControl(vm);
 
             // New areas only have to be added here and to the enum

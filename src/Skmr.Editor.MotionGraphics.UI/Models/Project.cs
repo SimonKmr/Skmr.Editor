@@ -56,6 +56,12 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         /// <summary>The folder from which the script was imported</summary>
         public string? ScriptFolder { get; set; }
 
+        /// <summary>The file from which the script was imported, null if it was written in the project</summary>
+        public string? ScriptPath { get; set; }
+
+        /// <summary>The script was changed after it was imported</summary>
+        public bool IsScriptEdited { get; set; }
+
         /// <summary>Name of the template for each kind of block, empty for none</summary>
         public Dictionary<string, string> BlockTemplates { get; } = [];
 
@@ -187,6 +193,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         public string Save()
         {
             var json = CreateJson();
+            if (ScriptPath is not null) json["scriptPath"] = ScriptPath;
+            if (IsScriptEdited) json["scriptEdited"] = true;
             if (Recordings.Count > 0) json["recordings"] = new JArray(Recordings.Select(SaveRecording));
             return json.ToString();
         }
@@ -337,6 +345,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
                 // Older projects do not contain a script
                 project.Script = (string?)json["script"] ?? "";
                 project.ScriptFolder = (string?)json["scriptFolder"];
+                project.ScriptPath = (string?)json["scriptPath"];
+                project.IsScriptEdited = (bool?)json["scriptEdited"] ?? false;
                 LoadNames(json["scriptFiles"], project.ScriptFiles);
                 LoadNames(json["blockTemplates"], project.BlockTemplates);
                 LoadNames(json["itemTemplates"], project.ItemTemplates);

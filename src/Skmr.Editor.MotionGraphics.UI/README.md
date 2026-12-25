@@ -90,6 +90,8 @@ The other areas always mean the video. Afterwards the area Motion Graphics conti
 
 Shows the passages of the script of the project, to read them aloud one after the other. The next one is already visible below the current one.
 
+The list below `Script` contains the Markdown files of the project and of the opened folder, `Open folder…` opens another one. The chosen file becomes the script of the project, as with `Use this script` in the area Files. `↻` reads it again after it was changed in another program. The takes of the previous script stay in the project and appear again when it is chosen again.
+
 | Action | While recording | Otherwise |
 |---|---|---|
 | `Space` | Stop | Play the take |

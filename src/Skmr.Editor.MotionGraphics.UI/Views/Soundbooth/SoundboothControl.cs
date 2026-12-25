@@ -29,9 +29,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
         private Key? heldKey;
 
         /// <param name="save">Saves the project, false if the user does not want to</param>
-        public SoundboothControl(SoundboothViewModel vm, Func<Task<bool>> save)
+        public SoundboothControl(MainViewModel main, Func<Task<bool>> save)
         {
-            (this.vm, this.save) = (vm, save);
+            (vm, this.save) = (main.Soundbooth, save);
 
             Background = Palette.Border;
             Focusable = false;
@@ -40,7 +40,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
                 ColumnDefinitions = new ColumnDefinitions("331,1,*,1,340"),
                 Children =
                 {
-                    new PassageList(vm).Col(0),
+                    new PassageList(main).Col(0),
                     new Grid
                     {
                         RowDefinitions = new RowDefinitions("42,*,1,128"),
@@ -108,7 +108,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
             var scroll = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = text };
             var hint = new TextBlock
             {
-                Text = "The passages of the script appear here. Choose a script in Files, or write one there.",
+                Text = "The passages of the script appear here. Choose a script to the left, or write one in Files.",
                 FontSize = 12,
                 Foreground = Palette.DimText,
                 HorizontalAlignment = HorizontalAlignment.Center,

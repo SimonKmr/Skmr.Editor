@@ -23,7 +23,11 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             };
         }
 
-        public void Edit(string text) => document.Project.Script = Text = text;
+        public void Edit(string text)
+        {
+            if (text != document.Project.Script) document.Project.IsScriptEdited = true;
+            document.Project.Script = Text = text;
+        }
 
         /// <summary>Completes the edit.</summary>
         public void Commit()

@@ -174,6 +174,16 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             if (Passages.ElementAtOrDefault(selected + offset) is Passage passage) Select(passage);
         }
 
+        /// <summary>Records another script. The takes of the old one stay in the project, they appear again as soon as it is used again.</summary>
+        public async Task UseScript(SourceFile script)
+        {
+            if (IsRecording) return;
+            var isOther = script.Path != Project.ScriptPath;
+            var problem = await blocks.Use(script);
+            if (problem is null && isOther && !IsRecording && Passages.Count > 0) Select(Passages[0]);
+            else if (problem is not null) SetError(problem);
+        }
+
         /// <summary>What is known about the file of a take</summary>
         public MediaFile GetFile(Take take) => media.Get(take.Path);
 

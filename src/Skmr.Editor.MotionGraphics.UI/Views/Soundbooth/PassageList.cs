@@ -20,20 +20,21 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
         private readonly SoundboothViewModel vm;
         private readonly StackPanel rows = new() { Margin = new(8, 0, 8, 12) };
 
-        public PassageList(SoundboothViewModel vm)
+        public PassageList(MainViewModel main)
         {
-            this.vm = vm;
+            vm = main.Soundbooth;
             var count = new TextBlock { FontSize = 11, Foreground = Palette.DimText, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 6, 16, 0) };
             var title = Palette.CreateTitle("Script");
             title.Margin = new(16, 12, 8, 6);
             Background = Palette.Background;
             Content = new Grid
             {
-                RowDefinitions = new RowDefinitions("Auto,*"),
+                RowDefinitions = new RowDefinitions("Auto,Auto,*"),
                 Children =
                 {
                     new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { title.Col(0), count.Col(1) } }.Row(0),
-                    new ScrollViewer { HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = rows }.Row(1),
+                    new ScriptBox(main) { Margin = new(16, 2, 16, 4) }.Row(1),
+                    new ScrollViewer { HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = rows }.Row(2),
                 },
             };
 

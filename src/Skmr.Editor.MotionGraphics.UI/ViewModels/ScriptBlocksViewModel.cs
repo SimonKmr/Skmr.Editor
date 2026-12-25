@@ -76,19 +76,53 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public void UsePreview()
         {
             if (Preview is null || Error is not null) return;
-            document.Commit();
-            var links = GetLinks(previewText).Select(x => (Link: x, Path: FindFile(Preview, x))).ToArray();
+            var script = Preview;
+            Preview = null;
+            Use(script, previewText);
+            files.Open(FilesViewModel.ProjectScript);
+        }
 
-            Project.Script = previewText;
-            Project.ScriptFolder = files.Folder?.Contains(Preview.Path) == true ? files.Folder.Path : null;
+        /// <summary>All scripts that can be chosen: the files of the project, then the ones of the opened folder</summary>
+        public IReadOnlyList<SourceFile> GetScripts() => [.. files.ProjectFiles.Concat(files.Folder?.Files ?? [])
+            .Where(x => x.Kind == FileKind.Script && x != FilesViewModel.ProjectScript).DistinctBy(x => x.Path, FilesViewModel.PathComparer)];
+
+        /// <summary>Whether the script of the project would be lost if another one is used</summary>
+        public bool HasOwnScript => !string.IsNullOrWhiteSpace(Project.Script) && (Project.ScriptPath is null || Project.IsScriptEdited);
+
+        /// <summary>Replaces the script of the project with a file, as a single step.</summary>
+        /// <returns>Why the file can not be read, null if it was used</returns>
+        public async Task<string?> Use(SourceFile script)
+        {
+            var project = Project;
+            string text;
+            try
+            {
+                text = await File.ReadAllTextAsync(script.Path);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return e.Message;
+            }
+            // Another project was opened in the meantime
+            if (Project == project) Use(script, text.Replace("\r\n", "\n").Replace('\r', '\n'));
+            return null;
+        }
+
+        private void Use(SourceFile script, string text)
+        {
+            document.Commit();
+            var links = GetLinks(text).Select(x => (Link: x, Path: FindFile(script, x))).ToArray();
+
+            Project.Script = text;
+            Project.ScriptPath = script.Path;
+            Project.IsScriptEdited = false;
+            Project.ScriptFolder = files.Folder?.Contains(script.Path) == true ? files.Folder.Path : null;
             Project.ScriptFiles.Clear();
             foreach (var (link, path) in links)
             {
                 if (path is not null) Project.ScriptFiles[link] = path;
             }
-            Preview = null;
             Complete();
-            files.Open(FilesViewModel.ProjectScript);
         }
 
         private string? FindFile(SourceFile? script, string link)
