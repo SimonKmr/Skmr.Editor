@@ -3,7 +3,7 @@
 use crate::block::*;
 use crate::frame::{Picture, PicturePlane};
 use crate::header::FilterDeltas;
-use crate::smooth::{smooth, Limits, Size};
+use crate::smooth::{smooth, transpose, Limits, Size};
 use crate::tile::FrameContext;
 use std::sync::mpsc::{channel, Receiver, Sender};
 
@@ -109,7 +109,10 @@ impl Band<'_> {
         if let Some(sender) = &self.to_below {
             let width = 64 >> self.shift.0;
             let last = &self.lines[self.lines.len() - ABOVE * self.stride..];
-            let lines = last.chunks_exact(self.stride).flat_map(|line| &line[x..x + width]).copied().collect();
+            let mut lines = Vec::with_capacity(ABOVE * width);
+            for line in last.chunks_exact(self.stride) {
+                lines.extend_from_slice(&line[x..x + width]);
+            }
             // Nobody receives it if the other thread has panicked.
             let _ = sender.send(lines);
         }
@@ -132,7 +135,7 @@ fn levels(level: i32, frame_level: i32, deltas: &FilterDeltas) -> [[u8; 2]; 4] {
 }
 
 /// An edge that has to be filtered, with the strength of the block behind it
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct Edge {
     size: Size,
     level: u8,
@@ -140,7 +143,23 @@ struct Edge {
 
 impl Filter<'_> {
     /// Returns the changed lines above the band.
-    fn filter_band(&self, mut band: Band) -> Vec<u16> {
+    fn filter_band(&self, band: Band) -> Vec<u16> {
+        #[cfg(target_arch = "x86_64")]
+        if is_x86_feature_detected!("avx2") {
+            // SAFETY: the processor has AVX2.
+            return unsafe { self.filter_band_avx2(band) };
+        }
+        self.filter_band_any(band)
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "avx2")]
+    fn filter_band_avx2(&self, band: Band) -> Vec<u16> {
+        self.filter_band_any(band)
+    }
+
+    #[inline(always)]
+    fn filter_band_any(&self, mut band: Band) -> Vec<u16> {
         let width = 64 >> band.shift.0;
         for (i, col) in (0..self.cols).step_by(8).enumerate() {
             band.receive(i * width);
@@ -156,38 +175,53 @@ impl Filter<'_> {
 
     /// First all vertical edges, then all horizontal ones. The order of the superblocks is important, because the
     /// first edge changes samples of the block before.
+    #[inline(always)]
     fn filter_superblock(&self, band: &mut Band, col: usize) {
-        let (shift, stride, first_row) = (band.shift, band.stride, band.row);
-        let rows = || (first_row..(first_row + 8).min(self.rows)).step_by(1 << shift.1);
-        let cols = || (col..(col + 8).min(self.cols)).step_by(1 << shift.0);
-        for row in rows() {
-            let y = (row - first_row) * 8 >> shift.1;
-            for col in cols() {
-                let (first, inner) = self.edges(row, col, shift, false);
-                let x = col * 8 >> shift.0;
-                if let Some(edge) = first {
-                    self.filter_vertical(band.lines, y * stride + x, stride, edge);
+        let (shift, stride) = (band.shift, band.stride);
+        // In units of 8 samples of this plane
+        let rows = ((self.rows - band.row).min(8) + shift.1 as usize) >> shift.1;
+        let cols = ((self.cols - col).min(8) + shift.0 as usize) >> shift.0;
+        let start = col * 8 >> shift.0;
+        let edges = |is_horizontal| {
+            let mut all = [[(None, None); 8]; 8];
+            for (y, line) in all.iter_mut().enumerate().take(rows) {
+                for (x, edges) in line.iter_mut().enumerate().take(cols) {
+                    *edges = self.edges(band.row + (y << shift.1), col + (x << shift.0), shift, is_horizontal);
                 }
-                if let Some(edge) = inner {
-                    self.filter_vertical(band.lines, y * stride + x + 4, stride, edge);
+            }
+            all
+        };
+        // If two neighbors have the same edges, they are filtered together.
+        let all = edges(false);
+        for y in (0..rows).step_by(2) {
+            for (x, (&one, &other)) in all[y].iter().zip(&all[y + 1]).enumerate().take(cols) {
+                let at = y * 8 * stride + start + x * 8;
+                for (at, one, other) in [(at, one.0, other.0), (at + 4, one.1, other.1)] {
+                    if one == other {
+                        self.filter_vertical::<16>(band.lines, at, stride, one);
+                    } else {
+                        self.filter_vertical::<8>(band.lines, at, stride, one);
+                        self.filter_vertical::<8>(band.lines, at + 8 * stride, stride, other);
+                    }
                 }
             }
         }
-        for row in rows() {
-            let y = (row - first_row) * 8 >> shift.1;
-            for col in cols() {
-                let (first, inner) = self.edges(row, col, shift, true);
-                let x = col * 8 >> shift.0;
-                if let Some(edge) = first {
-                    let (above, below) = match y {
-                        0 => (&mut band.above[..], &mut band.lines[..]),
-                        _ => band.lines.split_at_mut(y * stride),
-                    };
-                    self.filter_horizontal(above, below, x, stride, edge);
-                }
-                if let Some(edge) = inner {
-                    let (above, below) = band.lines.split_at_mut((y + 4) * stride);
-                    self.filter_horizontal(above, below, x, stride, edge);
+        let all = edges(true);
+        for (y, line) in all.iter().enumerate().take(rows) {
+            for is_inner in [false, true] {
+                let (above, below) = match y * 8 + is_inner as usize * 4 {
+                    0 => (&mut band.above[..], &mut band.lines[..]),
+                    y => band.lines.split_at_mut(y * stride),
+                };
+                for x in (0..cols).step_by(2) {
+                    let [one, other] = [line[x], line[x + 1]].map(|edges| if is_inner { edges.1 } else { edges.0 });
+                    let x = start + x * 8;
+                    if one == other {
+                        self.filter_horizontal::<16>(above, below, x, stride, one);
+                    } else {
+                        self.filter_horizontal::<8>(above, below, x, stride, one);
+                        self.filter_horizontal::<8>(above, below, x + 8, stride, other);
+                    }
                 }
             }
         }
@@ -234,43 +268,68 @@ impl Filter<'_> {
         (first, has_middle.then_some(Edge { size: Size::Four, level }))
     }
 
-    fn filter_vertical(&self, data: &mut [u16], at: usize, stride: usize, edge: Edge) {
-        let half = edge.size.reach();
-        let mut lines = [[0; 8]; 16];
-        let start = at - half;
-        for i in 0..8 {
-            let row = &data[start + i * stride..][..2 * half];
-            for (line, &sample) in lines[8 - half..].iter_mut().zip(row) {
-                line[i] = sample;
+    /// The edge is before the sample at `at`, `L` lines are filtered.
+    #[inline(always)]
+    fn filter_vertical<const L: usize>(&self, data: &mut [u16], at: usize, stride: usize, edge: Option<Edge>) {
+        let Some(edge) = edge else { return };
+        // Groups of 8 columns
+        let (start, groups) = if edge.size == Size::Sixteen { (0, 2) } else { (4, 1) };
+        let data = &mut data[at + start - 8..];
+        let mut lines = [[0; L]; 16];
+        for part in 0..L / 8 {
+            for group in 0..groups {
+                let mut block = [[0; 8]; 8];
+                for (i, row) in block.iter_mut().enumerate() {
+                    row.copy_from_slice(&data[(part * 8 + i) * stride + group * 8..][..8]);
+                }
+                for (line, column) in lines[start + group * 8..].iter_mut().zip(transpose(&block)) {
+                    line[part * 8..part * 8 + 8].copy_from_slice(&column);
+                }
             }
         }
-        let changed = smooth(&mut lines, edge.size, &self.limits[edge.level as usize], self.max);
-        for i in 0..8 {
-            let row = &mut data[at - changed + i * stride..][..2 * changed];
-            for (line, sample) in lines[8 - changed..].iter().zip(row) {
-                *sample = line[i];
+        if smooth(&mut lines, edge.size, &self.limits[edge.level as usize], self.max) == 0 {
+            return;
+        }
+        for part in 0..L / 8 {
+            for group in 0..groups {
+                let mut block = [[0; 8]; 8];
+                for (column, line) in block.iter_mut().zip(&lines[start + group * 8..]) {
+                    column.copy_from_slice(&line[part * 8..part * 8 + 8]);
+                }
+                for (i, row) in transpose(&block).iter().enumerate() {
+                    data[(part * 8 + i) * stride + group * 8..][..8].copy_from_slice(row);
+                }
             }
         }
     }
 
-    /// The edge is between `above` and `below`, at column `x`.
-    fn filter_horizontal(&self, above: &mut [u16], below: &mut [u16], x: usize, stride: usize, edge: Edge) {
+    /// The edge is between `above` and `below`, `L` samples from column `x` are filtered.
+    #[inline(always)]
+    fn filter_horizontal<const L: usize>(
+        &self,
+        above: &mut [u16],
+        below: &mut [u16],
+        x: usize,
+        stride: usize,
+        edge: Option<Edge>,
+    ) {
+        let Some(edge) = edge else { return };
         let half = edge.size.reach();
-        let mut lines = [[0; 8]; 16];
+        let mut lines = [[0; L]; 16];
         let (lines_above, lines_below) = lines.split_at_mut(8);
         for (line, from) in lines_above.iter_mut().rev().zip(above.rchunks_exact(stride)).take(half) {
-            line.copy_from_slice(&from[x..x + 8]);
+            line.copy_from_slice(&from[x..x + L]);
         }
         for (line, from) in lines_below.iter_mut().zip(below.chunks_exact(stride)).take(half) {
-            line.copy_from_slice(&from[x..x + 8]);
+            line.copy_from_slice(&from[x..x + L]);
         }
         let changed = smooth(&mut lines, edge.size, &self.limits[edge.level as usize], self.max);
         let (lines_above, lines_below) = lines.split_at(8);
         for (line, to) in lines_above.iter().rev().zip(above.rchunks_exact_mut(stride)).take(changed) {
-            to[x..x + 8].copy_from_slice(line);
+            to[x..x + L].copy_from_slice(line);
         }
         for (line, to) in lines_below.iter().zip(below.chunks_exact_mut(stride)).take(changed) {
-            to[x..x + 8].copy_from_slice(line);
+            to[x..x + L].copy_from_slice(line);
         }
     }
 }
