@@ -126,6 +126,11 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             foreach (var block in BlockKinds.All.Where(x => blocks.GetBlockTemplate(x) == old)) Project.BlockTemplates[block] = name;
             foreach (var (key, _) in Project.ItemTemplates.Where(x => x.Value == old).ToArray()) Project.ItemTemplates[key] = name;
             foreach (var (_, _, graphic) in GetUses(composition).ToArray()) graphic.Composition = name;
+            foreach (var contents in Project.Plan.Entries.Select(x => x.Contents))
+            {
+                foreach (var (column, content) in contents.Where(x => x.Value.Kind == PlanContentKind.Graphic && x.Value.Source == old).ToArray()) contents[column] = content with { Source = name };
+            }
+            if (Project.Plan.Unused.Remove(PlanMaterial.GetGraphic(old))) Project.Plan.Unused.Add(PlanMaterial.GetGraphic(name));
             composition.Name = name;
             document.Commit();
             document.Notify(Change.Structure);
