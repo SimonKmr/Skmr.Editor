@@ -185,7 +185,7 @@ The frames are compressed in a temporary file that is deleted with the editor. I
 `Font` of a text lists all installed fonts. `FontFile` is only needed for fonts that are not installed, it replaces the other font settings. The font folder of Windows can not be used there, because the file dialog shows no files in it.
 
 ## Videos
-The element `Video` shows H.264 from MP4, MOV and Matroska files, with 8 bits and 4:2:0 as almost all recordings use it. The files are read by the engine, FFmpeg is not needed.
+The element `Video` shows H.264 from MP4, MOV and Matroska files, with 8 bits and 4:2:0 as almost all recordings use it. Videos of phones are turned as the MP4 or MOV file says. The files are read by the engine, FFmpeg is not needed.
 
 `VideoStart` is the time in the video, in seconds, at which the layer begins. Trimming the beginning of the layer changes it, so that the picture stays at the same place in the timeline. The frame rates of video and composition can be different.
 

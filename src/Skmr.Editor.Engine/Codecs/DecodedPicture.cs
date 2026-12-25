@@ -16,8 +16,14 @@ namespace Skmr.Editor.Engine.Codecs
     {
         private const int FractionBits = 16;
 
-        public int Width { get; init; }
-        public int Height { get; init; }
+        /// <summary>Of the displayed picture, after <see cref="Rotation"/></summary>
+        public int Width => Rotation % 180 == 0 ? StoredWidth : StoredHeight;
+        public int Height => Rotation % 180 == 0 ? StoredHeight : StoredWidth;
+
+        /// <summary>How far the stored picture is turned clockwise when it is copied, in degrees</summary>
+        internal int Rotation { get; init; }
+        internal int StoredWidth { get; init; }
+        internal int StoredHeight { get; init; }
 
         /// <summary>The value that was passed to the decoder together with this picture</summary>
         public long Timestamp { get; init; }
@@ -54,14 +60,25 @@ namespace Skmr.Editor.Engine.Codecs
             var offset = (1 << (FractionBits - 1)) - (format.IsFullRange ? 0 : 16 * y1);
 
             var picture = this;
-            Parallel.For(0, Height, row =>
+
+            // Where the first stored pixel is in the displayed picture, and the way from there to the next stored pixel and row
+            var (right, bottom) = (StoredWidth - 1L, StoredHeight - 1L);
+            var (origin, nextPixel, nextRow) = Rotation switch
+            {
+                90 => (bottom * 4, (long)rowBytes, -4L),
+                180 => (bottom * rowBytes + right * 4, -4L, -(long)rowBytes),
+                270 => (right * rowBytes, -(long)rowBytes, 4L),
+                _ => (0L, 4L, (long)rowBytes),
+            };
+
+            Parallel.For(0, StoredHeight, row =>
             {
                 var y = (byte*)picture.PlaneY + row * (long)picture.StrideY;
                 var u = (byte*)picture.PlaneU + row / 2 * (long)picture.StrideUV;
                 var v = (byte*)picture.PlaneV + row / 2 * (long)picture.StrideUV;
-                var target = (byte*)destination + row * (long)rowBytes;
+                var target = (byte*)destination + origin + row * nextRow;
 
-                for (int x = 0; x < picture.Width; x++, target += 4)
+                for (int x = 0; x < picture.StoredWidth; x++, target += nextPixel)
                 {
                     var luma = y[x] * y1 + offset;
                     var cb = u[x / 2] - 128;
