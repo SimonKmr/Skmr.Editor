@@ -2,7 +2,7 @@
 
 use crate::contexts as ctx;
 use crate::ctu::{Block, SliceDecoder};
-use crate::tables::{groups, positions, Order};
+use crate::tables::{groups, positions, Order, DIAGONAL_4, HORIZONTAL_4, VERTICAL_4};
 use crate::transform;
 use codex_common::Chroma;
 
@@ -20,15 +20,30 @@ pub fn chroma_qp(index: i32, chroma: Chroma) -> i32 {
 }
 
 /// Contexts for `sig_coeff_flag` in a block of 4x4, by `y * 4 + x`
-static CONTEXTS_4: [u8; 16] = [0, 1, 4, 5, 2, 3, 4, 5, 6, 6, 8, 8, 7, 7, 8, 8];
+const CONTEXTS_4: [u8; 16] = [0, 1, 4, 5, 2, 3, 4, 5, 6, 6, 8, 8, 7, 7, 8, 8];
 
 /// The same for larger blocks. First index is whether the groups to the right (1) and below (2) have coefficients.
-static CONTEXTS: [[u8; 16]; 4] = [
+const CONTEXTS: [[u8; 16]; 4] = [
     [2, 1, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0],
     [2, 2, 2, 2, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0],
     [2, 1, 0, 0, 2, 1, 0, 0, 2, 1, 0, 0, 2, 1, 0, 0],
     [2; 16],
 ];
+
+/// All of them by `Order` and the index in this order. The last of the five is for blocks of 4x4.
+static ORDERED: [[[u8; 16]; 5]; 3] = {
+    let scans = [&DIAGONAL_4, &HORIZONTAL_4, &VERTICAL_4];
+    let mut out = [[[0; 16]; 5]; 3];
+    let mut i = 0;
+    while i < 3 * 5 * 16 {
+        let (order, kind, index) = (i / 80, i / 16 % 5, i % 16);
+        let (x, y) = scans[order][index];
+        let place = y as usize * 4 + x as usize;
+        out[order][kind][index] = if kind == 4 { CONTEXTS_4[place] } else { CONTEXTS[kind][place] };
+        i += 1;
+    }
+    out
+};
 
 const LEVEL_SCALE: [i64; 6] = [40, 45, 51, 57, 64, 72];
 
@@ -67,6 +82,8 @@ impl SliceDecoder<'_> {
         let mut coded_groups = 0u128;
         let significant = ctx::SIGNIFICANT + if is_chroma { 27 } else { 0 };
         let mut is_after_greater = false;
+        let contexts = &mut self.cabac.contexts.0;
+        let mut engine = self.cabac.engine;
         let (mut columns, mut rows) = (0, 0);
 
         for index in (0..=last_group).rev() {
@@ -74,7 +91,7 @@ impl SliceDecoder<'_> {
             let bit = group_y * (groups_per_line + 1) + group_x;
             let around = (coded_groups >> (bit + 1) & 1) as usize | ((coded_groups >> (bit + groups_per_line + 1) & 1) as usize * 2);
             let is_inner = index > 0 && index < last_group;
-            if is_inner && !self.cabac.bin(ctx::CODED_GROUP + (around > 0) as usize + if is_chroma { 2 } else { 0 }) {
+            if is_inner && !engine.bin(&mut contexts[ctx::CODED_GROUP + (around > 0) as usize + if is_chroma { 2 } else { 0 }]) {
                 continue;
             }
             coded_groups |= 1 << bit;
@@ -88,29 +105,25 @@ impl SliceDecoder<'_> {
                 count = 1;
                 next = last_index;
             }
-            let (table, offset) = if log2 == 2 {
-                (&CONTEXTS_4, significant)
-            } else {
-                let offset = match (is_chroma, log2) {
-                    (false, 3) => if order == Order::Diagonal { 9 } else { 15 },
-                    (false, _) => 21,
-                    (true, 3) => 9,
-                    (true, _) => 12,
-                };
-                (&CONTEXTS[around], significant + offset + if !is_chroma && index > 0 { 3 } else { 0 })
+            let kind = if log2 == 2 { 4 } else { around };
+            let offset = match (is_chroma, log2) {
+                (_, 2) => 0,
+                (false, 3) => if order == Order::Diagonal { 9 } else { 15 },
+                (false, _) => 21,
+                (true, 3) => 9,
+                (true, _) => 12,
             };
-            while next > 1 {
-                next -= 1;
-                let (px, py) = scan[next];
-                let context = offset + table[(py * 4 + px) as usize & 15] as usize;
-                if self.cabac.bin(context) {
-                    found[count & 15] = next as u8;
-                    count += 1;
-                }
+            let offset = significant + offset + if !is_chroma && index > 0 { 3 } else { 0 };
+            let table = &ORDERED[order as usize][kind];
+            let group_contexts: &mut [u8; 9] = (&mut contexts[offset..offset + 9]).try_into().unwrap();
+            for i in (1..next).rev() {
+                let is_found = engine.bin(&mut group_contexts[table[i & 15] as usize % 9]);
+                found[count & 15] = i as u8;
+                count += is_found as usize;
             }
-            if next == 1 {
+            if next > 0 {
                 let context = if index == 0 { significant } else { offset + table[0] as usize };
-                if (is_inner && count == 0) || self.cabac.bin(context) {
+                if (is_inner && count == 0) || engine.bin(&mut contexts[context]) {
                     found[count & 15] = 0;
                     count += 1;
                 }
@@ -118,7 +131,8 @@ impl SliceDecoder<'_> {
             if count == 0 {
                 continue;
             }
-            let found = &found[..count];
+            let found = &found[..count.min(16)];
+            let count = found.len();
 
             // How large they are
             let mut levels = [1i32; 16];
@@ -129,8 +143,9 @@ impl SliceDecoder<'_> {
             let greater1 = ctx::GREATER1 + set * 4 + if is_chroma { 16 } else { 0 };
             let mut state = 1;
             let mut first_greater = None;
+            let greater1: &mut [u8; 4] = (&mut contexts[greater1..greater1 + 4]).try_into().unwrap();
             for (i, level) in levels[..count.min(8)].iter_mut().enumerate() {
-                if self.cabac.bin(greater1 + state) {
+                if engine.bin(&mut greater1[state & 3]) {
                     *level = 2;
                     state = 0;
                     if first_greater.is_none() {
@@ -142,11 +157,11 @@ impl SliceDecoder<'_> {
             }
             is_after_greater = state == 0;
             if let Some(i) = first_greater {
-                levels[i] += self.cabac.bin(ctx::GREATER2 + set + if is_chroma { 4 } else { 0 }) as i32;
+                levels[i] += engine.bin(&mut contexts[ctx::GREATER2 + set + if is_chroma { 4 } else { 0 }]) as i32;
             }
             let is_sign_hidden = self.pps.sign_hiding && !block.is_lossless && found[0] - found[count - 1] > 3;
             let sign_count = count - is_sign_hidden as usize;
-            let signs = self.cabac.bypass_bits(sign_count as u32) << (32 - sign_count);
+            let signs = engine.bypass_bits(sign_count as u32) << (32 - sign_count);
 
             let mut rice = 0;
             let mut sum = 0;
@@ -154,7 +169,7 @@ impl SliceDecoder<'_> {
                 // The largest value that could be reached without the remaining part
                 let limit = if i >= 8 { 1 } else if first_greater == Some(i) { 3 } else { 2 };
                 if *level == limit {
-                    let rest = self.remaining(rice);
+                    let rest = engine.remaining(rice);
                     *level = level.saturating_add(rest);
                     if *level > 3 << rice {
                         rice = (rice + 1).min(4);
@@ -182,6 +197,9 @@ impl SliceDecoder<'_> {
             columns = columns.max(group_x * 4 + 4);
             rows = rows.max(group_y * 4 + 4);
         }
+
+        self.cabac.engine = engine;
+        self.is_damaged |= engine.is_damaged;
 
         let size = 1usize << log2;
         let stride = self.work.stride[component];
@@ -226,23 +244,5 @@ impl SliceDecoder<'_> {
             ((2 + (prefix & 1)) << count) + self.cabac.bypass_bits(count)
         });
         (x, y)
-    }
-
-    /// The part of a coefficient that is coded without contexts
-    #[inline]
-    fn remaining(&mut self, rice: u32) -> i32 {
-        let mut prefix = 0;
-        while self.cabac.bypass() {
-            prefix += 1;
-            if prefix > 20 {
-                self.is_damaged = true;
-                return 0;
-            }
-        }
-        if prefix <= 3 {
-            ((prefix << rice) + self.cabac.bypass_bits(rice)) as i32
-        } else {
-            ((((1 << (prefix - 3)) + 3 - 1) << rice) + self.cabac.bypass_bits(prefix - 3 + rice)) as i32
-        }
     }
 }

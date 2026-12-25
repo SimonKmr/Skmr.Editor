@@ -42,12 +42,12 @@ const fn vertical<const N: usize>(size: usize) -> Scan<N> {
 }
 
 pub static DIAGONAL_2: Scan<4> = diagonal(2);
-pub static DIAGONAL_4: Scan<16> = diagonal(4);
+pub const DIAGONAL_4: Scan<16> = diagonal(4);
 pub static DIAGONAL_8: Scan<64> = diagonal(8);
 static HORIZONTAL_2: Scan<4> = horizontal(2);
-static HORIZONTAL_4: Scan<16> = horizontal(4);
+pub const HORIZONTAL_4: Scan<16> = horizontal(4);
 static VERTICAL_2: Scan<4> = vertical(2);
-static VERTICAL_4: Scan<16> = vertical(4);
+pub const VERTICAL_4: Scan<16> = vertical(4);
 static SINGLE: Scan<1> = [(0, 0)];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

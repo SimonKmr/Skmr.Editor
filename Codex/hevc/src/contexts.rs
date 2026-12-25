@@ -80,7 +80,7 @@ static INIT: [[u8; COUNT]; 3] = [
 ];
 
 /// Every state is the probability (0 to 62) times 2, plus the more probable value.
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub struct Contexts(pub [u8; COUNT]);
 
 impl Contexts {
@@ -100,24 +100,36 @@ impl Contexts {
     }
 }
 
-/// Next state after the less probable value
-pub static NEXT_LPS: [u8; 128] = {
-    const NEXT: [u8; 64] = [
+/// Next state after the more probable value, and from 128 on after the other one
+pub static NEXT: [u8; 256] = {
+    const AFTER_LPS: [u8; 64] = [
         0, 0, 1, 2, 2, 4, 4, 5, 6, 7, 8, 9, 9, 11, 11, 12, 13, 13, 15, 15, 16, 16, 18, 18, 19, 19, 21, 21, 22, 22, 23, 24, 24, 25, 26,
         26, 27, 27, 28, 29, 29, 30, 30, 30, 31, 32, 32, 33, 33, 33, 34, 34, 35, 35, 35, 36, 36, 36, 37, 37, 37, 38, 38, 63,
     ];
-    let mut out = [0; 128];
+    let mut out = [0; 256];
     let mut i = 0;
     while i < 128 {
         let bit = i as u8 & 1;
-        out[i] = NEXT[i / 2] * 2 + if i < 2 { 1 - bit } else { bit };
+        out[i] = if i < 124 { i as u8 + 2 } else { i as u8 };
+        out[i + 128] = AFTER_LPS[i / 2] * 2 + if i < 2 { 1 - bit } else { bit };
+        i += 1;
+    }
+    out
+};
+
+/// Range of the less probable value by the state and two bits of the current range
+pub static RANGE_LPS: [[u8; 4]; 128] = {
+    let mut out = [[0; 4]; 128];
+    let mut i = 0;
+    while i < 128 {
+        out[i] = LPS[i / 2];
         i += 1;
     }
     out
 };
 
 #[rustfmt::skip]
-pub static RANGE_LPS: [[u8; 4]; 64] = [
+const LPS: [[u8; 4]; 64] = [
     [128, 176, 208, 240], [128, 167, 197, 227], [128, 158, 187, 216], [123, 150, 178, 205], [116, 142, 169, 195], [111, 135, 160, 185],
     [105, 128, 152, 175], [100, 122, 144, 166], [95, 116, 137, 158], [90, 110, 130, 150], [85, 104, 123, 142], [81, 99, 117, 135],
     [77, 94, 111, 128], [73, 89, 105, 122], [69, 85, 100, 116], [66, 80, 95, 110], [62, 76, 90, 104], [59, 72, 86, 99],
