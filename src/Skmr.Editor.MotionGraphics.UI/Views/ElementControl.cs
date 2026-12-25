@@ -261,7 +261,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 FontSize = 11,
                 MinHeight = 0,
                 Height = 22,
-                Width = (isFile ? 190 : 230) - (isClip ? 50 : 0),
+                Width = (isFile ? 190 : 230) - (isClip ? 60 : 0),
                 Padding = new(5, 1),
                 VerticalContentAlignment = VerticalAlignment.Center,
             };

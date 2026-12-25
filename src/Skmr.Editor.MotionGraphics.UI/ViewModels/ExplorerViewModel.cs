@@ -90,7 +90,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             while (isActive)
             {
                 var project = document.Project;
-                var state = $"{project.Width} {project.Height} {project.Fps} " + string.Concat(project.Templates.Select(x => Project.SaveComposition(x).ToString()));
+                var state = $"{project.Files.FirstOrDefault(x => FileKinds.Get(x) == FileKind.Picture)} {project.Width} {project.Height} {project.Fps} " + string.Concat(project.Templates.Select(x => Project.SaveComposition(x).ToString()));
                 if (state == drawn) break;
                 drawn = state;
 
@@ -98,7 +98,8 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
                 var pictures = await Task.Run(() =>
                 {
                     var copy = Project.Load(text);
-                    return copy.Templates.Select(x => (x.Name, Picture: DrawGraphic(copy, x))).ToArray();
+                    var picture = copy.Files.FirstOrDefault(x => FileKinds.Get(x) == FileKind.Picture) ?? "";
+                    return copy.Templates.Select(x => (x.Name, Picture: DrawGraphic(copy, x, new TemplateContent(x.Name, picture)))).ToArray();
                 });
                 graphics.Clear();
                 foreach (var (name, picture) in pictures)
@@ -110,7 +111,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             isDrawing = false;
         }
 
-        private static Bitmap? DrawGraphic(Project project, Composition graphic)
+        private static Bitmap? DrawGraphic(Project project, Composition graphic, TemplateContent content)
         {
             try
             {
@@ -118,7 +119,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
                 using var surface = SKSurface.Create(new SKImageInfo(Math.Max(1, (int)(project.Width * scale)), Math.Max(1, (int)(project.Height * scale))));
                 surface.Canvas.Scale(scale);
                 // Most graphics are complete in the middle
-                project.CreateSequence(graphic, new TemplateContent(graphic.Name)).DrawOn(graphic.Length / 2, surface.Canvas);
+                project.CreateSequence(graphic, content).DrawOn(graphic.Length / 2, surface.Canvas);
                 surface.Canvas.DrawColor(new SKColor(0x1C, 0x1C, 0x1C), SKBlendMode.DstOver);
                 using var image = surface.Snapshot();
                 return Thumbnail.Create(image);

@@ -61,7 +61,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
 
             var timeline = new TimelineControl(vm).Row(4).ColSpan(5);
             clipTimeline.Row(4).ColSpan(5);
-            var clip = new ElementControl(vm, isClip: true) { Width = 300, Margin = new(1, 0, 0, 0) }.Row(2).Col(4);
+            var clip = new ElementControl(vm, isClip: true) { Width = 340, Margin = new(1, 0, 0, 0) }.Row(2).Col(4);
             var preview = new PreviewControl(vm).Row(2).Col(3);
             var areaBar = new AreaBar(vm, areas).Row(2).Col(0);
             Background = Palette.Border;
