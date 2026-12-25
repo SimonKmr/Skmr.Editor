@@ -45,6 +45,25 @@ scene fight = attention * moving {
 | `Track::Motion` | Difference to the previous picture in percent. Every `IMeasurement` is a track |
 | `count(Feature::Healthbar)` | How many of them are visible. Every `IVision` states which features it finds |
 
+### Notes
+What the user wrote down about a video in the area Files are tracks as well. Like all others they need an analysis of the video. They are 1 or 0:
+
+| Name | 1 for |
+|---|---|
+| `Tag::dog` | All pictures of the videos with this tag |
+| `Marker::bark` | The picture at every marker with this name |
+| `Segment::shaky` | All pictures of every segment with this name |
+
+```rust
+track good = 1 - Segment::shaky
+track bark = Marker::bark
+    |> Filter::Margin(2s)
+
+scene usable = good * (1 + Tag::dog + 3 * bark)
+```
+Everything in a name that is not a letter or digit becomes `_`, such as `Marker::look_at_camera`. A name that begins with a digit gets another `_` in front of it. Upper and lower case are the same. If no video has the name, it is 0 everywhere. This is only a warning (`Warnings`), so that rules still work in other projects and after something was deleted.
+
+### Filters
 Names with `::` come from the program, all others from the file, so they never collide.
 
 | Filter | Result |
@@ -120,7 +139,8 @@ value    = [ "-" ] NUMBER [ "ms" | "s" | "min" | "h" ] | "true" | "false"
 
 ## In C#
 ```csharp
-var rules = RuleFile.Parse(text, analysis.Data);     // Problems, Variables
+analysis = analysis with { Notes = FileNotes.Load(videoPath) };                  // optional
+var rules = RuleFile.Parse(text, [.. analysis.Data, .. analysis.Notes.GetData()]);    // Problems, Warnings, Variables
 rules = rules.Change("limit", "0.8");                // the same text with another value
 var result = rules.Direct(analysis);                 // Scenes with their score, Clips without overlaps, and the values of all Tracks
 var next = rules.Complete(line, column);             // what can be written there, also with problems
