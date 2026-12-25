@@ -8,7 +8,8 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 {
     /// <summary>
     /// Moves everything after a change on all tracks, so that picture, sound and titles still fit together.
-    /// What begins earlier stays, for example music. Everything moves by the same distance: if there is not enough space on one of the tracks, all move less.
+    /// What begins earlier stays, for example music, and so does everything on tracks that do not take part. Only clips of a group with others on another track follow them.
+    /// Everything moves by the same distance: if there is not enough space on one of the tracks, all move less.
     /// </summary>
     internal static class Ripple
     {
@@ -41,8 +42,9 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 
         private static HashSet<Layer> FindMoved(Project project, int from, int bound, IReadOnlySet<Layer> trimmed, bool isMovingTrimmed)
         {
+            var following = GetFollowing(project.Main);
             var units = GetUnits(project, trimmed, isMovingTrimmed);
-            var moved = units.Where(x => x.Any(trimmed.Contains) ? isMovingTrimmed : x.Any(y => y.Start >= from) && x.All(y => y.Start > bound)).SelectMany(x => x).ToHashSet();
+            var moved = units.Where(x => x.Any(trimmed.Contains) ? isMovingTrimmed : x.Any(following.Contains) && x.Any(y => y.Start >= from) && x.All(y => y.Start > bound)).SelectMany(x => x).ToHashSet();
 
             // If only one of two clips moved, the fade between them would change
             var fading = GetPairs(project.Main).Where(x => x.Previous.End > x.Next.Start && !trimmed.Contains(x.Previous) && !trimmed.Contains(x.Next)).ToArray();
@@ -51,6 +53,13 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
                 foreach (var (previous, next) in torn) moved.ExceptWith(units.First(x => x.Contains(moved.Contains(next) ? next : previous)));
             }
             return moved;
+        }
+
+        /// <returns>The clips on the tracks that take part, and the others of their groups</returns>
+        private static HashSet<Layer> GetFollowing(Composition video)
+        {
+            var groups = video.Layers.Where(x => x.Group != 0 && x.Track!.IsRippling).Select(x => x.Group).ToHashSet();
+            return [.. video.Layers.Where(x => x.Track!.IsRippling || groups.Contains(x.Group))];
         }
 
         /// <returns>The clips that only move together, usually the groups</returns>
@@ -109,7 +118,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             // Clips that follow each other are deleted one after the other, but everything at the same time is a single gap. The sounds do not decide about that,
             // because they can begin or end while another picture is visible.
             var gaps = new List<Gap>();
-            foreach (var part in GroupSounds(project, deleted).Select(x => (Main: GetGap(x.FirstOrDefault(y => y.Track is not { IsAudio: true }) ?? x[0]), All: x.Select(GetGap).Where(y => y.Start < y.End).ToArray()))
+            foreach (var part in GroupSounds(project, [.. deleted.Where(GetFollowing(video).Contains)]).Select(x => (Main: GetGap(x.FirstOrDefault(y => y.Track is not { IsAudio: true }) ?? x[0]), All: x.Select(GetGap).Where(y => y.Start < y.End).ToArray()))
                 .Where(x => x.All.Length > 0).OrderBy(x => x.Main.Start))
             {
                 var gap = new Gap(part.Main.End, part.All.Min(x => x.Start), part.All.Min(x => x.End), part.All.Max(x => x.End));

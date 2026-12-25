@@ -41,6 +41,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
             rows = CreateRows();
             vm.Document.Changed += OnChanged;
             vm.RenderCache.Changed += () => Changed?.Invoke(TimelineChange.Cache);
+            vm.Clips.IsRipplingChanged += () => Changed?.Invoke(TimelineChange.Content);
             vm.Clips.ToolChanged += () => Changed?.Invoke(TimelineChange.Content);
             vm.Media.Changed += () =>
             {

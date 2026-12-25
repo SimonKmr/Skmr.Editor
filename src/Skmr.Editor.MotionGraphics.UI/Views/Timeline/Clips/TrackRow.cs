@@ -34,6 +34,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
         private readonly DockPanel header;
         private readonly TextBlock name;
         private readonly Button visibility;
+        private readonly Button ripple;
 
         public VideoTrack Track { get; }
         public double Height => GetHeight(Track);
@@ -53,7 +54,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
                 VerticalAlignment = VerticalAlignment.Center,
                 TextTrimming = TextTrimming.CharacterEllipsis,
             };
-            header = new DockPanel { Background = Brushes.Transparent, Children = { visibility, name } };
+            ripple = Palette.CreateButton("", "Whether the clips of this track follow with Ripple. Sounds always follow their pictures while they are in a group", () => vm.Clips.ToggleRippling(track), ClipTimelineControl.RippleIcon);
+            ripple.Margin = new(3, 0);
+            DockPanel.SetDock(ripple, Dock.Right);
+            header = new DockPanel { Background = Brushes.Transparent, Children = { visibility, ripple, name } };
             header.PointerPressed += (_, e) =>
             {
                 if (e.ClickCount == 2 && e.GetCurrentPoint(header).Properties.IsLeftButtonPressed) Rename();
@@ -112,6 +116,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
             name.Text = Track.Name;
             name.Foreground = Track.IsVisible ? Palette.Text : Palette.DimText;
             visibility.Foreground = Track.IsVisible ? Palette.Text : Palette.Border;
+            ripple.IsVisible = vm.Clips.IsRippling;
+            ripple.Foreground = Track.IsRippling ? Palette.Accent : Palette.Text;
+            // The color is a different one below the mouse
+            ((Control)ripple.Content!).Opacity = Track.IsRippling ? 1 : 0.3;
         }
 
         #region Drawing
