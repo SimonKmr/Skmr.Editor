@@ -141,7 +141,7 @@ impl<const N: usize> Target<'_, N> {
     }
 
     /// The same as `search` with much less attempts
-    pub fn quick_search(&self, starts: impl IntoIterator<Item = Mv>) -> Option<Mv> {
+    pub fn quick_search(&self, starts: impl IntoIterator<Item = Mv>) -> Option<(Mv, u64)> {
         let mut best = (Mv::ZERO, u64::MAX);
         let mut before = None;
         for start in starts {
@@ -159,7 +159,7 @@ impl<const N: usize> Target<'_, N> {
         for step in [2, 1] {
             best = self.walk(best, step, 1, |mv| self.sad(mv));
         }
-        Some(best.0)
+        Some(best)
     }
 
     /// Goes to the best neighbor in some distance until there is no better one.

@@ -67,6 +67,8 @@ pub struct Stream {
     novelty: Option<f64>,
     /// The modes of a frame must need less bytes than this.
     pub modes_limit: usize,
+    /// Coefficients can be written in several partitions by different threads.
+    partition_bits: u32,
     /// Whether the modes were too large, for other frames and for keyframes. Then all following ones do without parts.
     is_too_large: [bool; 2],
 }
@@ -89,6 +91,7 @@ impl Stream {
             filter_level: 0,
             novelty: None,
             modes_limit: MODES_LIMIT,
+            partition_bits: 0,
             is_too_large: [false; 2],
         }
     }
@@ -107,6 +110,8 @@ impl Stream {
     /// None if the frame would be better as keyframe because the scene changed.
     pub fn encode(&mut self, kind: Kind, quantizer: u8, mut effort: Effort, threads: usize) -> Result<Option<Vec<u8>>> {
         let is_keyframe = kind == Kind::Key;
+        // In small pictures that would save no time
+        self.partition_bits = if effort.is_quick && self.rows >= 16 { 2 } else { 0 };
         effort.has_parts = !self.is_too_large[is_keyframe as usize];
         let rows::Decision { mut picture, macroblocks, novelty } = self.decide(is_keyframe, quantizer, effort, threads);
         // With a lot of noise the prediction never helps, therefore only a sudden change counts
@@ -116,7 +121,7 @@ impl Stream {
         self.macroblocks = macroblocks;
         for _ in 1..if is_keyframe { effort.key_passes } else { 1 } {
             // The probabilities of this frame fit better than the ones of the last keyframe
-            let (probs, mode_probs) = self.best_probs(is_keyframe);
+            let (probs, mode_probs) = self.best_probs(is_keyframe, threads);
             self.key_probs = (probs, mode_probs.for_estimates());
             rows::Decision { picture, macroblocks: self.macroblocks, .. } =
                 self.decide(is_keyframe, quantizer, effort, threads);
@@ -124,7 +129,7 @@ impl Stream {
         let (level, probs) = join(
             threads,
             || self.choose_filter(&picture, is_keyframe, quantizer, effort.is_quick),
-            || self.best_probs(is_keyframe),
+            || self.best_probs(is_keyframe, threads),
         );
         self.filter_level = level;
         let (y, uv) = picture.planes.split_at_mut(1);
@@ -135,7 +140,7 @@ impl Stream {
                 join(
                     threads - 1,
                     || uv.iter_mut().for_each(|plane| self.filter::<8>(plane, is_keyframe)),
-                    || self.write(kind, quantizer, &probs),
+                    || self.write(kind, quantizer, &probs, threads),
                 )
             },
         );
@@ -259,12 +264,13 @@ impl Stream {
     }
 
     /// None if the modes are too large.
-    fn write(&self, kind: Kind, quantizer: u8, (probs, mode_probs): &(Probs, ModeProbs)) -> Option<Vec<u8>> {
+    fn write(&self, kind: Kind, quantizer: u8, (probs, mode_probs): &(Probs, ModeProbs), threads: usize) -> Option<Vec<u8>> {
         let is_keyframe = kind == Kind::Key;
         let old_probs = if is_keyframe { &Probs::default() } else { &self.probs };
         let settings = HeaderSettings {
             quantizer,
             filter_level: self.filter_level,
+            partition_bits: self.partition_bits,
             is_golden: kind == Kind::Golden,
             filter_deltas: FILTER_DELTAS,
         };
@@ -275,13 +281,15 @@ impl Stream {
         if first.len() >= self.modes_limit {
             return None;
         }
-        let mut second = Writer { bits: super::bits::BoolWriter::new(), probs };
-        self.write_coefficients(&mut second);
-        let second = second.bits.finish();
+        let partitions = self.for_partitions(threads, |index| {
+            let mut writer = Writer { bits: super::bits::BoolWriter::new(), probs };
+            self.write_coefficients(&mut writer, index);
+            writer.bits.finish()
+        });
 
         let is_shown = 1;
         let tag = !is_keyframe as u32 | is_shown << 4 | (first.len() as u32) << 5;
-        let mut data = Vec::with_capacity(10 + first.len() + second.len());
+        let mut data = Vec::with_capacity(20 + first.len() + partitions.iter().map(Vec::len).sum::<usize>());
         data.extend(&tag.to_le_bytes()[..3]);
         if is_keyframe {
             data.extend([0x9d, 0x01, 0x2a]);
@@ -289,7 +297,11 @@ impl Stream {
             data.extend((self.height as u16).to_le_bytes());
         }
         data.extend(first);
-        data.extend(second);
+        // The size of the last one is known from the size of the frame
+        for partition in &partitions[..partitions.len() - 1] {
+            data.extend(&(partition.len() as u32).to_le_bytes()[..3]);
+        }
+        partitions.iter().for_each(|partition| data.extend(partition));
         Some(data)
     }
 
@@ -307,9 +319,14 @@ impl Stream {
     }
 
     /// The probabilities which make the current macroblocks smallest
-    fn best_probs(&self, is_keyframe: bool) -> (Probs, ModeProbs) {
+    fn best_probs(&self, is_keyframe: bool, threads: usize) -> (Probs, ModeProbs) {
         let mut counter = Counter::default();
-        self.write_coefficients(&mut counter);
+        let counters = self.for_partitions(threads, |index| {
+            let mut counter = Counter::default();
+            self.write_coefficients(&mut counter, index);
+            counter
+        });
+        counters.iter().for_each(|other| counter.add_coeffs(other));
         let mode_probs = self.count_modes(is_keyframe);
         self.write_all_modes(&mut counter, &mode_probs);
         let default = Probs::default();
@@ -344,15 +361,35 @@ impl Stream {
         }
     }
 
-    fn write_coefficients(&self, sink: &mut impl Sink) {
+    /// Calls a function with the numbers of all partitions, with several threads if possible.
+    fn for_partitions<T: Send>(&self, threads: usize, call: impl Fn(usize) -> T + Sync) -> Vec<T> {
+        let count = 1 << self.partition_bits;
+        if threads <= 1 || count == 1 {
+            return (0..count).map(call).collect();
+        }
+        std::thread::scope(|scope| {
+            let call = &call;
+            let others: Vec<_> = (1..count).map(|index| scope.spawn(move || call(index))).collect();
+            let first = call(0);
+            std::iter::once(first).chain(others.into_iter().map(|other| other.join().expect("threads do not panic"))).collect()
+        })
+    }
+
+    /// Only every row of macroblocks that belongs to the partition
+    fn write_coefficients(&self, sink: &mut impl Sink, partition: usize) {
         let mut contexts = vec![Context::default(); self.columns];
-        for macroblocks in self.macroblocks.chunks_exact(self.columns) {
+        for (row, macroblocks) in self.macroblocks.chunks_exact(self.columns).enumerate() {
             let mut left = Context::default();
+            let is_other = row % (1 << self.partition_bits) != partition;
             for (Macroblock { modes, levels }, above) in macroblocks.iter().zip(&mut contexts) {
                 let has_y2 = modes.has_y2();
                 if modes.is_skipped {
                     above.clear(has_y2);
                     left.clear(has_y2);
+                    continue;
+                }
+                if is_other {
+                    levels.update_contexts(above, &mut left, has_y2);
                     continue;
                 }
                 let mut write = |index: usize, kind: usize, above: &mut u8, left: &mut u8| {

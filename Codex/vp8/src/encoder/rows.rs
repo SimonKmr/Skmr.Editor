@@ -140,11 +140,15 @@ impl Worker {
                 Position { column, row, surroundings: &surroundings, above: contexts[column], left, row_above: &row_above };
             best.cost = u64::MAX;
             let mut with_intra = true;
+            let mut with_parts = frame.effort.has_parts;
             if !frame.references.is_empty() {
                 let vectors = vectors_before(before, size, column, row);
                 let (estimate, intra_estimate) = if frame.effort.is_quick {
-                    let activity = frame.lambda.rough_cost(activity(frame, &position), 0);
-                    (inter.quick(frame, &position, coder, best, &vectors), activity)
+                    let (activity, roughness) = activity(frame, &position);
+                    // In noise the pixels next to a block do not predict more than the average of the macroblock.
+                    with_parts &= roughness < activity;
+                    let activity = frame.lambda.rough_cost(activity, 0);
+                    (inter.quick(frame, &position, coder, best, &vectors, activity), activity)
                 } else {
                     let estimate = inter.search(frame, &position, coder, best, &vectors);
                     (estimate, intra.estimate(frame, &position, &result.picture))
@@ -155,7 +159,7 @@ impl Worker {
                 with_intra = intra_estimate < if best.modes.is_skipped { estimate } else { limit };
             }
             if with_intra {
-                intra.search(frame, &position, coder, &mut result.picture, best);
+                intra.search(frame, &position, coder, &mut result.picture, best, with_parts);
             }
 
             best.levels.update_contexts(&mut contexts[column], &mut left, best.modes.has_y2());

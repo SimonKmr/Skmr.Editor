@@ -11,7 +11,7 @@ use crate::transform::add_block;
 
 use super::cost::Cost;
 use super::macroblock::{difference, finish, from, Candidate, Coder, FrameSettings, Part, Position};
-use super::metrics::{sad, satd, sse};
+use super::metrics::{self, sad, satd, sse};
 use super::syntax::{write_b_mode, write_uv_mode, write_y_mode};
 use super::transform::forward;
 
@@ -55,6 +55,7 @@ impl IntraSearch {
 
     /// Replaces `result` if there is a cheaper intra mode. `picture` contains the row of macroblocks,
     /// the brightness of the current one is overwritten.
+    /// `with_parts` allows modes for single blocks.
     pub fn search(
         &mut self,
         frame: &FrameSettings,
@@ -62,6 +63,7 @@ impl IntraSearch {
         coder: &mut Coder,
         picture: &mut Picture,
         result: &mut Candidate,
+        with_parts: bool,
     ) {
         let IntraSearch { trial, best } = self;
         best.modes = crate::modes::MacroblockModes::new(0);
@@ -106,7 +108,7 @@ impl IntraSearch {
             }
         }
         let limit = luma_cost.min(result.cost.saturating_sub(chroma_cost));
-        let parts = if frame.effort.has_parts { blocks(frame, position, picture, trial, limit) } else { None };
+        let parts = if with_parts { blocks(frame, position, picture, trial, limit) } else { None };
         if let Some(part) = parts {
             luma = part;
             std::mem::swap(trial, best);
@@ -181,8 +183,7 @@ fn blocks(frame: &FrameSettings, position: &Position, picture: &mut Picture, tri
             for (mode, &bits) in mode_costs.iter().enumerate() {
                 let mut pixels = [0; 16];
                 predict_block(mode as u8, &edge, &mut pixels, 4);
-                let difference = source.iter().zip(&pixels).map(|(a, b)| a.abs_diff(*b) as u32).sum();
-                let cost = frame.lambda.rough_cost(difference, bits);
+                let cost = frame.lambda.rough_cost(metrics::difference(&source, &pixels), bits);
                 if cost < ranking[0].0 {
                     ranking[0] = (cost, mode as u8, pixels);
                 }
