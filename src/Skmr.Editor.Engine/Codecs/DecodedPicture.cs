@@ -34,6 +34,45 @@ namespace Skmr.Editor.Engine.Codecs
         internal int StrideY { get; init; }
         internal int StrideUV { get; init; }
 
+        /// <summary>Keeps the memory alive if it does not belong to a decoder</summary>
+        private byte[]? Memory { get; init; }
+
+        /// <summary>
+        /// Copies the picture, so that it stays valid when the decoder is used again.
+        /// </summary>
+        /// <param name="reusable">Copy that is no longer needed, its memory is used if it is large enough</param>
+        internal unsafe DecodedPicture Copy(DecodedPicture reusable = default)
+        {
+            var (chromaWidth, chromaHeight) = ((StoredWidth + 1) / 2, (StoredHeight + 1) / 2);
+            var (sizeY, sizeUV) = (StoredWidth * StoredHeight, chromaWidth * chromaHeight);
+
+            var memory = reusable.Memory;
+            if (memory is null || memory.Length < sizeY + 2 * sizeUV) memory = GC.AllocateUninitializedArray<byte>(sizeY + 2 * sizeUV, pinned: true);
+
+            var start = (IntPtr)System.Runtime.CompilerServices.Unsafe.AsPointer(ref memory[0]);
+            var copy = this with
+            {
+                PlaneY = start,
+                PlaneU = start + sizeY,
+                PlaneV = start + sizeY + sizeUV,
+                StrideY = StoredWidth,
+                StrideUV = chromaWidth,
+                Memory = memory,
+            };
+            CopyPlane(PlaneY, StrideY, copy.PlaneY, StoredWidth, StoredHeight);
+            CopyPlane(PlaneU, StrideUV, copy.PlaneU, chromaWidth, chromaHeight);
+            CopyPlane(PlaneV, StrideUV, copy.PlaneV, chromaWidth, chromaHeight);
+            return copy;
+        }
+
+        private static unsafe void CopyPlane(IntPtr source, int stride, IntPtr target, int width, int height)
+        {
+            for (int row = 0; row < height; row++)
+            {
+                Buffer.MemoryCopy((byte*)source + row * (long)stride, (byte*)target + row * (long)width, width, width);
+            }
+        }
+
         /// <summary>
         /// Writes blue, green, red and an opaque alpha for every pixel.
         /// </summary>

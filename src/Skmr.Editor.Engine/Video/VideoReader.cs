@@ -14,6 +14,13 @@ namespace Skmr.Editor.Engine.Video
         private bool hasPicture;
         private DecodedPicture current;
 
+        // OpenH264 returns some pictures too early, for example with the B-frames of iPhones. These wait here,
+        // sorted by their index, until the ones before them were returned. If more wait than H.264 allows, one is missing.
+        private const int MaximumEarlyPictures = 16;
+        private readonly SortedList<int, DecodedPicture> earlyPictures = [];
+        private DecodedPicture unusedPicture;
+        private int nextIndex;
+
         public VideoFile File { get; }
 
         /// <summary>The last frame that was decoded, -1 if there is none</summary>
@@ -66,6 +73,8 @@ namespace Skmr.Editor.Engine.Video
             decoder = null;
             decoder = new OpenH264Dec();
             nextDecodingIndex = File.GetStart(index);
+            nextIndex = nextDecodingIndex == 0 ? 0 : File.GetDisplayIndex(nextDecodingIndex);
+            earlyPictures.Clear();
             CurrentIndex = -1;
         }
 
@@ -77,23 +86,60 @@ namespace Skmr.Editor.Engine.Video
         {
             decoder ??= new OpenH264Dec();
 
-            while (nextDecodingIndex < File.FrameCount)
+            while (earlyPictures.Count == 0 || earlyPictures.Keys[0] != nextIndex && earlyPictures.Count < MaximumEarlyPictures)
             {
-                var index = nextDecodingIndex++;
-                if (decoder.TryDecode(File.Read(index), index, out picture)) return Complete(ref picture);
-            }
-            if (decoder.TryFlush(out picture)) return Complete(ref picture);
+                try
+                {
+                    if (!TryDecodeNext(out picture)) break;
+                }
+                catch (InvalidDataException) when (earlyPictures.Count > 0)
+                {
+                    // The file is incomplete, but these pictures are not
+                    break;
+                }
 
+                hasPicture = true;
+                picture = picture with { Rotation = File.Rotation };
+                var index = File.GetDisplayIndex((int)picture.Timestamp);
+                if (index == nextIndex) return Complete(index, picture);
+
+                // Later ones were already returned if it is before the next one
+                if (index < nextIndex || earlyPictures.ContainsKey(index)) continue;
+                earlyPictures.Add(index, picture.Copy(unusedPicture));
+                unusedPicture = default;
+            }
+
+            if (earlyPictures.Count > 0)
+            {
+                var (index, early) = (earlyPictures.Keys[0], earlyPictures.Values[0]);
+                earlyPictures.RemoveAt(0);
+                picture = early;
+                Complete(index, picture);
+                unusedPicture = early;
+                return true;
+            }
+
+            picture = default;
             if (!hasPicture) throw new InvalidDataException($"The video could not be decoded (error {decoder.Errors:X})");
             return false;
         }
 
-        private bool Complete(ref DecodedPicture picture)
+        // Not in the order in which they are displayed
+        private bool TryDecodeNext(out DecodedPicture picture)
         {
-            picture = picture with { Rotation = File.Rotation };
-            hasPicture = true;
+            while (nextDecodingIndex < File.FrameCount)
+            {
+                var index = nextDecodingIndex++;
+                if (decoder!.TryDecode(File.Read(index), index, out picture)) return true;
+            }
+            return decoder!.TryFlush(out picture);
+        }
+
+        private bool Complete(int index, DecodedPicture picture)
+        {
             current = picture;
-            CurrentIndex = File.GetDisplayIndex((int)picture.Timestamp);
+            CurrentIndex = index;
+            nextIndex = index + 1;
             return true;
         }
 
@@ -101,6 +147,7 @@ namespace Skmr.Editor.Engine.Video
         {
             decoder?.Dispose();
             decoder = null;
+            earlyPictures.Clear();
             CurrentIndex = -1;
             GC.SuppressFinalize(this);
         }
