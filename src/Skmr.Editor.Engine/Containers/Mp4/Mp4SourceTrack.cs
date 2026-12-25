@@ -30,6 +30,12 @@
         /// <summary>Only for sound. It can differ from the one of the codec, which is the correct one.</summary>
         public double SamplingFrequency { get; internal set; }
         public int Channels { get; internal set; }
+        public int BitsPerSample { get; internal set; }
+
+        /// <summary>
+        /// The codec of the entries "mp4a" and "mp4v", which stand for all codecs of MPEG and some others. 0 if the file does not contain it
+        /// </summary>
+        public int ObjectType { get; internal set; }
 
         /// <summary>The profile, for example "8.4", null for videos without it</summary>
         public string? DolbyVision { get; internal set; }
@@ -39,6 +45,9 @@
 
         /// <summary>Only for videos</summary>
         public VideoColor Color { get; internal set; } = new();
+
+        /// <summary>Without cuts, zero if the file does not contain it</summary>
+        public TimeSpan Duration { get; internal set; }
 
         /// <summary>In the order in which they have to be decoded</summary>
         public IReadOnlyList<Mp4Frame> Frames { get; internal set; } = [];

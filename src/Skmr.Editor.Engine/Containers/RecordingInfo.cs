@@ -8,7 +8,7 @@ namespace Skmr.Editor.Engine.Containers
     public readonly record struct GeoPosition(double Latitude, double Longitude)
     {
         // The other notations of the standard, with minutes and seconds, have more digits in front of the dot
-        private static readonly Regex iso6709 = new(@"^([+-]\d{2}(?:\.\d+)?)([+-]\d{3}(?:\.\d+)?)(?![\d.])", RegexOptions.CultureInvariant);
+        private static readonly Regex iso6709 = new(@"^([+-][0-9]{2}(?:\.[0-9]+)?)([+-][0-9]{3}(?:\.[0-9]+)?)(?![0-9.])", RegexOptions.CultureInvariant);
 
         /// <param name="text">For example "+52.5200+013.4050+034.000/"</param>
         internal static GeoPosition? Parse(string text)
@@ -59,7 +59,10 @@ namespace Skmr.Editor.Engine.Containers
         internal static DateTimeOffset? ParseDate(string? text)
         {
             // A year alone would become the first of January
-            return text?.Trim().Length >= 10 && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var date) ? date : null;
+            text = text?.Trim();
+            if (!(text?.Length >= 10) || !DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var date)) return null;
+            // UTC is not the time zone of the place
+            return text.EndsWith('Z') ? date.ToLocalTime() : date;
         }
     }
 }

@@ -25,7 +25,7 @@ namespace Skmr.Editor.Engine.Containers.Mp4
                 var content = userData[range];
                 if (type[0] != '©' || content.Length < TextHeader) continue;
                 var size = BinaryPrimitives.ReadUInt16BigEndian(content);
-                if (size <= content.Length - TextHeader) values.TryAdd(type, Encoding.UTF8.GetString(content.Slice(TextHeader, size)));
+                if (size <= content.Length - TextHeader) values.TryAdd(type, ReadText(content.Slice(TextHeader, size), BinaryPrimitives.ReadUInt16BigEndian(content[2..])));
             }
 
             string? Get(params string[] names) => names.Select(x => RecordingInfo.Clean(values.GetValueOrDefault(x))).FirstOrDefault(x => x is not null);
@@ -42,6 +42,18 @@ namespace Skmr.Editor.Engine.Containers.Mp4
                 Software = software,
                 Position = Get(ApplePrefix + "location.ISO6709", "©xyz") is string position ? GeoPosition.Parse(position) : null,
             };
+        }
+
+        // Languages below this number belong to QuickTime, whose texts are not Unicode
+        private static string ReadText(ReadOnlySpan<byte> data, int language)
+        {
+            const int firstIsoLanguage = 0x400;
+            const string macRoman = "ÄÅÇÉÑÖÜáàâäãåçéèêëíìîïñóòôöõúùûü†°¢£§•¶ß®©™´¨≠ÆØ∞±≤≥¥µ∂∑∏π∫ªºΩæø¿¡¬√ƒ≈∆«»…\u00A0ÀÃÕŒœ–—“”‘’÷◊ÿŸ⁄€‹›ﬁﬂ‡·‚„‰ÂÊÁËÈÍÎÏÌÓÔ\uF8FFÒÚÛÙıˆ˜¯˘˙˚¸˝˛ˇ";
+
+            // Many programs write Unicode in spite of that
+            var text = Encoding.UTF8.GetString(data);
+            if (language >= firstIsoLanguage || !text.Contains('\uFFFD')) return text;
+            return string.Concat(data.ToArray().Select(x => x < 128 ? (char)x : macRoman[x - 128]));
         }
 
         // Either with a list of names, or the type of every atom is its name

@@ -36,8 +36,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Files
         }
 
         /// <summary>A track of any container</summary>
-        private record MediaTrack(bool IsVideo, string Codec, byte[] Configuration, IReadOnlyList<(TimeSpan Time, int Size)> Frames)
+        private record MediaTrack(bool IsVideo, string Codec, byte[] Configuration, FrameSummary Frames)
         {
+            /// <summary>The codec of "mp4a" and "mp4v"</summary>
+            public int ObjectType { get; init; }
             public int Width { get; init; }
             public int Height { get; init; }
             public int Rotation { get; init; }
@@ -45,6 +47,29 @@ namespace Skmr.Editor.MotionGraphics.UI.Files
             public string? DolbyVision { get; init; }
             public double SampleRate { get; init; }
             public int Channels { get; init; }
+            public int BitsPerSample { get; init; }
+
+            /// <summary>Of sound, more exact than its frames. Zero if it is not known</summary>
+            public TimeSpan Duration { get; init; }
+        }
+
+        /// <summary>The frames themselves would need too much memory, uncompressed sound can have millions of them.</summary>
+        private class FrameSummary
+        {
+            private TimeSpan first = TimeSpan.MaxValue, last = TimeSpan.MinValue;
+
+            public int Count { get; private set; }
+            public long Size { get; private set; }
+            public TimeSpan Interval => Count < 2 ? TimeSpan.Zero : (last - first) / (Count - 1);
+            public TimeSpan Duration => Count < 2 ? TimeSpan.Zero : last - first + Interval;
+
+            public void Add(TimeSpan time, int size)
+            {
+                Count++;
+                Size += size;
+                if (time < first) first = time;
+                if (time > last) last = time;
+            }
         }
 
         /// <summary>Only reads the parts that are needed, but should not be used by the thread of the interface.</summary>
@@ -166,13 +191,16 @@ namespace Skmr.Editor.MotionGraphics.UI.Files
             {
                 recording = reader.ReadRecording();
             }
-            catch (Exception e) when (e is ArgumentException or InvalidDataException or IndexOutOfRangeException)
+            catch (Exception e) when (e is ArgumentException or InvalidDataException or IndexOutOfRangeException or FormatException or OverflowException)
             {
                 recording = new();
             }
             return (recording, reader.Tracks.Where(x => x.IsVideo || x.IsAudio)
-                .Select(x => new MediaTrack(x.IsVideo, x.SampleEntry, x.Configuration, x.Frames.Select(frame => (frame.Timestamp, frame.Size)).ToArray())
+                .Select(x => new MediaTrack(x.IsVideo, x.SampleEntry, x.Configuration, Summarize(x.Frames))
                 {
+                    ObjectType = x.ObjectType,
+                    BitsPerSample = x.BitsPerSample,
+                    Duration = x.Duration,
                     Width = x.Width,
                     Height = x.Height,
                     Rotation = x.Rotation,
@@ -183,12 +211,20 @@ namespace Skmr.Editor.MotionGraphics.UI.Files
                 }).ToArray());
         }
 
+        private static FrameSummary Summarize(IReadOnlyList<Mp4Frame> frames)
+        {
+            var result = new FrameSummary();
+            foreach (var frame in frames) result.Add(frame.Timestamp, frame.Size);
+            return result;
+        }
+
         private static (RecordingInfo, MediaTrack[]) ReadMatroska(string path)
         {
             using var reader = new MkvReader(path);
-            var frames = reader.Frames.ToLookup(x => x.Track, x => (x.Timestamp, x.Size));
+            var frames = reader.Tracks.ToDictionary(x => x, _ => new FrameSummary());
+            foreach (var frame in reader.Frames) frames[frame.Track].Add(frame.Timestamp, frame.Size);
             return (reader.Recording, reader.Tracks.Where(x => x.Type is MkvTrackType.Video or MkvTrackType.Audio)
-                .Select(x => new MediaTrack(x.Type == MkvTrackType.Video, x.CodecId, x.CodecPrivate, frames[x].ToArray())
+                .Select(x => new MediaTrack(x.Type == MkvTrackType.Video, x.CodecId, x.CodecPrivate, frames[x])
                 {
                     Width = x.Width,
                     Height = x.Height,
@@ -200,7 +236,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Files
 
         private static Rows CreateVideo(MediaTrack track, string path)
         {
-            var (duration, interval) = GetDuration(track);
+            var (duration, interval) = (track.Frames.Duration, track.Frames.Interval);
             var isTurned = track.Rotation % 180 != 0;
             var rows = new Rows
             {
@@ -217,13 +253,13 @@ namespace Skmr.Editor.MotionGraphics.UI.Files
 
         private static Rows CreateSound(MediaTrack track, bool hasDuration)
         {
-            var (duration, _) = GetDuration(track);
+            var duration = track.Duration > TimeSpan.Zero ? track.Duration : track.Frames.Duration;
             var (sampleRate, channels) = (track.SampleRate, track.Channels);
             if (track.Codec is "mp4a" or "A_AAC" && track.Configuration.Length >= 2)
             {
                 // Many programs always write two channels into the container
                 var config = new AudioSpecificConfig(track.Configuration);
-                (sampleRate, channels) = (config.SampleRate, config.Channels > 0 ? config.Channels : channels);
+                (sampleRate, channels) = (config.OutputSampleRate, config.OutputChannels > 0 ? config.OutputChannels : channels);
             }
             return new Rows
             {
@@ -234,19 +270,19 @@ namespace Skmr.Editor.MotionGraphics.UI.Files
             };
         }
 
-        /// <returns>Of the complete track, and of one frame</returns>
-        private static (TimeSpan, TimeSpan) GetDuration(MediaTrack track)
-        {
-            if (track.Frames.Count < 2) return (TimeSpan.Zero, TimeSpan.Zero);
-            var length = track.Frames.Max(x => x.Time) - track.Frames.Min(x => x.Time);
-            var interval = length / (track.Frames.Count - 1);
-            return (length + interval, interval);
-        }
-
         private static string? GetBitRate(MediaTrack track, TimeSpan duration)
         {
             if (duration <= TimeSpan.Zero) return null;
-            var rate = track.Frames.Sum(x => (long)x.Size) * 8 / duration.TotalSeconds;
+            // The sizes of uncompressed sound in QuickTime files can be wrong
+            var bits = track.Codec switch
+            {
+                "in24" => 24,
+                "in32" or "fl32" => 32,
+                "fl64" => 64,
+                "sowt" or "twos" or "lpcm" => track.BitsPerSample,
+                _ => 0,
+            };
+            var rate = bits > 0 ? track.SampleRate * track.Channels * bits : track.Frames.Size * 8 / duration.TotalSeconds;
             return rate >= 1e6 ? string.Create(CultureInfo.InvariantCulture, $"{rate / 1e6:0.0} Mbit/s") : $"{Math.Round(rate / 1e3)} kbit/s";
         }
 
@@ -255,6 +291,18 @@ namespace Skmr.Editor.MotionGraphics.UI.Files
             var data = track.Configuration;
             return track.Codec switch
             {
+                // ISO/IEC 14496-1, table 5
+                "mp4a" or "mp4v" when track.ObjectType is not (0 or 0x20 or 0x40) => track.ObjectType switch
+                {
+                    >= 0x60 and <= 0x65 => "MPEG-2",
+                    0x66 or 0x67 or 0x68 => "AAC",
+                    0x69 or 0x6B => "MP3",
+                    0x6A => "MPEG-1",
+                    0x6C => "JPEG",
+                    0xA5 => "Dolby Digital",
+                    0xDD => "Vorbis",
+                    _ => track.Codec,
+                },
                 "avc1" or "avc3" or "V_MPEG4/ISO/AVC" => "H.264 (AVC)" + (data.Length < 2 ? "" : data[1] switch
                 {
                     66 => ", Baseline",
@@ -279,11 +327,13 @@ namespace Skmr.Editor.MotionGraphics.UI.Files
                 "mp4a" or "A_AAC" => "AAC",
                 "A_OPUS" or "Opus" => "Opus",
                 "A_VORBIS" => "Vorbis",
+                "alac" or "A_ALAC" => "Apple Lossless",
+                "jpeg" or "mjpa" or "V_MJPEG" => "Motion JPEG",
                 "A_FLAC" or "fLaC" => "FLAC",
                 "A_MPEG/L3" => "MP3",
                 "ac-3" or "A_AC3" => "Dolby Digital",
                 "ec-3" or "A_EAC3" => "Dolby Digital Plus",
-                "lpcm" or "sowt" or "twos" or "in24" or "A_PCM/INT/LIT" or "A_PCM/INT/BIG" => "PCM",
+                "lpcm" or "sowt" or "twos" or "in24" or "in32" or "fl32" or "fl64" or "A_PCM/FLOAT/IEEE" or "A_PCM/INT/LIT" or "A_PCM/INT/BIG" => "PCM",
                 var x => x.Trim(),
             };
         }
@@ -336,15 +386,15 @@ namespace Skmr.Editor.MotionGraphics.UI.Files
 
         private static string? GetSoundFormat(double sampleRate, int channels)
         {
-            if (sampleRate <= 0) return null;
+            var rate = sampleRate <= 0 ? null : string.Create(CultureInfo.InvariantCulture, $"{sampleRate / 1000:0.###} kHz");
             var name = channels switch
             {
-                <= 0 => "",
-                1 => ", mono",
-                2 => ", stereo",
-                _ => $", {channels} channels",
+                <= 0 => null,
+                1 => "mono",
+                2 => "stereo",
+                _ => $"{channels} channels",
             };
-            return string.Create(CultureInfo.InvariantCulture, $"{sampleRate / 1000:0.###} kHz{name}");
+            return string.Join(", ", new[] { rate, name }.Where(x => x is not null));
         }
 
         private static bool IsWav(string path) => Path.GetExtension(path).Equals(".wav", StringComparison.OrdinalIgnoreCase);

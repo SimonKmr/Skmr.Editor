@@ -65,15 +65,21 @@ namespace Skmr.Editor.Engine.Containers.Exif
         private static byte[]? FindInJpeg(Stream stream)
         {
             const byte app1 = 0xE1, startOfScan = 0xDA;
-            var header = new byte[4];
+            var header = new byte[2];
             stream.Position = 2;
             while (true)
             {
+                if (stream.ReadByte() != 0xFF) return null;
+                int marker;
+                do marker = stream.ReadByte();
+                while (marker == 0xFF); // can be repeated to fill space
+                if (marker is startOfScan or < 0) return null;
+
+                var end = stream.Position;
                 stream.ReadExactly(header);
-                if (header[0] != 0xFF || header[1] == startOfScan) return null;
-                var end = stream.Position - 2 + BinaryPrimitives.ReadUInt16BigEndian(header.AsSpan(2));
+                end += BinaryPrimitives.ReadUInt16BigEndian(header);
                 if (end < stream.Position) return null;
-                if (header[1] == app1 && ReadBytes(stream, end - stream.Position) is var data && data.AsSpan().StartsWith("Exif\0\0"u8)) return data[6..];
+                if (marker == app1 && ReadBytes(stream, end - stream.Position) is var data && data.AsSpan().StartsWith("Exif\0\0"u8)) return data[6..];
                 stream.Position = end;
             }
         }

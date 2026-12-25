@@ -51,7 +51,15 @@ namespace Skmr.Editor.Engine.Containers.Mkv
                 ReadFile();
                 Frames = CreateFrames();
                 Duration = ToTimeSpan(duration);
-                Recording = CreateRecording();
+                try
+                {
+                    Recording = CreateRecording();
+                }
+                catch (Exception e) when (e is FormatException or ArgumentException or OverflowException)
+                {
+                    // The video can be used without it
+                    Recording = new RecordingInfo();
+                }
             }
             catch
             {
@@ -186,12 +194,16 @@ namespace Skmr.Editor.Engine.Containers.Mkv
             {
                 if (tag.Id != ElementId.Tag) continue;
                 var values = new List<(string, string)>();
-                var isTrack = false;
+                var isPart = false;
                 foreach (var element in reader.ReadChildren(tag))
                 {
                     if (element.Id == ElementId.Targets)
                     {
-                        foreach (var x in reader.ReadChildren(element)) isTrack |= x.Id == ElementId.TagTrackUid && reader.ReadUInt(x) != 0;
+                        foreach (var x in reader.ReadChildren(element))
+                        {
+                            var isUid = x.Id is ElementId.TagTrackUid or ElementId.TagEditionUid or ElementId.TagChapterUid or ElementId.TagAttachmentUid;
+                            isPart |= isUid && reader.ReadUInt(x) != 0;
+                        }
                     }
                     if (element.Id != ElementId.SimpleTag) continue;
 
@@ -203,7 +215,7 @@ namespace Skmr.Editor.Engine.Containers.Mkv
                     }
                     values.Add((name, value));
                 }
-                if (isTrack) continue;
+                if (isPart) continue;
                 foreach (var (name, value) in values) tags.TryAdd(name, value);
             }
         }
