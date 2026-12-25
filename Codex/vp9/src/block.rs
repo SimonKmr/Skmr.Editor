@@ -1,7 +1,6 @@
 //! Sizes and properties of blocks.
 
 pub const BLOCK_8X8: usize = 3;
-pub const BLOCK_16X16: usize = 6;
 pub const BLOCK_64X64: usize = 12;
 const INVALID: usize = 13;
 

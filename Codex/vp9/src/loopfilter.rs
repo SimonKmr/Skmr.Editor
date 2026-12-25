@@ -144,6 +144,13 @@ struct Edge {
     level: u8,
 }
 
+/// The edges of 8x8 samples in one direction
+#[derive(Clone, Copy, Default)]
+struct Edges {
+    first: Option<Edge>,
+    middle: Option<Edge>,
+}
+
 impl Filter<'_> {
     /// Returns the changed lines above the band.
     fn filter_band(&self, band: Band) -> Vec<u16> {
@@ -185,21 +192,19 @@ impl Filter<'_> {
         let rows = ((self.rows - band.row).min(8) + shift.1 as usize) >> shift.1;
         let cols = ((self.cols - col).min(8) + shift.0 as usize) >> shift.0;
         let start = col * 8 >> shift.0;
-        let edges = |is_horizontal| {
-            let mut all = [[(None, None); 8]; 8];
-            for (y, line) in all.iter_mut().enumerate().take(rows) {
-                for (x, edges) in line.iter_mut().enumerate().take(cols) {
-                    *edges = self.edges(band.row + (y << shift.1), col + (x << shift.0), shift, is_horizontal);
-                }
+        let mut vertical = [[Edges::default(); 8]; 8];
+        let mut horizontal = [[Edges::default(); 8]; 8];
+        for y in 0..rows {
+            for x in 0..cols {
+                (vertical[y][x], horizontal[y][x]) =
+                    self.edges(band.row + (y << shift.1), col + (x << shift.0), shift);
             }
-            all
-        };
+        }
         // If two neighbors have the same edges, they are filtered together.
-        let all = edges(false);
         for y in (0..rows).step_by(2) {
-            for (x, (&one, &other)) in all[y].iter().zip(&all[y + 1]).enumerate().take(cols) {
+            for (x, (one, other)) in vertical[y].iter().zip(&vertical[y + 1]).enumerate().take(cols) {
                 let at = y * 8 * stride + start + x * 8;
-                for (at, one, other) in [(at, one.0, other.0), (at + 4, one.1, other.1)] {
+                for (at, one, other) in [(at, one.first, other.first), (at + 4, one.middle, other.middle)] {
                     if one == other {
                         self.filter_vertical::<Whole>(band.lines, at, stride, one);
                     } else {
@@ -209,15 +214,14 @@ impl Filter<'_> {
                 }
             }
         }
-        let all = edges(true);
-        for (y, line) in all.iter().enumerate().take(rows) {
-            for is_inner in [false, true] {
-                let (above, below) = match y * 8 + is_inner as usize * 4 {
+        for (y, line) in horizontal.iter().enumerate().take(rows) {
+            for is_middle in [false, true] {
+                let (above, below) = match y * 8 + is_middle as usize * 4 {
                     0 => (&mut band.above[..], &mut band.lines[..]),
                     y => band.lines.split_at_mut(y * stride),
                 };
                 for x in (0..cols).step_by(2) {
-                    let [one, other] = [line[x], line[x + 1]].map(|edges| if is_inner { edges.1 } else { edges.0 });
+                    let [one, other] = [&line[x], &line[x + 1]].map(|edges| if is_middle { edges.middle } else { edges.first });
                     let x = start + x * 8;
                     if one == other {
                         self.filter_horizontal::<Whole>(above, below, x, stride, one);
@@ -230,45 +234,48 @@ impl Filter<'_> {
         }
     }
 
-    /// Returns the edge at the start and the one in the middle of 8x8 samples of a plane. `row` and `col` are the
-    /// position in the first plane in units of 8 samples.
-    fn edges(&self, row: usize, col: usize, shift: (u32, u32), is_horizontal: bool) -> (Option<Edge>, Option<Edge>) {
+    /// Returns the vertical and the horizontal edges of 8x8 samples of a plane. `row` and `col` are the position in the
+    /// first plane in units of 8 samples.
+    #[inline(always)]
+    fn edges(&self, row: usize, col: usize, shift: (u32, u32)) -> (Edges, Edges) {
         let block = &self.blocks[row * self.cols + col];
         let has_motion = matches!(block.mode, NEAREST | NEAR | NEW);
-        let level = self.levels[block.segment as usize][block.references[0] as usize][has_motion as usize];
+        let level = self.levels[block.segment as usize & 7][block.references[0] as usize & 3][has_motion as usize];
         if level == 0 {
-            return (None, None);
+            return Default::default();
         }
-        let is_color = shift != (0, 0);
-        let tx = if is_color { block.uv_tx(shift.0, shift.1) } else { block.tx };
-        // Position and size in the direction of the filter
-        let (position, end, shift_here, sizes) = match is_horizontal {
-            true => (row, self.rows, shift.1, &HEIGHT_8),
-            false => (col, self.cols, shift.0, &WIDTH_8),
-        };
-        let block_size = (block.size as usize).max(if shift_here > 0 { BLOCK_16X16 } else { 0 });
+        let tx = if shift != (0, 0) { block.uv_tx(shift.0, shift.1) } else { block.tx };
         let has_inner_edges = !block.is_inter() || !block.is_skipped;
-        // In units of 4 samples of this plane
-        let in_superblock = (position & 7) >> shift_here << 1;
-
-        let is_block_edge = position % sizes[block_size] == 0;
-        let is_tx_edge = in_superblock & ((1 << tx) - 1) == 0;
-        let first = (position > 0 && (is_block_edge || (is_tx_edge && has_inner_edges))).then(|| {
-            let size = match tx {
-                0 if in_superblock & 7 > 0 => Size::Four,
-                0 | 1 => Size::Eight,
-                // The wide filter would need samples outside of the frame.
-                _ if shift_here > 0 && position == end - 1 => Size::Eight,
-                _ => Size::Sixteen,
-            };
-            Edge { size, level }
-        });
-
         // Half of the samples in the color planes can be outside of the frame.
         let is_last_col = shift.0 > 0 && col == self.cols - 1;
-        let is_last_row = is_horizontal && shift.1 > 0 && row == self.rows - 1;
-        let has_middle = tx == 0 && has_inner_edges && !is_last_col && !is_last_row;
-        (first, has_middle.then_some(Edge { size: Size::Four, level }))
+        let is_last_row = shift.1 > 0 && row == self.rows - 1;
+
+        // Position and size in the direction of the filter, in units of 8 samples of the first plane
+        let edges = |position: usize, end: usize, shift: u32, size: usize| {
+            let in_superblock = (position & 7) >> shift << 1;
+            let is_block_edge = position & (size.max(1 << shift) - 1) == 0;
+            let is_tx_edge = in_superblock & ((1 << tx) - 1) == 0;
+            let first = (position > 0 && (is_block_edge || (is_tx_edge && has_inner_edges))).then(|| {
+                let size = match tx {
+                    0 if in_superblock & 7 > 0 => Size::Four,
+                    0 | 1 => Size::Eight,
+                    // The wide filter would need samples outside of the frame.
+                    _ if shift > 0 && position == end - 1 => Size::Eight,
+                    _ => Size::Sixteen,
+                };
+                Edge { size, level }
+            });
+            Edges { first, middle: None }
+        };
+        let size = block.size as usize & 15;
+        let mut vertical = edges(col, self.cols, shift.0, WIDTH_8[size]);
+        let mut horizontal = edges(row, self.rows, shift.1, HEIGHT_8[size]);
+        if tx == 0 && has_inner_edges && !is_last_col {
+            let edge = Some(Edge { size: Size::Four, level });
+            vertical.middle = edge;
+            horizontal.middle = edge.filter(|_| !is_last_row);
+        }
+        (vertical, horizontal)
     }
 
     /// The edge is before the sample at `at`.
