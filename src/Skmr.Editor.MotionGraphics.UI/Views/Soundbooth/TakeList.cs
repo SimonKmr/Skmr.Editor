@@ -33,6 +33,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
             title.Margin = new(12, 12, 8, 6);
             var number = new TextBlock { FontSize = 11, Foreground = Palette.DimText, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 6, 12, 0) };
             Background = Palette.Background;
+            // Otherwise the keys would still belong to the text box
+            PointerPressed += (_, _) => TopLevel.GetTopLevel(this)?.FocusManager?.ClearFocus();
             Content = new Grid
             {
                 RowDefinitions = new RowDefinitions("Auto,*"),

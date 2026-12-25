@@ -1,6 +1,7 @@
 ﻿using Skmr.Editor.MotionGraphics.UI.Models;
 using Skmr.Editor.MotionGraphics.UI.Cameras;
 using Skmr.Editor.MotionGraphics.UI.Sound;
+using Skmr.Editor.UI.Components.Docking;
 using System;
 using System.Linq;
 
@@ -16,6 +17,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
     {
         public DocumentViewModel Document { get; }
         public WorkspacesViewModel Workspaces { get; }
+        public LayoutsViewModel Layouts { get; }
         public FilesViewModel Files { get; }
         public FileDetailsViewModel Details { get; }
         public ScriptViewModel Script { get; }
@@ -38,10 +40,22 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         /// <summary>null when the area is closed to have more space for the preview</summary>
         public Area? OpenArea { get; private set; } = Area.MotionGraphics;
 
-        /// <summary>false when the area replaces the preview and the timeline</summary>
+        /// <summary>Where the panels of the opened area are</summary>
+        public DockLayout Layout => Layouts.Get(OpenArea, Compositions.IsVideo);
+
+        /// <param name="panel">One of <see cref="PanelIds"/></param>
+        public bool IsVisible(string panel) => Layout.VisiblePanels.Contains(panel);
+
+        /// <summary>Whether something can be played with the preview or a timeline</summary>
+        public bool IsPlaybackVisible => IsVisible(PanelIds.Preview) || IsVisible(PanelIds.Timeline) || IsVisible(PanelIds.Layers);
+
+        /// <summary>false in areas that do not show the video or the motion graphic normally</summary>
         public bool IsCompositionVisible => OpenArea is not (Area.Workspaces or Area.Files or Area.Soundbooth or Area.Director);
 
         public event Action? OpenAreaChanged;
+
+        /// <summary>Other panels are visible, or the same ones are at another place</summary>
+        public event Action? PanelsChanged;
 
         // It stays the same while the area is closed
         private bool showsGraphics = true;
@@ -52,6 +66,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         {
             Document = new();
             Workspaces = new(Document);
+            Layouts = new(Document);
             Files = new(Document);
             Details = new(Document, Files);
             Script = new(Document);
@@ -85,26 +100,47 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
                 if (showsGraphics) Compositions.OpenFirst();
             };
             Compositions.Continue();
-            RenderCache.IsActive = IsCompositionVisible;
+            Document.CompositionOpened += UpdatePanels;
+            Layouts.Loaded += UpdatePanels;
+            Layouts.Edited += UpdatePanels;
+            // Both would be heard
+            Playback.IsPlayingChanged += () =>
+            {
+                if (Playback.IsPlaying && Director.Playback.IsPlaying) Director.Playback.TogglePlaying();
+            };
+            Director.Playback.IsPlayingChanged += () =>
+            {
+                if (Playback.IsPlaying && Director.Playback.IsPlaying) Playback.TogglePlaying();
+            };
+            UpdatePanels();
+        }
+
+        /// <summary>Only what is visible has to be up to date.</summary>
+        private void UpdatePanels()
+        {
+            Soundbooth.IsReaderVisible = IsVisible(PanelIds.Reader);
+            Soundbooth.IsActive = Soundbooth.IsReaderVisible || IsVisible(PanelIds.Passages) || IsVisible(PanelIds.Takes);
+            Director.IsActive = IsVisible(PanelIds.Material) || IsVisible(PanelIds.Plan) || IsVisible(PanelIds.PlanSettings) || IsVisible(PanelIds.Example);
+            Explorer.IsActive = IsVisible(PanelIds.Explorer);
+            RenderCache.IsActive = IsPlaybackVisible;
+            if (!IsPlaybackVisible && Playback.IsPlaying) Playback.TogglePlaying();
+            PanelsChanged?.Invoke();
         }
 
         public void Open(Area? area)
         {
             if (OpenArea == area) return;
-            // Completes a recording, which still belongs to the open area
-            if (area != Area.Soundbooth) Soundbooth.IsActive = false;
+            // It still belongs to the open area
+            Soundbooth.Stop();
             OpenArea = area;
 
             // Only the area for motion graphics shows them, everywhere else the project means the video
             if (area is not null) showsGraphics = area == Area.MotionGraphics;
             if (area == Area.MotionGraphics) Compositions.Continue();
             else if (area is not null) Compositions.Interrupt();
-            if (!IsCompositionVisible && Playback.IsPlaying) Playback.TogglePlaying();
             Sounds.Stop();
-            if (area == Area.Soundbooth) Soundbooth.IsActive = true;
-            Director.IsActive = area == Area.Director;
-            RenderCache.IsActive = IsCompositionVisible;
             OpenAreaChanged?.Invoke();
+            UpdatePanels();
         }
 
         /// <summary>Opens the area, or closes it when it is already open.</summary>

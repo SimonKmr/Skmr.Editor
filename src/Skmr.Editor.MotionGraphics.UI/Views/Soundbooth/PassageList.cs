@@ -27,6 +27,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
             var title = Palette.CreateTitle("Script");
             title.Margin = new(16, 12, 8, 6);
             Background = Palette.Background;
+            // Otherwise the keys would still belong to the text box
+            PointerPressed += (_, _) => TopLevel.GetTopLevel(this)?.FocusManager?.ClearFocus();
             Content = new Grid
             {
                 RowDefinitions = new RowDefinitions("Auto,Auto,*"),
