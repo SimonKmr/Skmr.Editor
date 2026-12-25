@@ -115,10 +115,13 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
         {
             using var opacity = context.PushOpacity(Track.IsVisible ? 1 : 0.35);
             var selection = vm.Clips.Selection;
+            Layer? previous = null;
             foreach (var clip in vm.Clips.GetClips(Track))
             {
                 var bar = GetBar(clip, area, scale);
                 if (bar.Right > 0 && bar.Left < area.Width) DrawClip(context, vm.Clips, clip, bar, area.Width, scale, selection.Contains(clip));
+                if (previous is not null && previous.End > clip.Start) DrawFade(context, bar.WithWidth(GetBar(previous, area, scale).Right - bar.Left));
+                previous = clip;
             }
         }
 
@@ -127,6 +130,17 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
             var left = scale.ToX(clip.Start);
             // The gap shows where one clip ends and the next one begins
             return new Rect(left, area.Top + 2, Math.Max(2, scale.ToX(clip.End) - left - 1), area.Height - 5);
+        }
+
+        // Two lines as in other programs: one clip becomes less, the other one more
+        private static void DrawFade(DrawingContext context, Rect area)
+        {
+            if (area.Width < 1) return;
+            context.FillRectangle(new SolidColorBrush(Colors.Black, 0.45), area);
+            var pen = new Pen(Palette.Text, 1);
+            context.DrawLine(pen, area.TopLeft, area.BottomRight);
+            context.DrawLine(pen, area.BottomLeft, area.TopRight);
+            context.DrawRectangle(null, pen, area.Deflate(0.5));
         }
 
         /// <summary>Also used for a clip that is not on a track yet.</summary>
@@ -225,15 +239,18 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
         private (Layer Clip, LayerPart Part)? Find(TimelinePointer pointer)
         {
             var x = pointer.Point.X;
+            (Layer Clip, LayerPart Part)? result = null;
             foreach (var clip in vm.Clips.GetClips(Track))
             {
                 var bar = GetBar(clip, new Rect(0, 0, 0, Height), pointer.Scale);
                 // Without the gap
                 if (x < bar.Left || x >= bar.Right + 1) continue;
                 var edge = Math.Min(EdgeWidth, bar.Width / 4);
-                return (clip, x <= bar.Left + edge ? LayerPart.Start : x >= bar.Right - edge ? LayerPart.End : LayerPart.Whole);
+                var part = x <= bar.Left + edge ? LayerPart.Start : x >= bar.Right - edge ? LayerPart.End : LayerPart.Whole;
+                // Where clips fade, the end of the first one is more important than the middle of the second one, which is in front otherwise
+                if (result is null || part != LayerPart.Whole || result.Value.Part == LayerPart.Whole) result = (clip, part);
             }
-            return null;
+            return result;
         }
 
         public StandardCursorType? GetCursor(TimelinePointer pointer) => Find(pointer)?.Part is LayerPart.Start or LayerPart.End ? StandardCursorType.SizeWestEast : null;
@@ -268,12 +285,11 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
         {
             if (Find(pointer) is not var (clip, _)) return null;
             vm.Clips.Select(clip);
-            var isAtPlayhead = clip.Start < vm.Playback.CurrentFrame && clip.End > vm.Playback.CurrentFrame;
             var menu = new ContextMenu
             {
                 Items =
                 {
-                    ClipTimeline.CreateItem("Split at playhead", "S", isAtPlayhead, vm.Clips.Split),
+                    ClipTimeline.CreateItem("Split at playhead", "S", vm.Clips.CanSplit, vm.Clips.Split),
                     ClipTimeline.CreateItem("Duplicate", "Ctrl+D", true, vm.Clips.Duplicate),
                     ClipTimeline.CreateItem("Group", "Ctrl+G", vm.Clips.CanGroup, vm.Clips.Group),
                     ClipTimeline.CreateItem("Ungroup", "Ctrl+Shift+G", vm.Clips.CanUngroup, vm.Clips.Ungroup),

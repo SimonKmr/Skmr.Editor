@@ -21,6 +21,38 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
 
         public IEnumerable<Layer> GetClips(VideoTrack track) => Layers.Where(x => x.Track == track);
 
+        #region Limits
+
+        /// <returns>The clips of the same track that begin earlier, the closest one first</returns>
+        private Layer[] GetEarlier(Layer clip) => [.. GetClips(clip.Track!).Where(x => x != clip && x.Start < clip.Start).OrderByDescending(x => x.Start)];
+
+        private Layer[] GetLater(Layer clip) => [.. GetClips(clip.Track!).Where(x => x != clip && x.Start > clip.Start).OrderBy(x => x.Start)];
+
+        /// <returns>The clip before it on the same track, null if it is the first one</returns>
+        public Layer? GetPrevious(Layer clip) => GetEarlier(clip).FirstOrDefault();
+
+        public Layer? GetNext(Layer clip) => GetLater(clip).FirstOrDefault();
+
+        /// <returns>Where the clip can begin without covering another one completely, see <see cref="ClipTrack.IsPossible"/></returns>
+        public (int Minimum, int Maximum) GetStartRange(Layer clip)
+        {
+            var earlier = GetEarlier(clip);
+            var minimum = earlier.Length == 0 ? 0 : earlier[0].Start + 1;
+            if (earlier.Length > 1) minimum = Math.Max(minimum, earlier[1].End);
+            return (minimum, Math.Min(clip.End, GetNext(clip)?.Start ?? int.MaxValue) - 1);
+        }
+
+        /// <returns>Where the clip can end, like <see cref="GetStartRange"/></returns>
+        public (int Minimum, int Maximum) GetEndRange(Layer clip)
+        {
+            var later = GetLater(clip);
+            var maximum = later.Length == 0 ? Project.MaximumLength : later[0].End - 1;
+            if (later.Length > 1) maximum = Math.Min(maximum, later[1].Start);
+            return (Math.Max(clip.Start, GetPrevious(clip)?.End ?? 0) + 1, maximum);
+        }
+
+        #endregion
+
         /// <summary>Gives the layers the order of their tracks.</summary>
         public void SortClips()
         {
@@ -40,6 +72,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         public void Retime(double factor)
         {
             int Convert(int frame) => (int)Math.Round(frame * factor);
+            var tracks = Tracks.Select(x => GetClips(x).OrderBy(clip => clip.Start).ToArray())
+                .Select(x => x.Select((clip, i) => (Clip: clip, IsOverlapping: i > 0 && clip.Start < x[i - 1].End)).ToArray()).ToArray();
             Length = Math.Clamp(Convert(Length), 1, Project.MaximumLength);
             foreach (var layer in Layers)
             {
@@ -53,15 +87,19 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
                     property.RemoveKeyframes(x => !unique.Contains(x));
                 }
             }
-            // Very short clips became longer, but the ones on a track must not overlap
-            foreach (var track in Tracks)
+            foreach (var clips in tracks) Separate(clips);
+        }
+
+        // Very short clips became longer, which must not lead to more overlaps
+        private static void Separate((Layer Clip, bool IsOverlapping)[] clips)
+        {
+            for (int i = 1; i < clips.Length; i++)
             {
-                var end = 0;
-                foreach (var clip in GetClips(track).OrderBy(x => x.Start))
-                {
-                    clip.Start = Math.Max(clip.Start, end);
-                    end = clip.End = Math.Max(clip.Start + 1, clip.End);
-                }
+                var (clip, previous) = (clips[i].Clip, clips[i - 1].Clip);
+                var minimum = clips[i].IsOverlapping ? previous.Start + 1 : previous.End;
+                if (i > 1) minimum = Math.Max(minimum, clips[i - 2].Clip.End);
+                clip.Start = Math.Max(clip.Start, minimum);
+                clip.End = Math.Max(clip.End, Math.Max(clip.Start, previous.End) + 1);
             }
         }
     }

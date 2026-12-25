@@ -12,7 +12,7 @@ using VideoElement = Skmr.Editor.MotionGraphics.Elements.Video;
 namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 {
     /// <summary>
-    /// The clips of the video and their tracks. A clip is a layer that belongs to a track, on which it never overlaps another one.
+    /// The clips of the video and their tracks. A clip is a layer that belongs to a track. Clips that overlap on it fade into each other.
     /// The selected clip is the selected layer.
     /// </summary>
     public class ClipsViewModel(DocumentViewModel document, LayersViewModel layers, PlaybackViewModel playback, MediaViewModel media, ScriptBlocksViewModel blocks)
@@ -143,16 +143,21 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         /// <returns>The nearest position at which none of the places is occupied, null if there is none</returns>
         /// <param name="ignored">The clips that are moved</param>
         /// <param name="isForward">It can not be earlier</param>
-        private int? FindFree(IReadOnlyList<Place> places, int start, IReadOnlySet<Layer>? ignored = null, bool isForward = false)
+        /// <param name="canFade">The position itself is also possible if the clips overlap only partly there</param>
+        private int? FindFree(IReadOnlyList<Place> places, int start, IReadOnlySet<Layer>? ignored = null, bool isForward = false, bool canFade = false)
         {
             // They can not be separated, therefore no position would be possible
-            if (places.Where((x, i) => places.Skip(i + 1).Any(y => x.Track == y.Track && x.Offset < y.Offset + y.Length && y.Offset < x.Offset + x.Length)).Any()) return null;
+            var tracks = places.GroupBy(x => x.Track).ToArray();
+            if (!tracks.All(x => ClipTrack.IsPossible(x.Select(y => (y.Offset, y.Offset + y.Length))))) return null;
 
             var minimum = -places.Min(x => x.Offset);
             var maximum = Project.MaximumLength - places.Max(x => x.Offset + x.Length);
             if (minimum > maximum) return null;
             start = Math.Clamp(start, minimum, maximum);
             if (isForward) minimum = start;
+
+            if (canFade && tracks.All(x => ClipTrack.IsPossible(x.Select(y => (start + y.Offset, start + y.Offset + y.Length))
+                .Concat(GetClips(x.Key).Where(y => ignored?.Contains(y) != true).Select(y => (y.Start, y.End)))))) return start;
 
             var occupied = places.SelectMany(place => GetClips(place.Track).Where(x => ignored?.Contains(x) != true).Select(x => (Place: place, Clip: x))).ToArray();
             return occupied.Select(x => x.Clip.End - x.Place.Offset).Concat(occupied.Select(x => x.Clip.Start - x.Place.Offset - x.Place.Length)).Append(start)
@@ -162,7 +167,8 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         }
 
         /// <returns>The nearest place on the track that is long enough</returns>
-        public int FindFree(VideoTrack track, int start, int length, bool isForward = false) => FindFree([new Place(track, 0, length)], start, isForward: isForward) ?? start;
+        public int FindFree(VideoTrack track, int start, int length, bool isForward = false, bool canFade = false)
+            => FindFree([new Place(track, 0, length)], start, isForward: isForward, canFade: canFade) ?? start;
 
         /// <param name="ignored">Not the ones that are moved together with it</param>
         public IEnumerable<int> GetSnapFrames(Layer? ignored)
@@ -249,10 +255,10 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         private void InsertNow(Layer clip, VideoTrack? track, int start)
         {
             document.CompleteInput();
-            Add(clip, track, start);
+            Add(clip, track, start, canFade: true);
             if (CreateSound(clip) is Layer sound)
             {
-                sound.Track = FindSoundTrack(clip) ?? CreateTrack(TrackKind.Audio);
+                sound.Track = FindSoundTrack(clip, clip.Track) ?? CreateTrack(TrackKind.Audio);
                 Video.Layers.Add(sound);
                 clip.Group = sound.Group = GetFreeGroup();
                 // Otherwise it would be audible twice
@@ -272,14 +278,23 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             return sound;
         }
 
+        /// <param name="videoTrack">Where the picture is</param>
         /// <returns>The first one that is free during the clip, null if a new one is needed</returns>
-        public VideoTrack? FindSoundTrack(Layer clip)
-            => Tracks.FirstOrDefault(x => x.IsAudio && GetClips(x).All(other => other == clip || other.End <= clip.Start || other.Start >= clip.End));
+        public VideoTrack? FindSoundTrack(Layer clip, VideoTrack? videoTrack)
+        {
+            bool IsOverlapping(Layer other) => other != clip && other.End > clip.Start && other.Start < clip.End;
 
-        private void Add(Layer clip, VideoTrack? track, int start, bool isForward = false)
+            // The sounds fade together with the pictures
+            var groups = videoTrack is null ? [] : GetClips(videoTrack).Where(IsOverlapping).Select(x => x.Group).Where(x => x != 0).ToArray();
+            var fading = Tracks.FirstOrDefault(x => x.IsAudio && GetClips(x).Any(y => groups.Contains(y.Group)) && GetClips(x).Where(IsOverlapping).All(y => groups.Contains(y.Group))
+                && FindFree(x, clip.Start, clip.End - clip.Start, canFade: true) == clip.Start);
+            return fading ?? Tracks.FirstOrDefault(x => x.IsAudio && !GetClips(x).Any(IsOverlapping));
+        }
+
+        private void Add(Layer clip, VideoTrack? track, int start, bool isForward = false, bool canFade = false)
         {
             clip.Track = track ?? CreateTrack(GetKind(clip));
-            clip.Shift(FindFree(clip.Track, start, clip.End - clip.Start, isForward: isForward) - clip.Start);
+            clip.Shift(FindFree(clip.Track, start, clip.End - clip.Start, isForward: isForward, canFade: canFade) - clip.Start);
             Video.Layers.Add(clip);
         }
 
@@ -340,7 +355,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public void Move(Layer clip, VideoTrack track, int start)
         {
             var moved = GetEdited(clip);
-            int? Find(VideoTrack newTrack) => FindFree([.. moved.Select(x => new Place(x == clip ? newTrack : x.Track!, x.Start - clip.Start, x.End - x.Start))], start, moved);
+            int? Find(VideoTrack newTrack) => FindFree([.. moved.Select(x => new Place(x == clip ? newTrack : x.Track!, x.Start - clip.Start, x.End - x.Start))], start, moved, canFade: true);
             // The other track can already contain another one of them
             if (Find(track) is int position) clip.Track = track;
             else if (Find(clip.Track!) is int other) position = other;
@@ -359,29 +374,26 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             if (start is int s)
             {
                 var trimmed = group.Where(x => x.Start == clip.Start).ToArray();
-                s = Math.Clamp(s, trimmed.Max(GetMinimumStart), trimmed.Min(x => x.End) - 1);
+                var minimum = trimmed.Max(GetMinimumStart);
+                s = Math.Clamp(s, minimum, Math.Max(minimum, trimmed.Min(x => Video.GetStartRange(x).Maximum)));
                 foreach (var other in trimmed) CutStart(other, s);
             }
             if (end is int e)
             {
                 var trimmed = group.Where(x => x.End == clip.End).ToArray();
-                var minimum = trimmed.Max(x => x.Start) + 1;
+                var minimum = trimmed.Max(x => Video.GetEndRange(x).Minimum);
                 e = Math.Clamp(e, minimum, Math.Max(minimum, trimmed.Min(GetMaximumEnd)));
                 foreach (var other in trimmed) other.End = e;
             }
             document.Notify(Change.Values);
         }
 
-        private int GetMinimumStart(Layer clip)
-        {
-            var previous = GetClips(clip.Track!).Where(x => x != clip && x.End <= clip.Start).Select(x => x.End).DefaultIfEmpty(0).Max();
-            return (int)Math.Max(previous, (long)clip.Start - GetSourceStart(clip));
-        }
+        private int GetMinimumStart(Layer clip) => (int)Math.Max(Video.GetStartRange(clip).Minimum, (long)clip.Start - GetSourceStart(clip));
 
         private int GetMaximumEnd(Layer clip)
         {
-            var next = GetClips(clip.Track!).Where(x => x != clip && x.Start >= clip.End).Select(x => x.Start).DefaultIfEmpty(Project.MaximumLength).Min();
-            return GetSourceLength(clip) is int length ? Math.Min(next, clip.Start + length - GetSourceStart(clip)) : next;
+            var maximum = Video.GetEndRange(clip).Maximum;
+            return GetSourceLength(clip) is int length ? Math.Min(maximum, clip.Start + length - GetSourceStart(clip)) : maximum;
         }
 
         private void CutStart(Layer clip, int start)
@@ -390,12 +402,28 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             clip.Start = start;
         }
 
-        /// <summary>Divides the selected clips at the playhead, or all clips there if none is selected.</summary>
+        // The parts would cover each other completely
+        private bool IsFading(Layer clip, int frame) => GetClips(clip.Track!)
+            .Any(x => x != clip && x.End > clip.Start && x.Start < clip.End && frame >= Math.Max(x.Start, clip.Start) && frame <= Math.Min(x.End, clip.End));
+
+        /// <summary>Whether <see cref="Split"/> would do something</summary>
+        public bool CanSplit => GetSplitClips().Length > 0;
+
+        private Layer[] GetSplitClips()
+        {
+            var frame = playback.CurrentFrame;
+            var clips = (Selected is null ? Video.Layers : (IEnumerable<Layer>)Selection).Where(x => x.Start < frame && x.End > frame).ToArray();
+            var fading = clips.Where(x => IsFading(x, frame)).ToArray();
+            // Groups are only divided as a whole
+            return [.. clips.Except(fading).Where(x => x.Group == 0 || fading.All(y => y.Group != x.Group))];
+        }
+
+        /// <summary>Divides the selected clips at the playhead, or all clips there if none is selected. It is not possible while clips fade.</summary>
         public void Split()
         {
             document.CompleteInput();
             var frame = playback.CurrentFrame;
-            var clips = (Selected is null ? Video.Layers : (IEnumerable<Layer>)Selection).Where(x => x.Start < frame && x.End > frame).ToArray();
+            var clips = GetSplitClips();
             if (clips.Length == 0) return;
 
             var selected = Selected;

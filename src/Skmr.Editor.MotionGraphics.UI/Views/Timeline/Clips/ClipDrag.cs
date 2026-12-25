@@ -131,7 +131,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
             var length = clip.End - clip.Start;
             var targets = vm.Clips.IsSnapping != pointer.IsShift ? vm.Clips.GetSnapFrames(null).ToArray() : [];
             var start = Math.Max(0, ClipDrag.Snap(scale, targets, pointer.Position, length));
-            clip.Shift((track is null ? start : vm.Clips.FindFree(track, start, length)) - clip.Start);
+            clip.Shift((track is null ? start : vm.Clips.FindFree(track, start, length, canFade: true)) - clip.Start);
             snapped = ClipDrag.FindSnapped(targets, clip);
         }
 
@@ -148,7 +148,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
         {
             if (scale is null || vm.Document.Project != project) return;
             TrackRow.DrawNewClip(context, vm.Clips, clip, timeline.GetArea(track), scale);
-            if (vm.Clips.CreateSound(clip) is Layer sound) TrackRow.DrawNewClip(context, vm.Clips, sound, timeline.GetArea(vm.Clips.FindSoundTrack(sound)), scale);
+            if (vm.Clips.CreateSound(clip) is Layer sound) TrackRow.DrawNewClip(context, vm.Clips, sound, timeline.GetArea(vm.Clips.FindSoundTrack(sound, track)), scale);
             if (snapped is int frame) ClipTimeline.DrawSnapLine(context, scale, frame);
         }
     }

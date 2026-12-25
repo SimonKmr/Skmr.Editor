@@ -91,13 +91,14 @@ The explorer at the left side shows everything that is already in the project, n
 
 A video with sound becomes two clips, one with the picture and one with the sound on an audio track. They are a group: moving, trimming, splitting, duplicating or deleting one of them does the same with the other one, so that they stay synchronous. `Volume` of the clip with the picture is 0 then, because the sound comes from the other one.
 
-Clips on upper tracks cover the ones below, clips on the same track never overlap. The video ends with its last clip. Everything about the selected clip is at the right side.
+Clips on upper tracks cover the ones below, clips on the same track fade into each other where they overlap. The video ends with its last clip. Everything about the selected clip is at the right side.
 
 | Action | Input |
 |---|---|
 | Move a clip, also to another track | Drag it, `Alt` + arrow keys for single frames |
 | Trim a clip | Drag its ends |
 | Snap to other clips and the playhead | `Snap` below the timeline, `Shift` does the opposite while dragging |
+| Fade from one clip to the next one | Drag a clip or its end over the end of its neighbour on the same track. The overlap is as long as the fade, sounds fade as well |
 | Split at the playhead | `S`, without a selection all clips there are split |
 | Select several clips | `Ctrl` + click |
 | Edit clips together, or separately again | `Ctrl` + `G`, `Ctrl` + `Shift` + `G`, or right click |
