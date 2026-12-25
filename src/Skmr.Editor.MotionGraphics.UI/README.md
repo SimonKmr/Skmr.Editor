@@ -128,7 +128,8 @@ Clips on upper tracks cover the ones below, clips on the same track fade into ea
 | Trim a clip | Drag its ends |
 | Snap to other clips and the playhead | `Snap` below the timeline, `Shift` does the opposite while dragging |
 | Fade from one clip to the next one | Drag a clip or its end over the end of its neighbour on the same track. The overlap is as long as the fade, the sounds of videos fade together with their pictures |
-| Change how a fade looks | Drag the handles of the curve in the settings of one of both clips, or choose one of the curves above it. The sounds follow the same curve |
+| Fade a clip in or out | Select it and drag the round handles in its upper corners, or enter `Fade in` and `Fade out` in its settings. The tracks below become visible, or black without any. The sound of a video fades with it |
+| Change how a fade looks | Drag the handles of the curve in the settings of the clip, or choose one of the curves above it. The sounds follow the same curve |
 | Split at the playhead | `S`, without a selection all clips there are split |
 | Select several clips | `Ctrl` + click |
 | Edit clips together, or separately again | `Ctrl` + `G`, `Ctrl` + `Shift` + `G`, or right click |

@@ -22,6 +22,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
     {
         private const double EdgeWidth = 6;
         private const double TitleHeight = 15;
+        private const double HandleRadius = 4;
+
+        // Shorter clips only have their ends
+        private const double MinimumHandleDistance = 48;
 
         // The other pictures of a video have a distance that is a power of two of it, so that they can be used again after zooming
         private const long ShortestStep = 125;
@@ -116,14 +120,21 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
         {
             using var opacity = context.PushOpacity(Track.IsVisible ? 1 : 0.35);
             var selection = vm.Clips.Selection;
-            Layer? previous = null;
-            foreach (var clip in vm.Clips.GetClips(Track))
+            var clips = vm.Clips.GetClips(Track).ToArray();
+            for (int i = 0; i < clips.Length; i++)
             {
+                var clip = clips[i];
                 var bar = GetBar(clip, area, scale);
-                if (bar.Right > 0 && bar.Left < area.Width) DrawClip(context, vm.Clips, clip, bar, area.Width, scale, selection.Contains(clip));
-                if (Track.IsAudio) DrawSingleFades(context, clip, bar, scale);
-                if (previous is not null && previous.End > clip.Start) DrawFade(context, bar.WithWidth(GetBar(previous, area, scale).Right - bar.Left), clip.Fade);
-                previous = clip;
+                var previous = i > 0 && ClipTrack.IsOverlapping(clips[i - 1], clip) ? clips[i - 1] : null;
+                var isVisible = bar.Right > 0 && bar.Left < area.Width;
+                var isSelected = selection.Contains(clip);
+                if (isVisible)
+                {
+                    DrawClip(context, vm.Clips, clip, bar, area.Width, scale, isSelected);
+                    DrawSingleFades(context, clip, bar, scale, previous is not null, i + 1 < clips.Length && ClipTrack.IsOverlapping(clip, clips[i + 1]));
+                }
+                if (previous is not null) DrawFade(context, bar.WithWidth(GetBar(previous, area, scale).Right - bar.Left), clip.Fade);
+                if (isVisible && isSelected) DrawHandles(context, clip, bar, scale);
             }
         }
 
@@ -151,19 +162,66 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
             context.DrawGeometry(null, new Pen(Palette.Text, 1), CurveBox.CreateGeometry(area, new(easing.X1, easing.Y1), new(easing.X2, easing.Y2), easing.IsHold, isFalling: isFalling));
         }
 
-        // The sound fades with its picture, although there is no other sound on this track
-        private void DrawSingleFades(DrawingContext context, Layer clip, Rect bar, TimelineScale scale)
+        // Fades without another clip on this track, a sound can follow its picture
+        private void DrawSingleFades(DrawingContext context, Layer clip, Rect bar, TimelineScale scale, bool isOverlappingBefore, bool isOverlappingAfter)
         {
             var (first, last) = vm.Clips.GetFade(clip);
-            var clips = vm.Clips.GetClips(Track).Where(x => x != clip).ToArray();
-            if (first > clip.Start && !clips.Any(x => x.Start < clip.Start && x.End > clip.Start))
+            if (first > clip.Start && !isOverlappingBefore)
             {
-                DrawCurve(context, bar.WithWidth(scale.ToX(first) - bar.Left), vm.Clips.GetFadeEasing(clip, isStart: true)!, isFalling: false);
+                DrawSingleFade(context, bar.WithWidth(Math.Min(bar.Width, scale.ToX(first) - bar.Left)), vm.Clips.GetFadeEasing(clip, isStart: true)!, isFalling: false);
             }
-            if (last < clip.End && !clips.Any(x => x.Start > clip.Start && x.Start < clip.End))
+            if (last < clip.End && !isOverlappingAfter)
             {
-                DrawCurve(context, bar.WithX(scale.ToX(last)).WithWidth(Math.Max(0, bar.Right - scale.ToX(last))), vm.Clips.GetFadeEasing(clip, isStart: false)!, isFalling: true);
+                var left = Math.Min(bar.Right, scale.ToX(last));
+                DrawSingleFade(context, bar.WithX(left).WithWidth(bar.Right - left), vm.Clips.GetFadeEasing(clip, isStart: false)!, isFalling: true);
             }
+        }
+
+        // What is missing of the clip is dark
+        private static void DrawSingleFade(DrawingContext context, Rect area, Easing easing, bool isFalling)
+        {
+            if (area.Width < 1) return;
+            var geometry = new StreamGeometry();
+            using (var g = geometry.Open())
+            {
+                const int steps = 32;
+                g.BeginFigure(isFalling ? area.TopRight : area.TopLeft, true);
+                for (int i = 0; i <= steps; i++)
+                {
+                    var value = Math.Clamp(easing.GetValue(i / (double)steps), 0, 1);
+                    // Along the curve, from the corner to the other end
+                    if (isFalling && i == 0) g.LineTo(area.TopLeft);
+                    g.LineTo(new Point(area.Left + area.Width * i / steps, isFalling ? area.Top + area.Height * value : area.Bottom - area.Height * value));
+                }
+                g.EndFigure(true);
+            }
+            context.DrawGeometry(new SolidColorBrush(Colors.Black, 0.55), null, geometry);
+            DrawCurve(context, area, easing, isFalling);
+        }
+
+        // In the upper corners of the selected clip, they move with the length of the fades
+        private void DrawHandles(DrawingContext context, Layer clip, Rect bar, TimelineScale scale)
+        {
+            foreach (var isStart in (bool[])[true, false])
+            {
+                if (GetHandle(clip, bar, isStart, scale) is not Point point) continue;
+                context.DrawEllipse(Palette.Text, new Pen(Palette.Track, 1.5), point, HandleRadius, HandleRadius);
+            }
+        }
+
+        /// <returns>null if the length of the fade can not be changed there</returns>
+        private Point? GetHandle(Layer clip, Rect bar, bool isStart, TimelineScale scale)
+        {
+            if (bar.Width < MinimumHandleDistance || vm.Clips.HasTransition(clip, isStart)) return null;
+            // It does not leave the clip, and both of them can always be reached
+            var x = scale.ToX(FadeDrag.GetPosition(vm, clip, isStart));
+            var middle = bar.Center.X;
+            var minimum = isStart ? bar.Left + HandleRadius + 2 : middle + HandleRadius;
+            var maximum = isStart ? middle - HandleRadius : bar.Right - HandleRadius - 2;
+            var other = scale.ToX(FadeDrag.GetPosition(vm, clip, !isStart));
+            if (isStart && other - x > 2 * HandleRadius) maximum = bar.Right - HandleRadius - 2;
+            if (!isStart && x - other > 2 * HandleRadius) minimum = bar.Left + HandleRadius + 2;
+            return new Point(Math.Clamp(x, minimum, maximum), bar.Top + HandleRadius + 2);
         }
 
         /// <summary>Also used for a clip that is not on a track yet.</summary>
@@ -203,7 +261,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
                         file?.Error is not null ? Palette.Error : isFilled ? Palette.Track : Palette.Text);
                     // The beginning stays visible while the clip is longer than the screen
                     var y = file is null || visible.Height < 8 ? bar.Center.Y - text.Height / 2 : bar.Top + (TitleHeight - text.Height) / 2;
-                    context.DrawText(text, new Point(Math.Max(0, bar.Left) + 5, y));
+                    context.DrawText(text, new Point(Math.Max(0, bar.Left) + (isSelected && bar.Left >= 0 ? 2 * HandleRadius + 6 : 5), y));
                 }
 
                 foreach (var frame in clip.AnimatedProperties.SelectMany(x => x.Keyframes).Select(x => x.Frame).Distinct())
@@ -276,13 +334,35 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
             return result;
         }
 
-        public StandardCursorType? GetCursor(TimelinePointer pointer) => Find(pointer)?.Part is LayerPart.Start or LayerPart.End ? StandardCursorType.SizeWestEast : null;
+        // Only where a handle is visible
+        private (Layer Clip, bool IsStart)? FindHandle(TimelinePointer pointer)
+        {
+            foreach (var clip in vm.Clips.GetClips(Track).Where(vm.Clips.Selection.Contains))
+            {
+                var bar = GetBar(clip, new Rect(0, 0, 0, Height), pointer.Scale);
+                foreach (var isStart in (bool[])[true, false])
+                {
+                    if (GetHandle(clip, bar, isStart, pointer.Scale) is not Point point) continue;
+                    var distance = pointer.RowPoint - point;
+                    if (Math.Abs(distance.X) <= HandleRadius + 2 && distance.Y <= HandleRadius + 2) return (clip, isStart);
+                }
+            }
+            return null;
+        }
+
+        public StandardCursorType? GetCursor(TimelinePointer pointer) => FindHandle(pointer) is not null ? StandardCursorType.Hand : Find(pointer)?.Part is LayerPart.Start or LayerPart.End ? StandardCursorType.SizeWestEast : null;
 
         public ITimelineDrag? Press(TimelinePointer pointer)
         {
+            const KeyModifiers adding = KeyModifiers.Control | KeyModifiers.Meta;
+            if (FindHandle(pointer) is var (faded, isStart) && (pointer.Modifiers & adding) == 0)
+            {
+                vm.Clips.Select(faded);
+                return new FadeDrag(vm, faded, isStart, pointer);
+            }
             if (Find(pointer) is not var (clip, part)) return null;
             // Shift is for snapping
-            if ((pointer.Modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0)
+            if ((pointer.Modifiers & adding) != 0)
             {
                 vm.Clips.Select(clip, isAdding: true);
                 return new NoDrag();

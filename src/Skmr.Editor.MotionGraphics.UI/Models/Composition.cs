@@ -33,34 +33,45 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
 
         public Layer? GetNext(Layer clip) => GetLater(clip).FirstOrDefault();
 
-        /// <returns>
-        /// The end of the fade at the beginning of the clip, and the beginning of the one at its end. Without fades these are its start and its end.
-        /// A sound fades together with the picture of its group if there is no other one on its own track.
-        /// </returns>
+        /// <inheritdoc cref="ClipTrack.GetFade"/>
+        /// <remarks>A sound fades together with the picture of its group if it does not overlap with another one on its own track.</remarks>
         public (int First, int Last) GetFade(Layer clip)
         {
-            var (first, last) = GetOwnFade(clip);
-            if (clip.Group == 0 || clip.Track is not { IsAudio: true }) return (first, last);
-            var pictures = Layers.Where(x => x.Group == clip.Group && x.Track is { IsAudio: false }).ToArray();
-            if (first == clip.Start && pictures.FirstOrDefault(x => x.Start == clip.Start) is Layer start) first = Math.Min(GetOwnFade(start).First, clip.End);
-            if (last == clip.End && pictures.FirstOrDefault(x => x.End == clip.End) is Layer end) last = Math.Max(GetOwnFade(end).Last, clip.Start);
-            return (first, last);
+            var start = GetFadeSource(clip, isStart: true);
+            var end = GetFadeSource(clip, isStart: false);
+            return (Math.Min(GetOwnFade(start).First, clip.End), Math.Max(GetOwnFade(end).Last, clip.Start));
         }
 
-        private (int First, int Last) GetOwnFade(Layer clip)
-            => (Math.Max(clip.Start, GetPrevious(clip)?.End ?? 0), Math.Min(clip.End, GetNext(clip)?.Start ?? int.MaxValue));
+        private (int First, int Last) GetOwnFade(Layer clip) => ClipTrack.GetFade(clip, GetPrevious(clip), GetNext(clip));
+
+        private bool IsOverlapping(Layer clip, bool isStart) => isStart ? ClipTrack.IsOverlapping(GetPrevious(clip), clip) : ClipTrack.IsOverlapping(clip, GetNext(clip));
+
+        /// <returns>The clip itself, or the picture that decides how the sound fades</returns>
+        private Layer GetFadeSource(Layer clip, bool isStart)
+        {
+            if (clip.Group == 0 || clip.Track is not { IsAudio: true } || IsOverlapping(clip, isStart)) return clip;
+            var pictures = Layers.Where(x => x.Group == clip.Group && x.Track is { IsAudio: false } && (isStart ? x.Start == clip.Start : x.End == clip.End)).ToArray();
+            return pictures.FirstOrDefault(x => IsOverlapping(x, isStart)) ?? pictures.FirstOrDefault() ?? clip;
+        }
 
         /// <returns>
-        /// The clip that decides with <see cref="Layer.Fade"/> how the fade at the start or the end of this one looks, the later one of both.
-        /// null if there is no fade.
+        /// The clip that decides with <see cref="Layer.Fade"/> how this one fades from the previous one or into the next one, the later one of both.
+        /// null if there is no other one, it can fade in or out on its own then.
         /// </returns>
-        public Layer? GetFadeOwner(Layer clip, bool isStart)
+        public Layer? GetTransition(Layer clip, bool isStart)
         {
-            Layer? GetOwn(Layer x) => isStart ? GetPrevious(x)?.End > x.Start ? x : null : GetNext(x) is Layer next && next.Start < x.End ? next : null;
-            if (GetOwn(clip) is Layer owner) return owner;
-            if (clip.Group == 0 || clip.Track is not { IsAudio: true }) return null;
-            var picture = Layers.FirstOrDefault(x => x.Group == clip.Group && x.Track is { IsAudio: false } && (isStart ? x.Start == clip.Start : x.End == clip.End));
-            return picture is null ? null : GetOwn(picture);
+            var source = GetFadeSource(clip, isStart);
+            return !IsOverlapping(source, isStart) ? null : isStart ? source : GetNext(source);
+        }
+
+        /// <returns>How the clip fades at one of its ends, null if it does not</returns>
+        public Easing? GetFadeEasing(Layer clip, bool isStart)
+        {
+            if (GetTransition(clip, isStart) is Layer later) return later.Fade;
+            var (first, last) = GetFade(clip);
+            if (isStart ? first == clip.Start : last == clip.End) return null;
+            var source = GetFadeSource(clip, isStart);
+            return isStart ? source.Fade : source.FadeOut;
         }
 
         /// <returns>Where the clip can begin without covering another one completely, see <see cref="ClipTrack.IsPossible"/></returns>
@@ -109,6 +120,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
             {
                 layer.Start = Convert(layer.Start);
                 layer.End = Math.Max(layer.Start + 1, Convert(layer.End));
+                layer.FadeInLength = Convert(layer.FadeInLength);
+                layer.FadeOutLength = Convert(layer.FadeOutLength);
                 foreach (var property in layer.AnimatedProperties)
                 {
                     foreach (var keyframe in property.Keyframes) keyframe.Frame = Convert(keyframe.Frame);

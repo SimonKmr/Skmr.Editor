@@ -330,6 +330,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
             };
             if (layer.Group != 0) json["group"] = layer.Group;
             if (layer.Fade != Easing.Linear) json["fade"] = SaveEasing(layer.Fade);
+            if (layer.FadeOut != Easing.Linear) json["fadeOut"] = SaveEasing(layer.FadeOut);
+            if (layer.FadeInLength != 0) json["fadeInLength"] = layer.FadeInLength;
+            if (layer.FadeOutLength != 0) json["fadeOutLength"] = layer.FadeOutLength;
             return json;
         }
 
@@ -388,6 +391,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
             layer.End = Math.Max(layer.Start + 1, Get<int>(json, "end"));
             layer.Group = (int?)json["group"] ?? 0;
             if (json["fade"] is JToken fade) layer.Fade = LoadEasing(fade);
+            if (json["fadeOut"] is JToken fadeOut) layer.FadeOut = LoadEasing(fadeOut);
+            layer.FadeInLength = Math.Clamp((int?)json["fadeInLength"] ?? 0, 0, MaximumLength);
+            layer.FadeOutLength = Math.Clamp((int?)json["fadeOutLength"] ?? 0, 0, MaximumLength);
 
             var properties = Get<JObject>(json, "properties");
             foreach (var property in layer.Properties)
