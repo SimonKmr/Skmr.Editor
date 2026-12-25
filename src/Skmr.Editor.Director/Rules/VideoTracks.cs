@@ -16,7 +16,8 @@ namespace Skmr.Editor.Director.Rules
         {
             if (tracks.TryGetValue(track, out var known)) return (IReadOnlyList<T?>)known;
             var values = calculate();
-            tracks.Add(track, values);
+            // It can already be added by the calculation itself
+            tracks[track] = values;
             return values;
         }
 

@@ -24,6 +24,20 @@
             }
         }
 
+        public string? Explain(IReadOnlyList<TimeRange> pictures, IReadOnlyList<float?> values, int picture)
+        {
+            if (Selection.IsSelected(values[picture])) return "only adds something around a part";
+            if (!Selection.IsSelected(Apply(pictures, values)[picture])) return "no part is close enough";
+
+            var parts = Selection.GetRanges(pictures, values);
+            var (before, after) = (parts.Where(x => x.End <= pictures[picture].Start), parts.Where(x => x.Start >= pictures[picture].End));
+            var center = GetCenter(pictures[picture]);
+            List<string> reasons = [];
+            if (before.Any() && center - before.Last().End < length) reasons.Add($"a part ended at {Texts.WriteTime(before.Last().End)}");
+            if (after.Any() && after.First().Start - center < length) reasons.Add($"a part begins at {Texts.WriteTime(after.First().Start)}");
+            return string.Join(", ", reasons);
+        }
+
         // A picture that is only partly within the margin is added if most of it is
         private static TimeSpan GetCenter(TimeRange picture) => (picture.Start + picture.End) / 2;
     }

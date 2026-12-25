@@ -152,38 +152,47 @@ namespace Skmr.Editor.Director.Rules
             return isNegative ? new LiteralSyntax(position, Operations.Negate(position, literal.Value)) : literal;
         }
 
+        private Token[] GetSource(int start) => tokens.Skip(start).Take(index - start).Where(x => x.Kind != TokenKind.NewLine).ToArray();
+
         private TrackSyntax ReadTrack()
         {
             var name = ReadNewName();
             Expect("=");
+            int start = index;
             var value = ReadExpression();
+            var source = GetSource(start);
 
             var filters = new List<CallSyntax>();
             while (Accept("|>"))
             {
                 var filter = Current;
                 if (filter.Kind != TokenKind.Name || !tokens[index + 1].Is("(")) throw Unexpected("a filter such as Filter::MovingAverage(10s)");
-                index++;
-                filters.Add(new CallSyntax(filter.Position, filter.Text, ReadArguments()));
+                int filterStart = index++;
+                filters.Add(new CallSyntax(filter.Position, filter.Text, ReadArguments()) { Source = GetSource(filterStart) });
             }
             ExpectEndOfLine();
-            return new TrackSyntax(name, value, filters);
+            return new TrackSyntax(name, value, filters) { Source = source };
         }
 
         private SceneSyntax ReadScene()
         {
             var name = ReadNewName();
             Expect("=");
+            int start = index;
             var value = ReadExpression();
+            var source = GetSource(start);
             CheckNoFilter();
 
             ExpressionSyntax? visible = null;
+            Token[] visibleSource = [];
             ReadBlock(_ =>
             {
+                int visibleStart = index;
                 visible = ReadExpression();
+                visibleSource = GetSource(visibleStart);
                 CheckNoFilter();
             }, "visible");
-            return new SceneSyntax(name, value, visible);
+            return new SceneSyntax(name, value, visible) { Source = source, VisibleSource = visibleSource };
         }
 
         private FilmSyntax ReadFilm()

@@ -9,6 +9,8 @@ namespace Skmr.Editor.Director.Rules
     public class RuleFile
     {
         private readonly IReadOnlyList<DataInfo> data;
+        private readonly IReadOnlyList<StatementSyntax> statements;
+        private readonly IReadOnlyDictionary<Position, Expression> values;
         private readonly IReadOnlyList<VariableSyntax> variables;
         private readonly IReadOnlyList<SceneRule> scenes;
         private readonly FilmRule film;
@@ -38,11 +40,12 @@ namespace Skmr.Editor.Director.Rules
             var problems = new List<Problem>();
             var tokens = new Lexer(text, problems).Read();
             var parser = new Parser(tokens, problems);
-            var statements = parser.ReadFile();
+            statements = parser.ReadFile();
             var binder = new Binder(data, problems);
             binder.Bind(statements, parser.DefinedNames);
 
             variables = statements.OfType<VariableSyntax>().ToArray();
+            values = binder.Values;
             scenes = binder.Scenes;
             film = binder.Film ?? new FilmRule(null);
             Variables = binder.Variables;
@@ -71,6 +74,13 @@ namespace Skmr.Editor.Director.Rules
         /// <param name="column">Index in the line, where something is written</param>
         /// <returns>What can be written there</returns>
         public Completions Complete(int line, int column) => new Completer(data, Definitions, Variables).Find(Text, line, column);
+
+        /// <summary>For showing how a value was calculated</summary>
+        public RuleExplainer CreateExplainer(VideoAnalysis analysis)
+        {
+            if (Problems.Count > 0) throw new InvalidOperationException($"The rules contain problems: {Problems[0]}");
+            return new RuleExplainer(statements, values, Variables, scenes, data, new VideoTracks(analysis));
+        }
 
         public DirectorResult Direct(VideoAnalysis analysis)
         {

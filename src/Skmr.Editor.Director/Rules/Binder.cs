@@ -36,6 +36,9 @@ namespace Skmr.Editor.Director.Rules
         public const string SceneValue = "Scene::Value";
         private Expression? sceneValue;
 
+        /// <summary>What stands at a position: names, functions, operators and filters</summary>
+        public Dictionary<Position, Expression> Values { get; } = [];
+
         public List<Variable> Variables { get; } = [];
         public List<SceneRule> Scenes { get; } = [];
 
@@ -206,7 +209,7 @@ namespace Skmr.Editor.Director.Rules
             return new FilmRule(length);
         }
 
-        private Expression Bind(ExpressionSyntax syntax) => syntax switch
+        private Expression Bind(ExpressionSyntax syntax) => Values[syntax.Position] = syntax switch
         {
             LiteralSyntax x => x.Value,
             NameSyntax x => BindName(x),
@@ -257,7 +260,9 @@ namespace Skmr.Editor.Director.Rules
             if (!value.IsFixed) throw new RuleException(argument.Position, $"A fixed value is needed here, {example}");
             if (value is FixedExpression<TimeSpan> { Value.Ticks: < 0 }) throw new RuleException(argument.Position, "This can not be negative");
             var filter = info.Create(value) ?? throw new RuleException(argument.Position, $"'{name}' does not work with this value, {example}");
-            return new FilterExpression(track, filter);
+            var result = new FilterExpression(track, filter);
+            Values[syntax.Position] = result;
+            return result;
         }
 
         // The other problem was already reported, a second message would only distract from it

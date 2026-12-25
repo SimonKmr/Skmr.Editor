@@ -5,5 +5,8 @@
     {
         public IReadOnlyList<float?> Apply(IReadOnlyList<TimeRange> pictures, IReadOnlyList<float?> values) =>
             values.Select(x => x < limit ? 0 : x).ToArray();
+
+        public string? Explain(IReadOnlyList<TimeRange> pictures, IReadOnlyList<float?> values, int picture)
+            => values[picture] is { } value ? value < limit ? "below the limit" : "reaches the limit" : null;
     }
 }

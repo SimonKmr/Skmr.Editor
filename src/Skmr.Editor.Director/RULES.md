@@ -125,6 +125,6 @@ rules = rules.Change("limit", "0.8");                // the same text with anoth
 var result = rules.Direct(analysis);                 // Scenes with their score, Clips without overlaps, and the values of all Tracks
 var next = rules.Complete(line, column);             // what can be written there, also with problems
 ```
-For an editor, a `Problem` has the length of the wrong word and what was probably meant, `Definitions` contains the lines of all statements, and `Limits` the variables with which a track is compared.
+For an editor, a `Problem` has the length of the wrong word and what was probably meant, `Definitions` contains the lines of all statements, and `Limits` the variables with which a track is compared. `CreateExplainer` shows for a single picture how a scene or track gets its value: every statement with the values of its names, what the filters changed and why, and what was measured.
 
 `samples/AnalyzerSample` uses it with the rule files in its folder `Rules`.

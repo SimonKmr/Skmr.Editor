@@ -16,5 +16,13 @@
             }
             return result;
         }
+
+        public string? Explain(IReadOnlyList<TimeRange> pictures, IReadOnlyList<float?> values, int picture)
+        {
+            if (!Selection.IsSelected(values[picture])) return "only removes parts that are too short";
+            var time = pictures[picture].Start;
+            var part = Selection.GetRanges(pictures, values).Last(x => x.Start <= time);
+            return $"this part is {(part.Duration < minimum ? "only " : "")}{Texts.WriteLength(part.Duration)} long, from {Texts.WriteTime(part.Start)} to {Texts.WriteTime(part.End)}";
+        }
     }
 }
