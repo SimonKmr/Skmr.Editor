@@ -15,6 +15,9 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 
         public Layer? Selected { get; private set; }
 
+        /// <summary>For <see cref="ClipsViewModel.Selection"/>, the only one that changes it</summary>
+        internal List<Layer> Marked { get; } = [];
+
         /// <summary>A layer was added or deleted</summary>
         public event Action? ListChanged;
 
@@ -32,7 +35,11 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             var layers = document.Project.Layers;
             if (document.Project.Current == document.Project.Main)
             {
-                Selected = FindClip(old, layers);
+                var found = FindClips(old, layers);
+                var marked = Marked.Select(found.GetValueOrDefault).OfType<Layer>().ToArray();
+                Marked.Clear();
+                Marked.AddRange(marked);
+                Selected = Selected is null ? null : found.GetValueOrDefault(Selected);
                 return;
             }
             if (old.Layers.Count == layers.Count)
@@ -44,18 +51,33 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             Selected = layers.ElementAtOrDefault(Math.Min(index, layers.Count - 1));
         }
 
-        // The clips are sorted by their time, therefore the changed one can be at another place
-        private Layer? FindClip(Project old, List<Layer> clips)
+        // The clips are sorted by their time, therefore the changed ones can be at another place
+        private static Dictionary<Layer, Layer> FindClips(Project old, List<Layer> clips)
         {
-            if (Selected is null) return null;
-            string[] before = old.Main.Layers.Select(Save).ToArray(), after = clips.Select(Save).ToArray();
-            var index = Array.IndexOf(after, Save(Selected));
-            if (index >= 0) return clips[index];
-            // The others of its group changed as well
-            var changed = clips.Where((x, i) => x.Type == Selected.Type && x.Name == Selected.Name && !before.Contains(after[i])).ToArray();
-            return changed.Length == 1 ? changed[0] : null;
+            var result = new Dictionary<Layer, Layer>();
+            var before = old.Main.Layers.ToList();
+            var after = clips.ToList();
+            void Match(Func<Layer, string> getKey)
+            {
+                foreach (var group in before.GroupBy(getKey).ToArray())
+                {
+                    var same = after.Where(x => getKey(x) == group.Key).ToArray();
+                    // Otherwise it is not clear which ones were added or deleted
+                    if (same.Length != group.Count()) continue;
+                    foreach (var (x, y) in group.Zip(same))
+                    {
+                        result.Add(x, y);
+                        before.Remove(x);
+                        after.Remove(y);
+                    }
+                }
+            }
 
-            static string Save(Layer layer) => layer.Track!.Name + Project.SaveLayer(layer);
+            Match(x => x.Track!.Name + Project.SaveLayer(x));
+            // Moved, the parts of a file still begin at different times
+            Match(x => $"{x.Type} {x.Name} {x.End - x.Start} {Project.SaveLayer(x)["properties"]}");
+            Match(x => $"{x.Type} {x.Name}");
+            return result;
         }
 
         public Layer Add(string type)

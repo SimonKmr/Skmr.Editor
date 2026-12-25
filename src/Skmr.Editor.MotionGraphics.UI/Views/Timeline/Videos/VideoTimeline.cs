@@ -26,22 +26,24 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Videos
         public VideoTimeline(VideosViewModel vm)
         {
             this.vm = vm;
-            vm.SelectionChanged += () => Update(TimelineChange.Subject);
+            vm.SelectionChanged += () => Update(TimelineChange.Subject | OtherContent);
             vm.PositionChanged += () => Changed?.Invoke(TimelineChange.Position);
             vm.VideoChanged += video =>
             {
-                if (video == vm.Selected) Update();
+                if (video == vm.Selected) Update(OtherContent);
             };
-            vm.SoundChanged += () => Update();
-            Update();
+            // Otherwise it would scroll back to the playhead all the time
+            vm.SoundChanged += () => Update(TimelineChange.Content);
+            Update(OtherContent);
         }
 
-        private void Update(TimelineChange change = 0)
+        private const TimelineChange OtherContent = TimelineChange.Position | TimelineChange.Content;
+
+        private void Update(TimelineChange change)
         {
             var video = vm.Selected;
             var current = video?.Tracks ?? [];
             var hasSound = video is { Waveform: not null } or { SoundError: not null };
-            change |= TimelineChange.Position | TimelineChange.Content;
             if (video != shown || current != tracks || hasSound != showsSound)
             {
                 (shown, tracks, showsSound) = (video, current, hasSound);

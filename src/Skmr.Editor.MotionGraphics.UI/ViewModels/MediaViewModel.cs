@@ -61,6 +61,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         private readonly Dictionary<string, MediaFile> files = new(FilesViewModel.PathComparer);
         private readonly List<(MediaFile File, long Time)> waiting = [];
         private readonly Queue<(MediaFile File, long Time)> loaded = [];
+        private CancellationTokenSource cancellation = new();
         private bool isLoadingFrames;
 
         /// <summary>Something was loaded</summary>
@@ -69,6 +70,9 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         // Files can have been changed by another program since they were read
         public MediaViewModel(DocumentViewModel document) => document.Opened += () =>
         {
+            // A long sound would delay the ones of the new project
+            cancellation.Cancel();
+            cancellation = new();
             files.Clear();
             waiting.Clear();
             loaded.Clear();
@@ -150,6 +154,10 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             {
                 await Run(waveforms, () => LoadWaveform(file, sound));
             }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
             catch (Exception e)
             {
                 // The picture of a video can be used nevertheless
@@ -163,8 +171,9 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             if (!IsUsed(file)) return;
             // Reported to this thread
             IProgress<int> progress = new Progress<int>(_ => Changed?.Invoke());
+            var token = cancellation.Token;
             var waveform = file.Waveform = new Waveform(sound.Duration);
-            await Task.Run(() => waveform.Load(sound, () => progress.Report(0), CancellationToken.None));
+            await Task.Run(() => waveform.Load(sound, () => progress.Report(0), token));
         }
 
         private static async Task Run(SemaphoreSlim semaphore, Func<Task> action)

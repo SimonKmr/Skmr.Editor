@@ -201,7 +201,15 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             if (type == typeof(float))
             {
                 var box = new NumberBox { Width = 60, Minimum = 0, Step = setting.Name is nameof(Video.VideoStart) or nameof(Graphic.GraphicStart) or nameof(Audio.AudioStart) ? 0.05 : 1, Value = System.Convert.ToDouble(setting.Value) };
-                box.ValueChanged += x => Set((float)x);
+                box.ValueChanged += x =>
+                {
+                    if (isClip && setting.Name is nameof(Video.VideoStart) or nameof(Audio.AudioStart))
+                    {
+                        vm.Clips.SetSourceStart(layer, (float)x);
+                        vm.Document.Notify(Change.Values);
+                    }
+                    else Set((float)x);
+                };
                 box.Completed += vm.Document.Commit;
 
                 // The timeline can change it as well

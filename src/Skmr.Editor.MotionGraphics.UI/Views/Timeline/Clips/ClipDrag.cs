@@ -22,6 +22,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
         private readonly VideoTrack originalTrack;
         private readonly int originalStart;
         private readonly int originalEnd;
+        private readonly Dictionary<Layer, VideoTrack> homes;
+        private readonly IReadOnlySet<Layer> edited;
         private TimelineScale scale;
         private int? snapped;
         private bool isMoved;
@@ -37,6 +39,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
             pressed = pointer.Point;
             scale = pointer.Scale;
             (originalTrack, originalStart, originalEnd) = (clip.Track!, clip.Start, clip.End);
+            edited = part == LayerPart.Whole ? vm.Clips.GetEdited(clip) : vm.Clips.GetTrimmed(clip, part == LayerPart.Start);
+            homes = edited.ToDictionary(x => x, x => x.Track!);
         }
 
         public void Move(TimelinePointer pointer)
@@ -50,22 +54,22 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
             scale = pointer.Scale;
             var offset = scale.ToLength(distance.X);
             // Shift does the opposite for a moment
-            var targets = vm.Clips.IsSnapping != pointer.IsShift ? vm.Clips.GetSnapFrames(clip).ToArray() : [];
+            var targets = vm.Clips.IsSnapping != pointer.IsShift ? vm.Clips.GetSnapFrames(edited).ToArray() : [];
             switch (part)
             {
                 case LayerPart.Whole:
                     var start = Snap(scale, targets, originalStart + offset, originalEnd - originalStart);
-                    vm.Clips.Move(clip, FindTrack(pointer), start);
+                    vm.Clips.Move(clip, FindTrack(pointer), start, homes);
                     snapped = FindSnapped(targets, clip);
                     break;
 
                 case LayerPart.Start:
-                    vm.Clips.Trim(clip, start: scale.Snap(originalStart + offset, targets));
+                    vm.Clips.Trim(clip, start: scale.Snap(originalStart + offset, targets), trimmed: edited);
                     snapped = targets.Contains(clip.Start) ? clip.Start : null;
                     break;
 
                 case LayerPart.End:
-                    vm.Clips.Trim(clip, end: scale.Snap(originalEnd + offset, targets));
+                    vm.Clips.Trim(clip, end: scale.Snap(originalEnd + offset, targets), trimmed: edited);
                     snapped = targets.Contains(clip.End) ? clip.End : null;
                     break;
             }
@@ -97,7 +101,12 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
             return (result is null ? null : vm.Clips.FindSuitable(result, clip)) ?? originalTrack;
         }
 
-        public void Complete(KeyModifiers modifiers) => Cancel();
+        public void Complete(KeyModifiers modifiers)
+        {
+            // Several clips stay selected only to move them
+            if (!isMoved && vm.Document.Project == project) vm.Clips.SelectOnly(clip);
+            Cancel();
+        }
 
         public void Cancel()
         {
