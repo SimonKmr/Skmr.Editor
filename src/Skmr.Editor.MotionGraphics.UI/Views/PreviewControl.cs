@@ -53,8 +53,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             {
                 image.Draw(new PixelSize(project.Width, project.Height), canvas =>
                 {
-                    videos.Prepare(project);
-                    project.CreateSequence().DrawOn(vm.Playback.CurrentFrame, canvas);
+                    videos.Prepare();
+                    project.CreateSequence(videos.Context).DrawOn(vm.Playback.CurrentFrame, canvas);
 
                     // Like in the exported video, which has no transparency
                     canvas.DrawColor(SKColors.Black, SKBlendMode.DstOver);

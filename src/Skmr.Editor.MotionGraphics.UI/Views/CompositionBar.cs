@@ -34,7 +34,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             list.DropDownClosed += (_, _) => TopLevel.GetTopLevel(this)?.FocusManager?.ClearFocus();
 
             var rename = CreateItem("Rename", StartRename);
-            var delete = CreateItem("Delete", vm.Delete);
+            var delete = CreateItem("Delete", Delete);
             var menu = new MenuFlyout { Items = { rename, CreateItem("Duplicate", vm.Duplicate), delete } };
             var create = Palette.CreateButton("+", "New motion graphic", () =>
             {
@@ -83,6 +83,15 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             var item = new MenuItem { Header = text };
             item.Click += (_, _) => action();
             return item;
+        }
+
+        private async void Delete()
+        {
+            var composition = vm.Current;
+            var count = vm.GetUses(composition).Count();
+            if (count > 0 && await Dialogs.Show((Window)TopLevel.GetTopLevel(this)!, "Delete motion graphic",
+                $"\"{composition.Name}\" is used {(count == 1 ? "once" : $"{count} times")}. It is deleted there as well.", "Delete", "Cancel") != 0) return;
+            if (vm.Current == composition) vm.Delete();
         }
 
         private void StartRename()

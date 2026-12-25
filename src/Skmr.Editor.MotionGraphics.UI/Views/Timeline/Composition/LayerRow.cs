@@ -10,6 +10,7 @@ using Skmr.Editor.UI.Components;
 using Skmr.Editor.UI.Components.Controls;
 using Skmr.Editor.UI.Components.Timeline;
 using System;
+using System.Globalization;
 using System.Linq;
 
 namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Composition
@@ -124,7 +125,14 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Composition
             var bar = GetBar(scale).Translate(new Vector(0, area.Top));
             using (context.PushOpacity(Layer.IsVisible ? 1 : 0.35))
             {
-                context.FillRectangle(isSelected ? Palette.Accent : Palette.Layer, bar, 3);
+                var isGraphic = Layer.Element is Graphic;
+                context.FillRectangle(isGraphic ? isSelected ? Palette.GraphicAccent : Palette.Graphic : isSelected ? Palette.Accent : Palette.Layer, bar, 3);
+                if (Layer.Element is Graphic graphic && bar.Width > 20)
+                {
+                    using var clip = context.PushClip(bar);
+                    var text = new FormattedText(graphic.Composition, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Typeface.Default, 10, isSelected ? Palette.Track : Palette.Text);
+                    context.DrawText(text, new Point(bar.Left + 6, bar.Center.Y - text.Height / 2));
+                }
                 foreach (var frame in Layer.AnimatedProperties.SelectMany(x => x.Keyframes).Select(x => x.Frame).Distinct())
                 {
                     context.DrawEllipse(Palette.Track, null, new Point(scale.ToX(frame), bar.Center.Y), 2, 2);

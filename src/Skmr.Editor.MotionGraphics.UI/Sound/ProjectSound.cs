@@ -3,6 +3,7 @@ using Skmr.Editor.MotionGraphics.Elements;
 using Skmr.Editor.MotionGraphics.UI.Models;
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 
 namespace Skmr.Editor.MotionGraphics.UI.Sound
@@ -16,32 +17,53 @@ namespace Skmr.Editor.MotionGraphics.UI.Sound
         public static IReadOnlyList<AudioClip> CreateClips(Project project)
         {
             var result = new List<AudioClip>();
-            foreach (var layer in project.Layers)
-            {
-                if (!layer.IsVisible || layer.Element is not Video { VideoPath.Length: > 0 } video) continue;
-
-                // Outside of the composition nothing is audible
-                var first = Math.Max(0, layer.Start);
-                var end = Math.Min(project.Length, layer.End);
-                if (first >= end) continue;
-
-                var volume = layer.AnimatedProperties.First(x => x.Name == nameof(Video.Volume));
-                var values = Enumerable.Range(first, volume.IsAnimated ? end - first : 1)
-                    .Select(x => (float)Math.Max(0, volume.GetValue(x)[0] / 100)).ToArray();
-                if (values.All(x => x == 0)) continue;
-
-                var start = ToSamples(project, first);
-                var videoStart = video.VideoStart + (first - layer.Start) / (double)project.Fps;
-                result.Add(new AudioClip(video.VideoPath)
-                {
-                    Start = start,
-                    Length = ToSamples(project, end) - start,
-                    SourceStart = (long)Math.Round(videoStart * AudioMixer.SampleRate),
-                    Volume = values,
-                    VolumeInterval = AudioMixer.SampleRate / (double)project.Fps,
-                });
-            }
+            AddClips(result, project, project.GetLayers(project.Current, project.Content), [project.Current], 0, 0, project.Length);
             return result;
+        }
+
+        /// <param name="parents">The composition of the layers, and the ones that contain it</param>
+        /// <param name="offset">Frame of the project at which the composition of the layers begins</param>
+        /// <param name="first">First audible frame of the project</param>
+        /// <param name="end">First frame that is not audible anymore</param>
+        private static void AddClips(List<AudioClip> result, Project project, IEnumerable<Layer> layers, ImmutableStack<Composition> parents, int offset, int first, int end)
+        {
+            foreach (var layer in layers)
+            {
+                if (!layer.IsVisible) continue;
+                var layerFirst = Math.Max(first, offset + layer.Start);
+                var layerEnd = Math.Min(end, offset + layer.End);
+                if (layerFirst >= layerEnd) continue;
+
+                if (layer.Element is Video { VideoPath.Length: > 0 } video)
+                {
+                    var volume = layer.AnimatedProperties.First(x => x.Name == nameof(Video.Volume));
+                    AddClip(result, project, layer, video.VideoPath, video.VideoStart, volume, offset, layerFirst, layerEnd);
+                }
+                else if (layer.Element is Graphic graphic)
+                {
+                    graphic.Context = graphic.Context with { Parents = parents };
+                    if (graphic.Source is not Composition source) continue;
+                    var begin = offset + layer.Start - graphic.SourceFrame;
+                    AddClips(result, project, graphic.GetLayers(), parents.Push(source), begin, Math.Max(layerFirst, begin), Math.Min(layerEnd, begin + source.Length));
+                }
+            }
+        }
+
+        private static void AddClip(List<AudioClip> result, Project project, Layer layer, string path, float sourceStart, AnimatedProperty volume, int offset, int first, int end)
+        {
+            var values = Enumerable.Range(first - offset, volume.IsAnimated ? end - first : 1)
+                .Select(x => (float)Math.Max(0, volume.GetValue(x)[0] / 100)).ToArray();
+            if (values.All(x => x == 0)) return;
+
+            var start = ToSamples(project, first);
+            result.Add(new AudioClip(path)
+            {
+                Start = start,
+                Length = ToSamples(project, end) - start,
+                SourceStart = (long)Math.Round((sourceStart + (first - offset - layer.Start) / (double)project.Fps) * AudioMixer.SampleRate),
+                Volume = values,
+                VolumeInterval = AudioMixer.SampleRate / (double)project.Fps,
+            });
         }
     }
 }

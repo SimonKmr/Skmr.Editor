@@ -88,6 +88,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
                 TileSize = Integer(60),
                 CrossSize = Integer(6),
             },
+            [nameof(Graphic)] = (w, h) => new Graphic(),
             [nameof(DotMap)] = (w, h) => new DotMap
             {
                 Map = new ProcedualAttribute<AMap> { Generator = x => Perlin.CreateNoiseMap(w, h, 256, x / 200) },
@@ -99,7 +100,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
             },
         };
 
-        public static IReadOnlyList<string> Names { get; } = elements.Keys.ToArray();
+        /// <summary>The ones that show something without choosing a composition</summary>
+        public static IReadOnlyList<string> Names { get; } = elements.Keys.Except([nameof(Graphic)]).ToArray();
 
         public static IElement Create(string name, int width, int height)
         {

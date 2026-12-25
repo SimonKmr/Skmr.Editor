@@ -17,6 +17,9 @@ namespace Skmr.Editor.UI.Components
         public static IBrush Accent { get; } = Create(0x78, 0x96, 0xF0);
         public static IBrush Keyframe { get; } = Create(0xA0, 0xA0, 0xB0);
         public static IBrush Layer { get; } = Create(0x3C, 0x48, 0x70);
+        /// <summary>A composition in another one</summary>
+        public static IBrush Graphic { get; } = Create(0x3F, 0x6B, 0x5C);
+        public static IBrush GraphicAccent { get; } = Create(0x78, 0xC8, 0xA8);
         public static IBrush Graph { get; } = new ImmutableSolidColorBrush(new Color(60, 0x78, 0x96, 0xF0));
         public static IBrush Error { get; } = Create(0xF0, 0x80, 0x80);
 

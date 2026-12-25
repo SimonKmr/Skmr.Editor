@@ -1,5 +1,6 @@
 ﻿using Skmr.Editor.MotionGraphics.UI.Models;
 using System;
+using System.Linq;
 
 namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 {
@@ -84,6 +85,13 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         {
             Open(Area.MotionGraphics);
             Layers.Add(type);
+        }
+
+        /// <summary>Uses another composition in the edited one.</summary>
+        public void AddGraphic(string name)
+        {
+            Document.CompleteInput();
+            if (Compositions.Insertable.FirstOrDefault(x => x.Name == name) is Composition composition) Layers.AddGraphic(composition, Playback.CurrentFrame);
         }
     }
 }

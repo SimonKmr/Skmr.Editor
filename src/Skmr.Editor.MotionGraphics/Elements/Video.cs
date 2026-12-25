@@ -11,7 +11,7 @@ namespace Skmr.Editor.MotionGraphics.Elements
     /// Shows a video. <see cref="OpenSource"/> has to be set, because this library does not decode videos itself.
     /// </summary>
     [JsonObject(MemberSerialization.OptIn)]
-    public class Video : IElement
+    public class Video : ITimedElement
     {
         private Func<string, IVideoSource>? openSource;
         private IVideoSource? source;
@@ -21,6 +21,8 @@ namespace Skmr.Editor.MotionGraphics.Elements
 
         /// <summary>Time in the video at <see cref="FirstFrame"/>, in seconds</summary>
         [JsonProperty] public float VideoStart { get; set; }
+
+        float ITimedElement.SourceStart { get => VideoStart; set => VideoStart = value; }
 
         [JsonProperty] public IAttribute<Vec2D> Position { get; set; }
 

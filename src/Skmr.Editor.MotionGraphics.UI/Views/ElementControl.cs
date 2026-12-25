@@ -6,6 +6,7 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using SkiaSharp;
 using Skmr.Editor.Data.Colors;
+using Skmr.Editor.MotionGraphics.Elements;
 using Skmr.Editor.MotionGraphics.UI.Models;
 using Skmr.Editor.MotionGraphics.UI.ViewModels;
 using Skmr.Editor.MotionGraphics.UI.Views.Element;
@@ -63,10 +64,16 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 {
                     case AnimatedProperty animated: AddAnimated(shown, animated); break;
                     case ListProperty list: AddList(shown, list); break;
+                    case SettingProperty { Name: nameof(Graphic.Text) } when !IsUsed(shown, TemplateContent.TextPlaceholder): break;
+                    case SettingProperty { Name: nameof(Graphic.Picture) } when !IsUsed(shown, TemplateContent.PicturePlaceholder): break;
                     case SettingProperty setting: AddRow(setting.Name, CreateSetting(shown, setting)); break;
                 }
             }
         }
+
+        // A graphic only shows the content for which there is a place in its composition
+        private bool IsUsed(Layer layer, string placeholder) => layer.Element is not Graphic graphic
+            || vm.Document.Project.FindTemplate(graphic.Composition) is Composition composition && TemplateContent.IsUsed(composition, placeholder);
 
         private void AddRow(string name, Control editor) => panel.Children.Add(new PropertyRow(name, editor) { Margin = new(4, 0) });
 
@@ -131,7 +138,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
 
             if (type == typeof(float))
             {
-                var box = new NumberBox { Width = 60, Minimum = 0, Step = setting.Name == "VideoStart" ? 0.05 : 1, Value = System.Convert.ToDouble(setting.Value) };
+                var box = new NumberBox { Width = 60, Minimum = 0, Step = setting.Name is nameof(Video.VideoStart) or nameof(Graphic.GraphicStart) ? 0.05 : 1, Value = System.Convert.ToDouble(setting.Value) };
                 box.ValueChanged += x => Set((float)x);
                 box.Completed += vm.Document.Commit;
 
@@ -149,9 +156,30 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 return box;
             }
 
+            if (layer.Element is Graphic graphic && setting.Name == nameof(Graphic.Composition)) return CreateCompositionList(graphic, SetAndCommit);
             if (setting.Name == "Font") return CreateFontList(setting, SetAndCommit);
 
             return CreateText(layer, setting, Set);
+        }
+
+        private Control CreateCompositionList(Graphic graphic, Action<object?> set)
+        {
+            var box = Palette.CreateComboBox();
+            // The current one can be missing in a damaged project
+            box.ItemsSource = vm.Compositions.Insertable.Select(x => x.Name).Append(graphic.Composition).Distinct().ToArray();
+            box.SelectedItem = graphic.Composition;
+            box.SelectionChanged += (_, _) =>
+            {
+                set(box.SelectedItem);
+                // Another one can have other placeholders
+                vm.Document.Notify(Change.Structure);
+            };
+            var edit = Palette.CreateButton("Edit", "Opens it, changes apply everywhere it is used", () =>
+            {
+                if (graphic.Source is Composition source) vm.EditTemplate(source, new TemplateContent(graphic.Text, graphic.Picture));
+            });
+            edit.Background = Palette.Item;
+            return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { edit, box } };
         }
 
         // The dialog for files shows nothing in the font folder of Windows, therefore installed fonts are listed here
@@ -175,7 +203,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
 
         private Control CreateText(Layer layer, SettingProperty setting, Action<object?> set)
         {
-            var isFile = setting.Name is "FontFile" or "ImagePath" or "VideoPath";
+            var isFile = setting.Name is "FontFile" or "ImagePath" or "VideoPath" or nameof(Graphic.Picture);
             var box = new TextBox
             {
                 Text = setting.Value as string,
@@ -217,7 +245,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             {
                 var filter = setting.Name switch
                 {
-                    "ImagePath" => new FilePickerFileType("Images") { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp", "*.gif"] },
+                    "ImagePath" or nameof(Graphic.Picture) => new FilePickerFileType("Images") { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp", "*.gif"] },
                     "VideoPath" => FileTypes.Videos,
                     _ => new FilePickerFileType("Fonts") { Patterns = ["*.ttf", "*.otf", "*.ttc"] },
                 };
