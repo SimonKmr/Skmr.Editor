@@ -26,7 +26,7 @@ namespace Skmr.Editor.App.Views.Director
         public int PositionsPerSecond => Project.Fps;
         public int Position => vm.Playback.CurrentFrame;
         public IReadOnlyList<ITimelineRow> Rows { get; private set; } = [];
-        public IEnumerable<int> SnapPositions => Project.Main.Layers.SelectMany(x => new[] { x.Start, x.End });
+        public IEnumerable<int> SnapPositions => Project.Main.Layers.SelectMany(vm.Clips.GetClipSnapFrames);
 
         public event Action<TimelineChange>? Changed;
 

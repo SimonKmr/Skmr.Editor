@@ -2,10 +2,13 @@
 using Skmr.Editor.App.Models;
 using Skmr.Editor.App.ViewModels;
 using Skmr.Editor.App.Views.Files;
+using Skmr.Editor.App.Views.Timeline.Notes;
+using Skmr.Editor.Data.Notes;
 using Skmr.Editor.UI.Components.Explorer;
 using Skmr.Editor.UI.Components.Timeline;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 
 namespace Skmr.Editor.App.Views.Explorer
@@ -23,7 +26,10 @@ namespace Skmr.Editor.App.Views.Explorer
         public IReadOnlyList<IExplorerSection> Sections => sections;
         public string? Hint => vm.Explorer.Items.All(x => x.Kind == ExplorerKind.MotionGraphics) ? "Videos, sounds and pictures appear here after they were added in Files." : null;
 
+        public IReadOnlyList<string> Tags => vm.Notes.GetTags(vm.Explorer.Items.Where(x => x.Kind != ExplorerKind.MotionGraphics).Select(x => x.Source));
+
         public event Action? Changed;
+        public event Action? TagsChanged;
         public event Action? DetailsChanged;
         public event Action? SelectionChanged;
 
@@ -42,7 +48,9 @@ namespace Skmr.Editor.App.Views.Explorer
             {
                 foreach (var section in sections) section.Update();
                 Changed?.Invoke();
+                TagsChanged?.Invoke();
             };
+            vm.Notes.Changed += () => TagsChanged?.Invoke();
             vm.Explorer.Loaded += () => DetailsChanged?.Invoke();
         }
 
@@ -80,6 +88,12 @@ namespace Skmr.Editor.App.Views.Explorer
             public string Name => Item.Name;
             public bool HasPicture => true;
 
+            private FileNotes Notes => Item.Kind == ExplorerKind.MotionGraphics ? FileNotes.Empty : Main.Notes.Get(Item.Source);
+            public IReadOnlyList<string> Tags => Notes.Tags;
+
+            // With the markers that are visible in it
+            public IReadOnlyList<string> Keywords => [Path.GetFileName(Item.Source), .. Notes.Times.Where(x => !x.IsSegment && (Item.Segment is null || x.Start >= Item.Segment.Start && x.Start < Item.Segment.End)).Select(x => x.Name)];
+
             private Composition? Graphic => Item.Kind == ExplorerKind.MotionGraphics ? Main.Document.Project.FindTemplate(Item.Source) : null;
 
             public IReadOnlyList<ExplorerCommand> Commands => Item.Kind != ExplorerKind.MotionGraphics ? [new("Add at playhead", null, Open)] :
@@ -94,14 +108,17 @@ namespace Skmr.Editor.App.Views.Explorer
             public ExplorerDetails GetDetails()
             {
                 var file = Main.Explorer.GetFile(Item);
+                var title = Item.Segment is null ? Name : $"{Name}\n{Path.GetFileName(Item.Source)}, {NoteTexts.GetTime(Item.Segment)}{(Item.Segment.Text == "" ? "" : "\n" + Item.Segment.Text)}";
+                (double, double)? range = Item.Segment is { End: TimeSpan end } segment ? (segment.Start.TotalSeconds, end.TotalSeconds) : null;
                 return new(
-                    Item.Kind != ExplorerKind.Audio ? Main.Explorer.GetPicture(Item) : file?.Waveform is { } waveform ? new WaveformImage(waveform) : null,
+                    Item.Kind != ExplorerKind.Audio ? Main.Explorer.GetPicture(Item) : file?.Waveform is { } waveform ? new WaveformImage(waveform, range: range) : null,
                     Length: Main.Explorer.GetDuration(Item) is TimeSpan time ? VideoTexts.GetDuration(time) : null,
                     HasProblem: file?.Error is not null,
-                    ToolTip: file?.Error is string error ? $"{Name}: {error}" : $"{Name}\nDrag it to a track, or double click to add it at the playhead");
+                    ToolTip: file?.Error is string error ? $"{title}\n{error}" : $"{title}\nDrag it to a track, or double click to add it at the playhead",
+                    Mark: Item.Segment is null ? null : NoteColors.Get(Item.Segment.Color));
             }
 
-            private Layer? CreateClip() => Item.Kind != ExplorerKind.MotionGraphics ? Main.Clips.Create(Item.Source) : Graphic is { } graphic ? Main.Clips.Create(graphic) : null;
+            private Layer? CreateClip() => Item.Kind != ExplorerKind.MotionGraphics ? Main.Clips.Create(Item.Source, Item.Segment) : Graphic is { } graphic ? Main.Clips.Create(graphic) : null;
 
             public void Open()
             {

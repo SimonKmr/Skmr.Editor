@@ -3,7 +3,6 @@ using Avalonia.Platform.Storage;
 using Skmr.Editor.App.Files;
 using Skmr.Editor.App.ViewModels;
 using Skmr.Editor.App.Views.Explorer;
-using Skmr.Editor.Data.Notes;
 using Skmr.Editor.UI.Components.Explorer;
 using System;
 using System.Collections.Generic;
@@ -71,8 +70,7 @@ namespace Skmr.Editor.App.Views.Files
 
         private void UpdateTags()
         {
-            Tags = [.. vm.ProjectFiles.Concat(vm.Folder?.Files ?? []).Select(x => x.Path).Distinct(FilesViewModel.PathComparer).SelectMany(x => notes.Get(x).Tags)
-                .GroupBy(x => x, FileNotes.NameComparer).OrderByDescending(x => x.Count()).ThenBy(x => x.Key, FileNotes.NameComparer).Select(x => x.Key)];
+            Tags = notes.GetTags(vm.ProjectFiles.Concat(vm.Folder?.Files ?? []).Select(x => x.Path));
             TagsChanged?.Invoke();
         }
 
@@ -170,6 +168,7 @@ namespace Skmr.Editor.App.Views.Files
             public ExplorerCategory? Category => ExplorerCategories.Get(File.Kind);
 
             public IReadOnlyList<string> Tags => Notes.Get(File.Path).Tags;
+            public IReadOnlyList<string> Keywords => [.. Notes.Get(File.Path).Times.Select(x => x.Name)];
 
             // The videos of a folder are not loaded
             public bool HasPicture => IsInProject && File.Kind == FileKind.Video;

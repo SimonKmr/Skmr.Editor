@@ -103,6 +103,6 @@ namespace Skmr.Editor.UI.Components.Explorer
         /// <param name="item">Not a folder</param>
         public bool Matches(IExplorerItem item)
             => (Category is null || item.Category == Category) && (ItemTag is null || item.Tags.Contains(ItemTag, StringComparer.CurrentCultureIgnoreCase))
-                && (item.Name.Contains(Text, StringComparison.CurrentCultureIgnoreCase) || item.Tags.Any(x => x.Contains(Text, StringComparison.CurrentCultureIgnoreCase)));
+                && (item.Name.Contains(Text, StringComparison.CurrentCultureIgnoreCase) || item.Tags.Concat(item.Keywords).Any(x => x.Contains(Text, StringComparison.CurrentCultureIgnoreCase)));
     }
 }

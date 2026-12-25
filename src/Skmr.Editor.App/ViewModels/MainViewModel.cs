@@ -81,10 +81,10 @@ namespace Skmr.Editor.App.ViewModels
             Timeline = new(Document, Playback);
             Keyframes = new(Document, Playback, Layers, Timeline);
             Media = new(Document);
-            Clips = new(Document, Layers, Playback, Media, Blocks);
-            Explorer = new(Document, Files, Media, Blocks);
+            Clips = new(Document, Layers, Playback, Media, Blocks, Notes);
+            Explorer = new(Document, Files, Media, Blocks, Notes);
             Soundbooth = new(Document, Blocks, Media, microphones ?? new WindowsMicrophones(), cameras ?? new WindowsCameras());
-            Director = new(Document, Blocks, Files, Media, Videos);
+            Director = new(Document, Blocks, Files, Media, Videos, Notes);
             Export = new(Document);
             RenderCache = new(Document, Compositions, Playback, Export);
 

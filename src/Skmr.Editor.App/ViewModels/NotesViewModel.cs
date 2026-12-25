@@ -88,6 +88,9 @@ namespace Skmr.Editor.App.ViewModels
         /// <summary>All tags of the project and the folder, the most frequent ones first</summary>
         public IReadOnlyList<string> AllTags => GetNames(known.Values.SelectMany(x => x.Tags));
 
+        /// <returns>The tags of these files, the most frequent ones first</returns>
+        public IReadOnlyList<string> GetTags(IEnumerable<string> paths) => GetNames(paths.Distinct(FilesViewModel.PathComparer).SelectMany(x => Get(x).Tags));
+
         /// <summary>The names of all markers or segments, the most frequent ones first</summary>
         public IReadOnlyList<string> GetAllNames(bool isSegment) => GetNames(known.Values.SelectMany(x => x.Times).Where(x => x.IsSegment == isSegment).Select(x => x.Name));
 

@@ -5,6 +5,7 @@ using Skmr.Editor.Engine.Video;
 using Skmr.Editor.App.Files;
 using Skmr.Editor.App.Sound;
 using Skmr.Editor.App.Videos;
+using Skmr.Editor.Data.Notes;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -210,6 +211,17 @@ namespace Skmr.Editor.App.ViewModels
             if (waiting.Count > MaximumWaiting) waiting.RemoveAt(0);
             if (!isLoadingFrames) _ = LoadFrames();
             return file.Picture;
+        }
+
+        // Shorter differences can not be seen in the small pictures
+        private const long SegmentStep = 500;
+
+        /// <returns>The beginning of the segment, see <see cref="GetFrame(MediaFile, long, long)"/></returns>
+        public Bitmap? GetFrame(MediaFile file, TimeNote segment)
+        {
+            // Not the picture before a cut
+            var time = (long)Math.Ceiling(segment.Start.TotalMilliseconds / SegmentStep) * SegmentStep;
+            return GetFrame(file, time < segment.End?.TotalMilliseconds ? time : (long)segment.Start.TotalMilliseconds, time < segment.End?.TotalMilliseconds ? SegmentStep : 1);
         }
 
         private async Task LoadFrames()

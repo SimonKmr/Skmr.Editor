@@ -231,7 +231,7 @@ namespace Skmr.Editor.App.Views.Timeline.Notes
     internal class MarkerRow(NotesViewModel vm, ITimeline timeline)
         : NoteRow(vm, timeline, "Markers", "Marks the time of the playhead (M)")
     {
-        private const double FlagWidth = 11;
+        public const double FlagWidth = 11;
 
         public override double Height => 26;
         protected override bool IsSegment => false;

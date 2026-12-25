@@ -63,11 +63,11 @@ namespace Skmr.Editor.App.ViewModels
         /// <summary>The example or its selected clip changed</summary>
         public event Action? ExampleChanged;
 
-        public DirectorViewModel(DocumentViewModel document, ScriptBlocksViewModel blocks, FilesViewModel files, MediaViewModel media, VideosViewModel videos)
+        public DirectorViewModel(DocumentViewModel document, ScriptBlocksViewModel blocks, FilesViewModel files, MediaViewModel media, VideosViewModel videos, NotesViewModel notes)
         {
             (this.document, this.blocks, this.files, this.media, this.videos) = (document, blocks, files, media, videos);
             Playback = new(Example);
-            Clips = new(Example, new LayersViewModel(Example), Playback, media, blocks);
+            Clips = new(Example, new LayersViewModel(Example), Playback, media, blocks, notes);
             Pictures = new(document);
             Rules = new(document, videos);
             update = new DispatcherTimer(TimeSpan.FromMilliseconds(UpdateDelay), DispatcherPriority.Background, (_, _) => UpdateExample());
