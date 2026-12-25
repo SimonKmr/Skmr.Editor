@@ -15,7 +15,7 @@
         public void Scan(IProgress<double>? progress = null, CancellationToken cancellation = default)
         {
             using var reader = new VideoReader(file);
-            var next = TimeSpan.Zero;
+            var (last, next) = (TimeSpan.Zero, TimeSpan.Zero);
 
             for (int i = 0; i < file.FrameCount; i++)
             {
@@ -23,6 +23,7 @@
                 if (time < next) continue;
 
                 cancellation.ThrowIfCancellationRequested();
+                if (i > 0) RepeatUntil(i - 1, time);
                 if (!reader.TryRead(i, out var picture)) break;
 
                 // Damaged frames are left out
@@ -31,12 +32,29 @@
 
                 var image = picture.ToFrame(file.ColorFormat);
                 foreach (var processor in Processors) processor.Process(image, time);
+                last = time;
 
                 // Along a fixed grid, so that rounded times do not add up
                 if (Interval > TimeSpan.Zero) next = Interval * (Math.Floor((time + VideoFile.TimeTolerance) / Interval) + 1) - VideoFile.TimeTolerance;
                 progress?.Report((i + 1) / (double)file.FrameCount);
             }
+            RepeatUntil(file.FrameCount - 1, file.Duration);
             progress?.Report(1);
+
+            // Files with a variable frame rate, such as recordings of a screen, do not contain pictures while nothing changes.
+            // What is visible is then passed on again, otherwise nobody would know that it stands still.
+            void RepeatUntil(int index, TimeSpan end)
+            {
+                if (Interval <= TimeSpan.Zero || end - last < 2 * Interval - VideoFile.TimeTolerance) return;
+                if (!reader.TryRead(index, out var picture) || reader.CurrentIndex != index) return;
+
+                var image = picture.ToFrame(file.ColorFormat);
+                for (var time = next + VideoFile.TimeTolerance; time <= end - Interval; time += Interval)
+                {
+                    cancellation.ThrowIfCancellationRequested();
+                    foreach (var processor in Processors) processor.Process(image, time);
+                }
+            }
         }
     }
 }
