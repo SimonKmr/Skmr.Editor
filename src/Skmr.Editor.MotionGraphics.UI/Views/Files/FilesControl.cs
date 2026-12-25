@@ -6,6 +6,7 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Skmr.Editor.MotionGraphics.UI.ViewModels;
 using Skmr.Editor.UI.Components;
+using Skmr.Editor.UI.Components.Explorer;
 using System;
 using System.Linq;
 
@@ -15,13 +16,13 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
     internal class FilesControl : UserControl
     {
         private readonly FilesViewModel vm;
-        private readonly FileList list;
+        private readonly ExplorerView list;
         private readonly IFilePage[] pages;
 
         public FilesControl(MainViewModel main)
         {
             vm = main.Files;
-            list = new FileList(vm, main.Videos);
+            list = new ExplorerView(new FileExplorer(vm, main.Videos, this), ExplorerLayout.Rows);
             pages = [new ScriptPage(main), new VideoPage(vm, main.Videos), new AudioPage(vm, main.Sounds), new PicturePage(vm)];
 
             var hint = new TextBlock
@@ -80,7 +81,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
         {
             if (vm.Opened is not { } file) return null;
             if (list.IsFolderFocused && key is (Key.Left or Key.Right or Key.Home or Key.End)) return null;
-            if (key == Key.Delete) return vm.IsInProject(file) && list.IsOpenedSelected ? () => vm.Remove(file) : null;
+            if (key == Key.Delete) return vm.IsInProject(file) && list.IsSelectionVisible ? () => vm.Remove(file) : null;
             return pages.FirstOrDefault(x => x.Kind == file.Kind)?.GetCommand(key, isShift);
         }
     }
