@@ -81,6 +81,8 @@ pub struct SliceDecoder<'a> {
     /// Whether the left and upper border of the CTU are filtered
     filter_border: [bool; 2],
     pub qp: i32,
+    /// QP of the coding block before
+    last_qp: i32,
     /// QP for the chroma components, including the offset for the bit depth
     pub chroma_qp: [i32; 2],
     /// Prediction for the current group
@@ -109,6 +111,7 @@ pub fn decode(job: &Job, index: usize, work: &mut Work, carry: &mut Carry) -> Re
     }
     let is_low_delay = segment.lists.iter().flatten().all(|&id| job.references[id as usize].picture.poc <= job.picture.poc);
     let (sps, pps) = (&*params.sps, &*params.pps);
+    let last_qp = if is_continued { carry.qp } else { header.qp };
     let mut decoder = SliceDecoder {
         job,
         sps,
@@ -124,7 +127,8 @@ pub fn decode(job: &Job, index: usize, work: &mut Work, carry: &mut Carry) -> Re
         ctb_y: 0,
         neighbours: [false; 4],
         filter_border: [false; 2],
-        qp: if is_continued { carry.qp } else { header.qp },
+        qp: last_qp,
+        last_qp,
         chroma_qp: [0; 2],
         qp_base: 0,
         is_qp_coded: false,
@@ -132,7 +136,7 @@ pub fn decode(job: &Job, index: usize, work: &mut Work, carry: &mut Carry) -> Re
         buffers: Buffers::new(),
     };
     let end = decoder.segment(index, &fresh, carry)?;
-    carry.qp = decoder.qp;
+    carry.qp = decoder.last_qp;
     carry.segment_end = Some(decoder.cabac.contexts);
     carry.last = Some((index, end));
     Ok(())
@@ -161,7 +165,7 @@ impl SliceDecoder<'_> {
                 // The state is only taken from the row above if the CTU above right can be used.
                 let saved = if !place.is_tile_start && self.neighbours[2] { carry.wavefront.as_ref() } else { None };
                 self.cabac.contexts = saved.unwrap_or(fresh).clone();
-                self.qp = self.header.qp;
+                self.last_qp = self.header.qp;
             }
             is_first = false;
 
@@ -332,8 +336,8 @@ impl SliceDecoder<'_> {
         self.is_qp_coded = false;
         let shift = self.sps.log2_min_cb;
         let index = (y >> shift) * self.work.blocks + (x >> shift);
-        let left = if x > self.ctb_x { self.work.qp[index - 1] as i32 } else { self.qp };
-        let above = if y > self.ctb_y { self.work.qp[index - self.work.blocks] as i32 } else { self.qp };
+        let left = if x > self.ctb_x { self.work.qp[index - 1] as i32 } else { self.last_qp };
+        let above = if y > self.ctb_y { self.work.qp[index - self.work.blocks] as i32 } else { self.last_qp };
         self.qp_base = (left + above + 1) >> 1;
         self.set_qp(self.qp_base);
     }
@@ -420,6 +424,7 @@ impl SliceDecoder<'_> {
                 self.transform_tree(&block);
             }
         }
+        self.last_qp = self.qp;
         // The last change of QP inside of the block is valid for all of it.
         let shift = log2 - self.sps.log2_min_cb;
         let index = (y >> self.sps.log2_min_cb) * self.work.blocks + (x >> self.sps.log2_min_cb);
