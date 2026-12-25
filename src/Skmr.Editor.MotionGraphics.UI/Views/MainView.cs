@@ -1,4 +1,5 @@
 ﻿using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
@@ -25,6 +26,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
     internal class MainView : UserControl
     {
         private static readonly FilePickerFileType projectFileType = new("Motion Graphics project") { Patterns = ["*.skmg"] };
+
+        private const double MinimumTimelineHeight = 180;
 
         private readonly MainViewModel vm;
         private readonly FilesControl files;
@@ -73,9 +76,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             var clip = new ElementControl(vm, isClip: true) { Width = 340, Margin = new(1, 0, 0, 0) }.Row(2).Col(4);
             var easing = new EasingControl(vm) { Width = 270, Margin = new(1, 0, 0, 0) }.Row(2).Col(4);
             var preview = new PreviewControl(vm.Document, vm.Playback, vm.RenderCache).Row(2).Col(3);
-            var areaBar = new AreaBar(vm, areas).Row(2).Col(0);
+            var areaMenu = new AreaBar(vm, areas);
+            var areaBar = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Background = Palette.Background, Content = areaMenu }.Row(2).Col(0);
             Background = Palette.Border;
-            Content = new Grid
+            var grid = new Grid
             {
                 ColumnDefinitions = new ColumnDefinitions("68,Auto,1,*,Auto"),
                 RowDefinitions = new RowDefinitions("32,1,*,4,334"),
@@ -93,6 +97,13 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                     areaBar,
                 },
             };
+
+            Content = grid;
+
+            // In low windows the timeline becomes smaller before it covers the areas
+            void UpdateHeight() => grid.RowDefinitions[4].MaxHeight = Math.Max(MinimumTimelineHeight, grid.Bounds.Height - grid.RowDefinitions.Take(4).Where(x => x.Height.IsAbsolute).Sum(x => x.Height.Value) - areaMenu.DesiredSize.Height);
+            grid.SizeChanged += (_, _) => UpdateHeight();
+            areaMenu.SizeChanged += (_, _) => UpdateHeight();
 
             void UpdateArea()
             {
@@ -285,8 +296,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             {
                 Key.Space => vm.Playback.TogglePlaying,
                 Key.S when vm.Compositions.IsVideo => vm.Clips.Split,
-                Key.V when vm.Compositions.IsVideo => () => vm.Clips.Use(ClipTool.Select),
-                Key.E when vm.Compositions.IsVideo => () => vm.Clips.Use(ClipTool.Edit),
+                Key.V when !isAlt && vm.Compositions.IsVideo => () => vm.Clips.Use(ClipTool.Select),
+                Key.E when !isAlt && vm.Compositions.IsVideo => () => vm.Clips.Use(ClipTool.Edit),
                 Key.Left when isAlt => () => Nudge(-step),
                 Key.Right when isAlt => () => Nudge(step),
                 Key.Left or Key.PageUp => () => vm.Playback.GoTo(vm.Playback.CurrentFrame - step),
