@@ -90,6 +90,12 @@ namespace Skmr.Editor.UI.Components.Explorer
         /// <summary>The context menu, it is asked once</summary>
         IReadOnlyList<ExplorerCommand> Commands => [];
 
+        /// <summary>A row has a check box if it is not null. It is asked again after <see cref="IExplorer.DetailsChanged"/>.</summary>
+        bool? IsChecked => null;
+
+        /// <summary>The user clicked on the check box.</summary>
+        void Check(bool isChecked) { }
+
         /// <summary>The user made a double click.</summary>
         void Open() { }
 
@@ -102,7 +108,8 @@ namespace Skmr.Editor.UI.Components.Explorer
     /// <param name="State">Below the name in a row</param>
     /// <param name="Progress">From 0 to 1, null if nothing is running</param>
     /// <param name="HasProblem">The item is marked, the tool tip or the state should contain the reason</param>
-    public record ExplorerDetails(IImage? Picture = null, string? Length = null, string? State = null, double? Progress = null, bool HasProblem = false, string? ToolTip = null);
+    /// <param name="Command">Button at the right side of a row</param>
+    public record ExplorerDetails(IImage? Picture = null, string? Length = null, string? State = null, double? Progress = null, bool HasProblem = false, string? ToolTip = null, ExplorerCommand? Command = null);
 
     /// <summary>An item that is being dragged out of the explorer</summary>
     public interface IExplorerDrag

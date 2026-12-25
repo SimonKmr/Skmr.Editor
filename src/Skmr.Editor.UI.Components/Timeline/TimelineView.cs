@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Markup.Declarative;
 using Skmr.Editor.UI.Components.Controls;
+using System;
 
 namespace Skmr.Editor.UI.Components.Timeline
 {
@@ -24,6 +25,16 @@ namespace Skmr.Editor.UI.Components.Timeline
         private readonly ScrollBar scrollBar;
         private readonly ScrollViewer rows;
         private bool isUpdating;
+
+        /// <summary>Height of the ruler, and of the bar below the rows</summary>
+        public const double RulerHeight = 26;
+        public const double BarHeight = 28;
+
+        /// <summary>It was scrolled, zoomed or resized</summary>
+        public event Action? ScaleChanged;
+
+        /// <returns>Relative to this control, the headers can cover it</returns>
+        public double GetX(double position) => headerWidth + scale.ToX(position);
 
         /// <param name="buttons">Shown below the headers</param>
         public TimelineView(ITimeline timeline, double headerWidth, params Control[] buttons)
@@ -85,7 +96,7 @@ namespace Skmr.Editor.UI.Components.Timeline
             Background = Palette.Background;
             Content = new Grid
             {
-                RowDefinitions = new RowDefinitions("26,*,28"),
+                RowDefinitions = new RowDefinitions($"{RulerHeight},*,{BarHeight}"),
                 Children =
                 {
                     CreateGrid().With(time.Col(0), ruler.Col(1)).Row(0),
@@ -155,6 +166,7 @@ namespace Skmr.Editor.UI.Components.Timeline
 
             ruler.InvalidateVisual();
             track.InvalidateVisual();
+            ScaleChanged?.Invoke();
         }
     }
 }

@@ -15,7 +15,7 @@ using System.Linq;
 
 namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
 {
-    /// <summary>Chooses which script is recorded, it becomes the one of the project.</summary>
+    /// <summary>Chooses which script is recorded and directed, it becomes the one of the project.</summary>
     internal class ScriptBox : UserControl
     {
         /// <param name="File">null for the script that was written in the project, and to open a folder</param>
@@ -52,13 +52,14 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
             };
             list.DropDownClosed += (_, _) => TopLevel.GetTopLevel(this)?.FocusManager?.ClearFocus();
             vm.Soundbooth.Changed += Update;
+            vm.Director.Changed += Update;
             vm.Files.FolderChanged += UpdateVisible;
             Update();
         }
 
         private void UpdateVisible()
         {
-            if (vm.OpenArea == Area.Soundbooth) Update();
+            if (IsEffectivelyVisible) Update();
         }
 
         private void Update()
@@ -103,7 +104,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
             var folders = await TopLevel.GetTopLevel(this)!.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Open folder" });
             if (folders.Count == 0 || folders[0].TryGetLocalPath() is not string path) return;
             await vm.Files.OpenFolder(path);
-            if (vm.OpenArea == Area.Soundbooth && !vm.Soundbooth.IsRecording) Dispatcher.UIThread.Post(() => list.IsDropDownOpen = true, DispatcherPriority.Background);
+            if (IsEffectivelyVisible && !vm.Soundbooth.IsRecording) Dispatcher.UIThread.Post(() => list.IsDropDownOpen = true, DispatcherPriority.Background);
         }
     }
 }
