@@ -296,16 +296,16 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         }
 
         /// <param name="videoTrack">Where the picture is</param>
-        /// <returns>The first one that is free during the clip, null if a new one is needed</returns>
+        /// <returns>The first audible one that is free during the clip, null if a new one is needed</returns>
         public VideoTrack? FindSoundTrack(Layer clip, VideoTrack? videoTrack)
         {
             bool IsOverlapping(Layer other) => other != clip && other.End > clip.Start && other.Start < clip.End;
 
             // The sounds fade together with the pictures
             var groups = videoTrack is null ? [] : GetClips(videoTrack).Where(IsOverlapping).Select(x => x.Group).Where(x => x != 0).ToArray();
-            var fading = Tracks.FirstOrDefault(x => x.IsAudio && GetClips(x).Any(y => groups.Contains(y.Group)) && GetClips(x).Where(IsOverlapping).All(y => groups.Contains(y.Group))
+            var fading = Tracks.FirstOrDefault(x => x.IsAudio && x.IsVisible && GetClips(x).Any(y => groups.Contains(y.Group)) && GetClips(x).Where(IsOverlapping).All(y => groups.Contains(y.Group))
                 && FindFree(x, clip.Start, clip.End - clip.Start, canFade: true) == clip.Start);
-            return fading ?? Tracks.FirstOrDefault(x => x.IsAudio && !GetClips(x).Any(IsOverlapping));
+            return fading ?? Tracks.FirstOrDefault(x => x.IsAudio && x.IsVisible && !GetClips(x).Any(IsOverlapping));
         }
 
         private void Add(Layer clip, VideoTrack? track, int start, bool isForward = false, bool canFade = false)
@@ -371,6 +371,13 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         /// <returns>All clips that are moved together with this one, because of its group or the selection</returns>
         public IReadOnlySet<Layer> GetEdited(Layer clip) => Selection is var selection && selection.Contains(clip) ? selection : AddGroups([clip]);
 
+        /// <summary>Where a clip was before a drag</summary>
+        public readonly record struct ClipPosition(VideoTrack Track, int Start, int End);
+
+        public IReadOnlyDictionary<Layer, ClipPosition> GetArrangement() => Video.Layers.ToDictionary(x => x, GetPosition);
+
+        private static ClipPosition GetPosition(Layer clip) => new(clip.Track!, clip.Start, clip.End);
+
         // Were needed for sounds during the current drag, and are removed again if they are not used in the end
         private readonly List<VideoTrack> addedTracks = [];
 
@@ -381,10 +388,11 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         /// The sounds of videos never prevent that, they change to another track if there is something else.
         /// </summary>
         /// <param name="track">Has to be suitable</param>
-        /// <param name="homes">The tracks before a drag, to which the sounds return as soon as it is possible. The current ones otherwise.</param>
-        public void Move(Layer clip, VideoTrack track, int start, IReadOnlyDictionary<Layer, VideoTrack>? homes = null)
+        /// <param name="origin">From <see cref="GetArrangement"/> before a drag, so that the result does not depend on the way of the mouse</param>
+        public void Move(Layer clip, VideoTrack track, int start, IReadOnlyDictionary<Layer, ClipPosition>? origin = null)
         {
             var moved = GetEdited(clip);
+            if (!moved.Contains(clip)) return;
             Layer[] sounds = IsSound(clip) ? [] : [.. moved.Where(x => IsSound(x) && GetPictures(x).Any())];
             Place[] GetPlaces(IEnumerable<Layer> clips, VideoTrack newTrack) => [.. clips.Select(x => new Place(x == clip ? newTrack : x.Track!, x.Start - clip.Start, x.End - x.Start))];
             int? Find(VideoTrack newTrack) => FindFree(GetPlaces(moved.Except(sounds), newTrack), start, moved, canFade: true, bounds: GetPlaces(sounds, newTrack));
@@ -399,7 +407,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 
             var offset = position - clip.Start;
             var trackCount = Tracks.Count;
-            var soundTracks = FindSoundTracks(sounds, moved, x => x == clip ? track : x.Track!, offset, homes);
+            var soundTracks = FindSoundTracks(sounds, moved, x => x == clip ? track : x.Track!, offset, origin ?? GetArrangement());
             clip.Track = track;
             foreach (var (sound, soundTrack) in soundTracks) sound.Track = soundTrack;
             foreach (var other in moved) other.Shift(offset);
@@ -416,31 +424,51 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         private IEnumerable<Layer> GetPictures(Layer sound) => sound.Group == 0 ? [] : Video.Layers.Where(x => x.Group == sound.Group && !IsSound(x));
 
         // Sounds of the same track stay together, so that they still fade into each other
-        private Dictionary<Layer, VideoTrack> FindSoundTracks(Layer[] sounds, IReadOnlySet<Layer> moved, Func<Layer, VideoTrack> getTrack, int offset, IReadOnlyDictionary<Layer, VideoTrack>? homes)
+        private Dictionary<Layer, VideoTrack> FindSoundTracks(Layer[] sounds, IReadOnlySet<Layer> moved, Func<Layer, VideoTrack> getTrack, int offset, IReadOnlyDictionary<Layer, ClipPosition> origin)
         {
-            static bool IsOverlapping(Layer x, int offset, Layer y) => x.Start + offset < y.End && y.Start < x.End + offset;
-            bool ArePicturesFading(Layer sound, Layer other, Func<Layer, VideoTrack> getTrack, int offset)
-                => GetPictures(sound).Where(moved.Contains).Any(x => GetPictures(other).Any(y => !moved.Contains(y) && getTrack(x) == y.Track && IsOverlapping(x, offset, y)));
+            ClipPosition GetOrigin(Layer x) => origin.TryGetValue(x, out var position) ? position : GetPosition(x);
+            ClipPosition GetResult(Layer x) => moved.Contains(x) ? new(getTrack(x), x.Start + offset, x.End + offset) : GetPosition(x);
+            static bool IsOverlapping(ClipPosition x, ClipPosition y) => x.Start < y.End && y.Start < x.End;
+            static bool IsFading(ClipPosition x, ClipPosition y) => x.Track == y.Track && IsOverlapping(x, y);
+            bool ArePicturesFading(Layer sound, Layer other, Func<Layer, ClipPosition> getPosition)
+                => GetPictures(sound).Any(x => GetPictures(other).Any(y => x != y && IsFading(getPosition(x), getPosition(y))));
 
             // Sounds fade together with their pictures. Everything else was arranged like this on purpose, and stays as it is.
-            bool CanFade(Layer sound, Layer other) => ArePicturesFading(sound, other, getTrack, offset)
-                || sound.Track == other.Track && IsOverlapping(sound, 0, other) && !ArePicturesFading(sound, other, x => x.Track!, 0);
+            bool CanFade(Layer sound, Layer other) => ArePicturesFading(sound, other, GetResult)
+                || IsFading(GetOrigin(sound), GetOrigin(other)) && !ArePicturesFading(sound, other, GetOrigin);
 
             var result = new Dictionary<Layer, VideoTrack>();
             var remaining = moved.Where(x => IsSound(x) && !sounds.Contains(x)).ToArray();
-            foreach (var group in sounds.GroupBy(x => homes?.GetValueOrDefault(x) ?? x.Track!).ToArray())
+            bool IsFree(Layer[] group, VideoTrack track)
             {
-                bool IsFree(VideoTrack track)
-                {
-                    var others = GetClips(track).Where(x => !moved.Contains(x)).ToArray();
-                    var placed = result.Where(x => x.Value == track).Select(x => x.Key).Concat(remaining.Where(x => x.Track == track)).ToArray();
-                    return group.All(x => others.All(y => !IsOverlapping(x, offset, y) || CanFade(x, y)) && placed.All(y => !IsOverlapping(x, 0, y) || x.Track == y.Track))
-                        && ClipTrack.IsPossible(group.Concat(placed).Select(x => (x.Start + offset, x.End + offset)).Concat(others.Select(x => (x.Start, x.End))));
-                }
-
-                var track = Tracks.Where(x => x.IsAudio).OrderBy(x => x == group.Key ? 0 : addedTracks.Contains(x) ? 2 : 1).FirstOrDefault(IsFree);
-                if (track is null) addedTracks.Add(track = CreateTrack(TrackKind.Audio));
+                var others = GetClips(track).Where(x => !moved.Contains(x)).ToArray();
+                var placed = result.Where(x => x.Value == track).Select(x => x.Key).Concat(remaining.Where(x => x.Track == track)).ToArray();
+                return group.All(x => others.All(y => !IsOverlapping(GetResult(x), GetPosition(y)) || CanFade(x, y))
+                        && placed.All(y => !IsOverlapping(GetResult(x), GetResult(y)) || GetOrigin(x).Track == GetOrigin(y).Track))
+                    && ClipTrack.IsPossible(group.Concat(placed).Concat(others).Select(GetResult).Select(x => (x.Start, x.End)));
+            }
+            void Place(Layer[] group, VideoTrack track)
+            {
                 foreach (var sound in group) result.Add(sound, track);
+            }
+
+            // The ones that can stay come first, so that no other one takes their track
+            var displaced = new List<(VideoTrack Home, Layer[] Group)>();
+            foreach (var group in sounds.GroupBy(x => GetOrigin(x).Track))
+            {
+                if (IsFree([.. group], group.Key)) Place([.. group], group.Key);
+                else displaced.Add((group.Key, [.. group]));
+            }
+            foreach (var (home, group) in displaced)
+            {
+                // It has to stay audible, or silent
+                var track = Tracks.Where(x => x.IsAudio && x != home && x.IsVisible == home.IsVisible).OrderBy(addedTracks.Contains).FirstOrDefault(x => IsFree(group, x));
+                if (track is null)
+                {
+                    addedTracks.Add(track = CreateTrack(TrackKind.Audio));
+                    track.IsVisible = home.IsVisible;
+                }
+                Place(group, track);
             }
             return result;
         }

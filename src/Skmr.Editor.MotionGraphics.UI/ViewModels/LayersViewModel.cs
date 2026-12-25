@@ -35,11 +35,16 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             var layers = document.Project.Layers;
             if (document.Project.Current == document.Project.Main)
             {
+                if (Selected is null)
+                {
+                    Marked.Clear();
+                    return;
+                }
                 var found = FindClips(old, layers);
                 var marked = Marked.Select(found.GetValueOrDefault).OfType<Layer>().ToArray();
                 Marked.Clear();
                 Marked.AddRange(marked);
-                Selected = Selected is null ? null : found.GetValueOrDefault(Selected);
+                Selected = found.GetValueOrDefault(Selected);
                 return;
             }
             if (old.Layers.Count == layers.Count)
@@ -59,18 +64,16 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             var after = clips.ToList();
             void Match(Func<Layer, string> getKey)
             {
-                foreach (var group in before.GroupBy(getKey).ToArray())
+                var found = after.ToLookup(getKey);
+                foreach (var group in before.GroupBy(getKey))
                 {
-                    var same = after.Where(x => getKey(x) == group.Key).ToArray();
                     // Otherwise it is not clear which ones were added or deleted
-                    if (same.Length != group.Count()) continue;
-                    foreach (var (x, y) in group.Zip(same))
-                    {
-                        result.Add(x, y);
-                        before.Remove(x);
-                        after.Remove(y);
-                    }
+                    if (found[group.Key].Count() != group.Count()) continue;
+                    foreach (var (x, y) in group.Zip(found[group.Key])) result.Add(x, y);
                 }
+                var used = result.Values.ToHashSet();
+                before.RemoveAll(result.ContainsKey);
+                after.RemoveAll(used.Contains);
             }
 
             Match(x => x.Track!.Name + Project.SaveLayer(x));

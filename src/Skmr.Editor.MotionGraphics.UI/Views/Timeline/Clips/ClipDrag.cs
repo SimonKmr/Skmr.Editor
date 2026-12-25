@@ -22,11 +22,14 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
         private readonly VideoTrack originalTrack;
         private readonly int originalStart;
         private readonly int originalEnd;
-        private readonly Dictionary<Layer, VideoTrack> homes;
+        private readonly IReadOnlyDictionary<Layer, ClipsViewModel.ClipPosition> origin;
         private readonly IReadOnlySet<Layer> edited;
         private TimelineScale scale;
         private int? snapped;
         private bool isMoved;
+
+        // Undo replaced the clip, or it was deleted
+        private bool IsValid => vm.Document.Project == project && project.Main.Layers.Contains(clip);
 
         public int? ShownPosition => !isMoved ? null : part == LayerPart.End ? clip.End : clip.Start;
 
@@ -40,13 +43,12 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
             scale = pointer.Scale;
             (originalTrack, originalStart, originalEnd) = (clip.Track!, clip.Start, clip.End);
             edited = part == LayerPart.Whole ? vm.Clips.GetEdited(clip) : vm.Clips.GetTrimmed(clip, part == LayerPart.Start);
-            homes = edited.ToDictionary(x => x, x => x.Track!);
+            origin = vm.Clips.GetArrangement();
         }
 
         public void Move(TimelinePointer pointer)
         {
-            // Undo replaced the clip
-            if (vm.Document.Project != project) return;
+            if (!IsValid) return;
             var distance = pointer.Point - pressed;
             isMoved |= Math.Max(Math.Abs(distance.X), part == LayerPart.Whole ? Math.Abs(distance.Y) : 0) >= TimelineScale.DragThreshold;
             if (!isMoved) return;
@@ -59,7 +61,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
             {
                 case LayerPart.Whole:
                     var start = Snap(scale, targets, originalStart + offset, originalEnd - originalStart);
-                    vm.Clips.Move(clip, FindTrack(pointer), start, homes);
+                    vm.Clips.Move(clip, FindTrack(pointer), start, origin);
                     snapped = FindSnapped(targets, clip);
                     break;
 
@@ -104,13 +106,13 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
         public void Complete(KeyModifiers modifiers)
         {
             // Several clips stay selected only to move them
-            if (!isMoved && vm.Document.Project == project) vm.Clips.SelectOnly(clip);
+            if (!isMoved && IsValid) vm.Clips.SelectOnly(clip);
             Cancel();
         }
 
         public void Cancel()
         {
-            if (isMoved && vm.Document.Project == project) vm.Clips.CompleteEdit();
+            if (isMoved && IsValid) vm.Clips.CompleteEdit();
         }
 
         public void Draw(DrawingContext context)
