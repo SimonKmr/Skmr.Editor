@@ -107,8 +107,14 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
                     return;
                 }
                 update.Stop();
-                if (Playback.IsPlaying) Playback.TogglePlaying();
+                Stop();
             }
+        }
+
+        /// <summary>Stops the example.</summary>
+        public void Stop()
+        {
+            if (Playback.IsPlaying) Playback.TogglePlaying();
         }
 
         private void Refresh()
