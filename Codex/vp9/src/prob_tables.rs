@@ -343,7 +343,7 @@ pub static UV_MODE: [[u8; 9]; 10] = [
 pub static INTER_MODE: [[u8; 3]; 7] =
     [[2, 173, 34], [7, 145, 85], [7, 166, 63], [7, 94, 66], [8, 64, 46], [17, 81, 31], [25, 29, 30]];
 
-pub static COEF: [[[[[[u8; 3]; 6]; 6]; 2]; 2]; 4] = [
+pub static COEF: crate::probs::CoefProbs = [
     [
         [
             [

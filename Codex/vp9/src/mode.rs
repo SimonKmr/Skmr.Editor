@@ -212,12 +212,11 @@ impl Tile<'_, '_> {
         let count = 1 + block.is_compound() as usize;
         let mut best = [BestMvs::default(); 2];
         let mut context = 0;
-        for i in 0..count {
-            let found = self.find_mvs(at, block.references[i], None);
-            if i == 0 {
-                context = found.mode_context;
-            }
-            best[i] = self.best_mvs(at, &found);
+        for (best, &reference) in best.iter_mut().zip(&block.references).take(count) {
+            let found = self.find_mvs(at, reference, None);
+            // It is the same for both references.
+            context = found.mode_context;
+            *best = self.best_mvs(at, &found);
         }
         if self.frame.segments[block.segment as usize].is_skipped {
             if at.size < BLOCK_8X8 {
@@ -235,8 +234,8 @@ impl Tile<'_, '_> {
             block.filter = filter as u8;
         }
         if at.size >= BLOCK_8X8 {
-            for i in 0..count {
-                block.mvs[i] = [self.read_mv(block.mode, &best[i], best[i].nearest); 4];
+            for (mvs, best) in block.mvs.iter_mut().zip(&best).take(count) {
+                *mvs = [self.read_mv(block.mode, best, best.nearest); 4];
             }
             return Ok(());
         }
@@ -245,18 +244,18 @@ impl Tile<'_, '_> {
                 let part = y * 2 + x;
                 block.mode = self.read_mv_mode(context);
                 let mut mvs = [Mv::default(); 2];
-                for i in 0..count {
-                    let mut near = best[i];
+                for (i, best) in best.iter().enumerate().take(count) {
+                    let mut near = *best;
                     if block.mode == NEAREST || block.mode == NEAR {
                         let found = self.find_mvs(at, block.references[i], Some(part));
                         near = BestMvs::for_part(&found, part, &block.mvs[i]);
                     }
-                    mvs[i] = self.read_mv(block.mode, &near, best[i].nearest);
+                    mvs[i] = self.read_mv(block.mode, &near, best.nearest);
                 }
-                for i in 0..count {
+                for (all, mv) in block.mvs.iter_mut().zip(mvs).take(count) {
                     for part in [part, y * 2 + 1, 2 + x, 3] {
                         if part >= y * 2 + x {
-                            block.mvs[i][part] = mvs[i];
+                            all[part] = mv;
                         }
                     }
                 }

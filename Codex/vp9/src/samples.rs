@@ -41,8 +41,8 @@ impl<const L: usize> Portable<L> {
     #[inline(always)]
     fn zip(self, other: Self, operation: impl Fn(i16, i16) -> i16) -> Self {
         let mut result = [0; L];
-        for i in 0..L {
-            result[i] = operation(self.0[i], other.0[i]);
+        for ((result, a), b) in result.iter_mut().zip(self.0).zip(other.0) {
+            *result = operation(a, b);
         }
         Portable(result)
     }

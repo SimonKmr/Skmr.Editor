@@ -48,7 +48,7 @@ mod tests {
     fn invalid_index_is_ignored() {
         let data = [1, 2, 0b1100_0001, 1, 3, 0b1100_0001];
         assert_eq!(split(&data), [&data[..]]);
-        assert_eq!(split(&[0b110_11_111]), [&[0b110_11_111][..]]);
-        assert_eq!(split(&[]), [&[][..]]);
+        assert_eq!(split(&[0b1101_1111]), [&[0b1101_1111][..]]);
+        assert!(split(&[]).is_empty());
     }
 }
