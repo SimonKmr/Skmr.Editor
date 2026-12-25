@@ -1,0 +1,8 @@
+[package]
+name = "codex-h264"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+codex-common = { path = "../common" }
