@@ -134,7 +134,7 @@ Clips on upper tracks cover the ones below, clips on the same track fade into ea
 | Select several clips | `Ctrl` + click |
 | Edit clips together, or separately again | `Ctrl` + `G`, `Ctrl` + `Shift` + `G`, or right click |
 | Duplicate, delete | `Ctrl` + `D`, `Delete` |
-| Edit a motion graphic | Double click on its clip, or `Edit in Motion Graphics` |
+| Edit a motion graphic | Double click on its clip, or `Edit in Motion Graphics` at the bottom of its settings |
 | Choose the picture of a motion graphic | `…` next to `Picture` in the settings of the clip shows the pictures of the area Files, `Browse…` any other one |
 | Hide or mute a track | The symbol next to its name |
 | Rename, move or delete a track | Double click on its name, right click |

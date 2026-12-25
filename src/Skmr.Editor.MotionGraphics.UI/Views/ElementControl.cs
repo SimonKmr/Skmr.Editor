@@ -27,6 +27,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
         private readonly StackPanel panel = new() { Margin = new(0, 0, 0, 8) };
         private readonly List<Action> refreshActions = [];
         private readonly bool isClip;
+        private readonly Button edit;
         private readonly CompositionControl? format;
         private Layer? shown;
         private bool isRebuilding;
@@ -44,7 +45,18 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             Background = Palette.Background;
             // The scroll bar becomes wider below the mouse, it would cover the buttons at the end of the rows
             panel.Margin = new(0, 0, ScrollBarWidth, 0);
-            Content = new ScrollViewer { Content = panel };
+            // Always visible at the lower edge, no matter how many settings there are
+            edit = Palette.CreateButton("Edit in Motion Graphics", "Changes apply everywhere it is used", () =>
+            {
+                if (shown?.Element is Graphic graphic) vm.EditGraphic(graphic);
+            });
+            edit.Background = Palette.Item;
+            edit.Height = 32;
+            edit.HorizontalAlignment = HorizontalAlignment.Stretch;
+            edit.VerticalContentAlignment = VerticalAlignment.Center;
+            edit.Margin = new(12);
+            DockPanel.SetDock(edit, Dock.Bottom);
+            Content = new DockPanel { Children = { edit, new ScrollViewer { Content = panel } } };
 
             vm.Document.Changed += change =>
             {
@@ -86,6 +98,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             isRebuilding = false;
             refreshActions.Clear();
             shown = vm.Compositions.IsVideo == isClip ? vm.Layers.Selected : null;
+            edit.IsVisible = isClip && shown?.Element is Graphic;
 
             if (shown is null)
             {
@@ -156,13 +169,6 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             Refresh();
             AddFadeLength(clip, isStart: true);
             AddFadeLength(clip, isStart: false);
-
-            if (clip.Element is not Graphic graphic) return;
-            var edit = Palette.CreateButton("Edit in Motion Graphics", "Changes apply everywhere it is used", () => vm.EditGraphic(graphic));
-            edit.Background = Palette.Item;
-            edit.HorizontalAlignment = HorizontalAlignment.Left;
-            edit.Margin = new(24, 10, 0, 10);
-            panel.Children.Add(edit);
         }
 
         private void AddFadeLength(Layer clip, bool isStart)
