@@ -94,8 +94,8 @@ fn intra_blocks(
         let start = (row * 16 + y) * stride + column * 16 + x;
         let mut edge = [LEFT; 13];
         if column > 0 || x > 0 {
-            for j in 0..4 {
-                edge[j] = plane.data[start + (3 - j) * stride - 1];
+            for (y, pixel) in edge[..4].iter_mut().rev().enumerate() {
+                *pixel = plane.data[start + y * stride - 1];
             }
         }
         if y == 0 {

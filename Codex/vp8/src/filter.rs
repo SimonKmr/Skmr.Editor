@@ -151,20 +151,37 @@ fn filter_rows<const N: usize>(data: &mut [u8], start: usize, stride: usize, fil
 fn filter_columns<const N: usize>(data: &mut [u8], start: usize, stride: usize, filter: impl Fn(&mut Lines<N>) -> bool) {
     let data = &mut data[start - 4..start + (N - 1) * stride + 4];
     let mut lines = [[0; N]; 8];
-    for (y, row) in data.chunks(stride).take(N).enumerate() {
-        let row = row.first_chunk::<8>().expect("8 pixels around the edge");
-        for x in 0..8 {
-            lines[x][y] = row[x];
+    for part in (0..N).step_by(8) {
+        let rows = std::array::from_fn(|y| {
+            let start = (part + y) * stride;
+            u64::from_le_bytes(data[start..start + 8].try_into().expect("8 bytes"))
+        });
+        for (line, column) in lines.iter_mut().zip(transpose(rows)) {
+            line[part..part + 8].copy_from_slice(&column.to_le_bytes());
         }
     }
     if filter(&mut lines) {
-        for (y, row) in data.chunks_mut(stride).take(N).enumerate() {
-            let row = row.first_chunk_mut::<8>().expect("8 pixels around the edge");
-            for x in 0..8 {
-                row[x] = lines[x][y];
+        for part in (0..N).step_by(8) {
+            let columns = std::array::from_fn(|x| u64::from_le_bytes(lines[x][part..part + 8].try_into().expect("8 bytes")));
+            for (y, row) in transpose(columns).iter().enumerate() {
+                let start = (part + y) * stride;
+                data[start..start + 8].copy_from_slice(&row.to_le_bytes());
             }
         }
     }
+}
+
+/// Exchanges rows and columns of 8x8 bytes, by swapping halves, quarters and single bytes. That is faster than moving every byte.
+#[inline(always)]
+fn transpose(mut rows: [u64; 8]) -> [u64; 8] {
+    for (distance, mask) in [(4, 0x0000_0000_ffff_ffff), (2, 0x0000_ffff_0000_ffff), (1, 0x00ff_00ff_00ff_00ff)] {
+        for i in (0..8).filter(|i| i & distance == 0) {
+            let swapped = (rows[i] >> (distance * 8) ^ rows[i + distance]) & mask;
+            rows[i + distance] ^= swapped;
+            rows[i] ^= swapped << (distance * 8);
+        }
+    }
+    rows
 }
 
 /// Whether the difference at the edge is small enough to be caused by the compression

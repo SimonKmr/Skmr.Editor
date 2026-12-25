@@ -31,8 +31,8 @@ pub fn inverse_walsh(input: &[i16; 16]) -> [i16; 16] {
 /// 4 values in one direction, with factors for sqrt(2) * sin(pi / 8) and sqrt(2) * cos(pi / 8)
 #[inline(always)]
 fn transform(i: [Value; 4]) -> [Value; 4] {
-    let sin = |value: Value| Wrapping((value.0 as i32 * 35468 >> 16) as i16);
-    let cos = |value: Value| value + Wrapping((value.0 as i32 * 20091 >> 16) as i16);
+    let sin = |value: Value| Wrapping(((value.0 as i32 * 35468) >> 16) as i16);
+    let cos = |value: Value| value + Wrapping(((value.0 as i32 * 20091) >> 16) as i16);
     let (a, b) = (i[0] + i[2], i[0] - i[2]);
     let c = sin(i[1]) - cos(i[3]);
     let d = cos(i[1]) + sin(i[3]);

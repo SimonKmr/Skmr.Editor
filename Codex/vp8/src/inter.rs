@@ -82,11 +82,11 @@ impl Interpolation {
         // Everything around the block is fetched for all vectors, that is only more than necessary at the borders
         let size = N as i32 + 5;
         let is_inside = left >= 2 && top >= 2 && left - 2 + size <= source.width as i32 && top - 2 + size <= source.height as i32;
-        let mut copy = [0u8; ROWS * ROWS];
+        let copy;
         let (around, around_stride) = if is_inside {
             (&source.data[(top as usize - 2) * source.width + left as usize - 2..], source.width)
         } else {
-            copy_with_border(source, left - 2, top - 2, N + 5, &mut copy);
+            copy = copy_with_border(source, left - 2, top - 2, N + 5);
             (&copy[..], ROWS)
         };
 
@@ -144,7 +144,8 @@ fn first_chunk<const N: usize>(slice: &[u8]) -> &[u8; N] {
 
 /// Pixels outside of the picture are the same as the nearest one inside.
 #[cold]
-fn copy_with_border(source: &Pixels, left: i32, top: i32, size: usize, copy: &mut [u8; ROWS * ROWS]) {
+fn copy_with_border(source: &Pixels, left: i32, top: i32, size: usize) -> [u8; ROWS * ROWS] {
+    let mut copy = [0; ROWS * ROWS];
     let inside = |value: i32, size: usize| value.clamp(0, size as i32 - 1) as usize;
     for (y, row) in copy.chunks_exact_mut(ROWS).take(size).enumerate() {
         let start = inside(top + y as i32, source.height) * source.width;
@@ -153,4 +154,5 @@ fn copy_with_border(source: &Pixels, left: i32, top: i32, size: usize, copy: &mu
             *pixel = from[inside(left + x as i32, source.width)];
         }
     }
+    copy
 }
