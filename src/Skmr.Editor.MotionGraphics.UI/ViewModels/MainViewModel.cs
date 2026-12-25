@@ -1,11 +1,12 @@
 ﻿using Skmr.Editor.MotionGraphics.UI.Models;
+using Skmr.Editor.MotionGraphics.UI.Sound;
 using System;
 using System.Linq;
 
 namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 {
     /// <summary>The parts of the editor that can be opened with the menu at the left side, or with Ctrl and their number</summary>
-    public enum Area { Workspaces, Files, MotionGraphics, NonlinearEditor, Export }
+    public enum Area { Workspaces, Files, MotionGraphics, Soundbooth, NonlinearEditor, Export }
 
     /// <summary>
     /// Connects the parts of the editor. Each of them has its own view model, this one only knows which area is open.
@@ -27,20 +28,22 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public MediaViewModel Media { get; }
         public ClipsViewModel Clips { get; }
         public ExplorerViewModel Explorer { get; }
+        public SoundboothViewModel Soundbooth { get; }
         public ExportViewModel Export { get; }
 
         /// <summary>null when the area is closed to have more space for the preview</summary>
         public Area? OpenArea { get; private set; } = Area.MotionGraphics;
 
         /// <summary>false when the area replaces the preview and the timeline</summary>
-        public bool IsCompositionVisible => OpenArea is not (Area.Workspaces or Area.Files);
+        public bool IsCompositionVisible => OpenArea is not (Area.Workspaces or Area.Files or Area.Soundbooth);
 
         public event Action? OpenAreaChanged;
 
         // It stays the same while the area is closed
         private bool showsGraphics = true;
 
-        public MainViewModel()
+        /// <param name="microphones">null for the ones of Windows</param>
+        public MainViewModel(IMicrophones? microphones = null)
         {
             Document = new();
             Workspaces = new(Document);
@@ -57,6 +60,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             Media = new(Document);
             Clips = new(Document, Layers, Playback, Media, Blocks);
             Explorer = new(Document, Files, Media, Blocks);
+            Soundbooth = new(Document, Blocks, Clips, Media, microphones ?? new WindowsMicrophones());
             Export = new(Document);
 
             // Last, so that all others already know the restored project
@@ -78,6 +82,8 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public void Open(Area? area)
         {
             if (OpenArea == area) return;
+            // Completes a recording, which still belongs to the open area
+            if (area != Area.Soundbooth) Soundbooth.IsActive = false;
             OpenArea = area;
 
             // Only the area for motion graphics shows them, everywhere else the project means the video
@@ -86,6 +92,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             else if (area is not null) Compositions.Interrupt();
             if (!IsCompositionVisible && Playback.IsPlaying) Playback.TogglePlaying();
             Sounds.Stop();
+            if (area == Area.Soundbooth) Soundbooth.IsActive = true;
             OpenAreaChanged?.Invoke();
         }
 
@@ -103,6 +110,12 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public void EditGraphic(Graphic graphic)
         {
             if (Document.Project.FindTemplate(graphic.Composition) is Composition source) EditTemplate(source, new TemplateContent(graphic.Text, graphic.Picture));
+        }
+
+        /// <summary>Adds what was recorded to the video and shows it.</summary>
+        public void AddRecordings()
+        {
+            if (Soundbooth.AddToVideo()) Open(Area.NonlinearEditor);
         }
 
         /// <summary>Adds an element and shows its properties.</summary>

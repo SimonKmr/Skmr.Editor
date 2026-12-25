@@ -154,6 +154,9 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             };
         }
 
+        /// <summary>The blocks of the script of the project, also while another one is shown</summary>
+        public IReadOnlyList<ScriptItem> GetProjectItems() => CreateItems(null, Project.Script);
+
         public void Select(ScriptItem? item)
         {
             Selected = item;

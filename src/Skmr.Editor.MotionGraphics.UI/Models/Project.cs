@@ -65,6 +65,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         /// <summary>Paths of the recordings, sounds, pictures and scripts that belong to the project</summary>
         public List<string> Files { get; } = [];
 
+        /// <summary>What was recorded for the script. The ones of passages that do not exist anymore stay, they can come back.</summary>
+        public List<Recording> Recordings { get; } = [];
+
         public Project()
         {
             Current = Main;
@@ -181,7 +184,14 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
 
         #region Serialization
 
-        public string Save() => new JObject
+        public string Save()
+        {
+            var json = CreateJson();
+            if (Recordings.Count > 0) json["recordings"] = new JArray(Recordings.Select(SaveRecording));
+            return json.ToString();
+        }
+
+        private JObject CreateJson() => new()
         {
             ["version"] = Version,
             ["workspace"] = Workspace.ToString(),
@@ -196,7 +206,36 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
             ["fps"] = Fps,
             ["tracks"] = SaveTracks(Main),
             ["files"] = new JArray(Files),
-        }.ToString();
+        };
+
+        private static JObject SaveRecording(Recording recording) => new()
+        {
+            ["passage"] = recording.Passage,
+            ["used"] = recording.Used?.Number,
+            ["takes"] = new JArray(recording.Takes.Select(x => new JObject
+            {
+                ["path"] = x.Path,
+                ["number"] = x.Number,
+                ["text"] = x.Text,
+                ["length"] = x.Length,
+                ["start"] = x.Start,
+                ["end"] = x.End,
+            })),
+        };
+
+        private static Recording LoadRecording(JToken json)
+        {
+            var result = new Recording { Passage = Get<int>(json, "passage") };
+            foreach (var x in Get<JArray>(json, "takes"))
+            {
+                var take = new Take(Get<string>(x, "path"), Get<int>(x, "number"), Get<string>(x, "text"), Math.Max(0, Get<double>(x, "length")));
+                take.Trim(Get<double>(x, "start"), Get<double>(x, "end"));
+                result.Takes.Add(take);
+            }
+            var used = (int?)json["used"];
+            result.Used = result.Takes.FirstOrDefault(x => x.Number == used) ?? result.Takes.LastOrDefault();
+            return result;
+        }
 
         /// <summary>The whole content of the video</summary>
         public static JArray SaveTracks(Composition video) => new(video.Tracks.Select(track => new JObject
@@ -303,6 +342,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
                 LoadNames(json["itemTemplates"], project.ItemTemplates);
                 // Older projects only contain videos, or no files at all
                 if ((json["files"] ?? json["videos"])?.ToObject<string[]>(serializer) is string[] files) project.Files.AddRange(files);
+                if (json["recordings"] is JArray recordings) project.Recordings.AddRange(recordings.Select(LoadRecording).Where(x => x.Used is not null));
                 return project;
             }
             catch (Exception e) when (e is JsonException or ArgumentException or InvalidCastException or OverflowException)

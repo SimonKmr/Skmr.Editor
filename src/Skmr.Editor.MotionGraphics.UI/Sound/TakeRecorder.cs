@@ -26,6 +26,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Sound
         private int current;
         private int currentCount;
         private string? error;
+        private bool isCompleted;
 
         /// <exception cref="IOException">The file can not be created</exception>
         /// <exception cref="UnauthorizedAccessException">The file can not be created</exception>
@@ -57,13 +58,19 @@ namespace Skmr.Editor.MotionGraphics.UI.Sound
             lock (writing) return [.. levels];
         }
 
+        /// <summary>Has to be called when the microphone was opened, which can take a while.</summary>
+        public void Begin()
+        {
+            lock (writing) sinceReceived.Restart();
+        }
+
         /// <summary>Called by the thread of the microphone</summary>
         public void Receive(ReadOnlySpan<short> samples)
         {
             lock (writing)
             {
                 sinceReceived.Restart();
-                if (error is not null) return;
+                if (error is not null || isCompleted) return;
                 try
                 {
                     writer.Write(samples);
@@ -108,17 +115,20 @@ namespace Skmr.Editor.MotionGraphics.UI.Sound
             lock (writing)
             {
                 var result = Complete();
+                isCompleted = false;
+                error = null;
                 (path, writer) = (nextPath, next);
                 Reset();
                 return result;
             }
         }
 
-        /// <summary>The microphone has to be closed before.</summary>
+        /// <summary>Nothing is recorded anymore afterwards.</summary>
         public RecordedTake Complete()
         {
             lock (writing)
             {
+                isCompleted = true;
                 var length = Length;
                 try
                 {
