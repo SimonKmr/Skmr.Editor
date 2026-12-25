@@ -91,6 +91,7 @@ impl Vp9Decoder {
             return Err(Error::Invalid("all references are missing or have a wrong size"));
         }
         let mut picture = Picture::new(self.pool.take(), format, h.width, h.height)?;
+        let threads = self.threads_for(&picture);
 
         self.persistent = persistent;
         let previous = self.previous;
@@ -126,9 +127,9 @@ impl Vp9Decoder {
         };
         let mut blocks = std::mem::take(&mut self.spare_blocks);
         blocks.resize(cols * rows, ModeInfo::default());
-        let counts = decode_tiles(&frame, &tile_data, &mut picture, &mut blocks, self.threads)?;
+        let counts = decode_tiles(&frame, &tile_data, &mut picture, &mut blocks, threads)?;
         if h.filter_level > 0 {
-            loopfilter::filter(&mut picture, &blocks, &frame, &self.persistent.filter_deltas, self.threads);
+            loopfilter::filter(&mut picture, &blocks, &frame, &self.persistent.filter_deltas, threads);
         }
 
         if h.adapts {
@@ -161,6 +162,11 @@ impl Vp9Decoder {
             }
         }
         Ok(Some(picture).filter(|_| h.is_shown))
+    }
+
+    /// To start a thread takes longer than to decode a small picture.
+    fn threads_for(&self, picture: &Picture) -> usize {
+        self.threads.min(1 + picture.width * picture.height / (1 << 16))
     }
 
     /// Returns the index of the probabilities for this frame.
@@ -218,7 +224,7 @@ impl Decoder for Vp9Decoder {
         let mut frames = Vec::new();
         for frame in superframe::split(data) {
             if let Some(picture) = self.decode_frame(frame)? {
-                frames.push(Arc::new(picture.to_frame(timestamp)));
+                frames.push(Arc::new(picture.to_frame(timestamp, self.threads_for(&picture))));
                 self.pool.give_back(picture);
             }
         }
