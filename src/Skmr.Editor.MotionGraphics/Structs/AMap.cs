@@ -169,8 +169,8 @@ namespace Skmr.Editor.MotionGraphics.Structs
 
         public static AMap FromFile(string path)
         {
-            var image = SKImage.FromEncodedData(path);
-            var bm = SKBitmap.FromImage(image);
+            using var image = SKImage.FromEncodedData(path);
+            using var bm = SKBitmap.FromImage(image);
             var map = new float[image.Width, image.Height];
 
             for (int x = 0; x < image.Width; x++)
