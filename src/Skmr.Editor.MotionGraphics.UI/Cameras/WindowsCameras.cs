@@ -25,6 +25,12 @@ namespace Skmr.Editor.MotionGraphics.UI.Cameras
 
         public IDisposable Open(string name, Action<CameraFrame> received, Action<string> failed) => new Session(name, received, failed);
 
+        /// <summary>Drivers can have problems if the program ends while a camera is still open.</summary>
+        public static void WaitUntilClosed(TimeSpan maximum)
+        {
+            if (Monitor.TryEnter(device, maximum)) Monitor.Exit(device);
+        }
+
         private sealed class Session : IDisposable
         {
             private readonly string name;

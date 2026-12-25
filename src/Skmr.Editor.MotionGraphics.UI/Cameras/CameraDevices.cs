@@ -36,8 +36,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Cameras
                     result.Add(unique);
                 }
             }
-            catch (COMException)
+            catch (Exception)
             {
+                // Depends on the driver, .NET has another exception for many of its errors.
                 // The ones that were found until now can be used
             }
             finally
@@ -58,8 +59,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Cameras
                 object? value = null;
                 return ((IPropertyBag)properties).Read("FriendlyName", ref value, IntPtr.Zero) == 0 ? value as string : null;
             }
-            catch (COMException)
+            catch (Exception)
             {
+                // It still counts, otherwise the numbers of the other ones would be wrong
                 return null;
             }
             finally

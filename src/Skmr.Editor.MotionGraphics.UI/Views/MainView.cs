@@ -123,6 +123,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 // On the window, so that the keys work wherever the focus is
                 Window.AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
                 Window.Closing += OnClosing;
+                // Closes the webcam
+                Window.Closed += (_, _) => vm.Soundbooth.IsActive = false;
                 UpdateTitle();
             };
         }

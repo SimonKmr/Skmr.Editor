@@ -45,7 +45,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
                     new PassageList(main).Col(0),
                     new Grid
                     {
-                        RowDefinitions = new RowDefinitions("42,*,1,128"),
+                        RowDefinitions = new RowDefinitions("Auto,*,1,128"),
                         Children = { CreateDeviceBar().Row(0), CreateReader().Row(1), CreateRecorder().Row(3) },
                     }.Col(2),
                     new TakeList(vm).Col(4),
@@ -72,13 +72,12 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
             var microphones = CreateDeviceList(DefaultMicrophone, () => vm.Microphones, () => vm.Microphone, vm.SelectMicrophone, vm.RefreshMicrophones);
             var webcam = vm.Webcam;
             var webcams = CreateDeviceList(NoWebcam, () => webcam.Names, () => webcam.Selected, webcam.Select, webcam.Refresh);
-            var webcamLabel = CreateLabel("Webcam");
-            webcamLabel.Margin = new(14, 0, 0, 0);
+            static StackPanel CreateGroup(params Control[] controls) => new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Height = 42, Margin = new(14, 0, 0, 0) }.With(controls);
             return new Border
             {
                 Background = Palette.Background,
-                Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new(14, 0) }
-                    .With(CreateLabel("Microphone"), microphones, new LevelMeter(vm), webcamLabel, webcams),
+                // The webcam moves to a second row in small windows
+                Child = new WrapPanel { Children = { CreateGroup(CreateLabel("Microphone"), microphones, new LevelMeter(vm)), CreateGroup(CreateLabel("Webcam"), webcams) } },
             };
         }
 
@@ -149,7 +148,20 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
             }
             vm.Changed += Update;
             Update();
-            return new Panel { Background = Palette.Track, Children = { scroll, hint, new WebcamView(vm) } };
+
+            // It must not cover the text that is read
+            var webcam = new WebcamView(vm);
+            void MakeSpace()
+            {
+                var height = webcam.IsVisible ? webcam.Height + webcam.Margin.Top : 0;
+                scroll.Margin = webcam.VerticalAlignment == VerticalAlignment.Top ? new(0, height, 0, 0) : new(0, 0, 0, height);
+            }
+            webcam.PropertyChanged += (_, e) =>
+            {
+                if (e.Property == IsVisibleProperty || e.Property == VerticalAlignmentProperty) MakeSpace();
+            };
+            MakeSpace();
+            return new Panel { Background = Palette.Track, Children = { scroll, hint, webcam } };
         }
 
         private Border CreateRecorder()
