@@ -13,6 +13,7 @@ using Skmr.Editor.App.Views.Files;
 using Skmr.Editor.App.Views.Soundbooth;
 using Skmr.Editor.UI.Components;
 using Skmr.Editor.UI.Components.Docking;
+using Skmr.Editor.UI.Components.Navigation;
 using Skmr.Editor.UI.Components.Explorer;
 using Skmr.Editor.UI.Components.Controls;
 using Skmr.Editor.UI.Components.Text;
@@ -53,25 +54,32 @@ namespace Skmr.Editor.App.Views
             dock = new DockView(CreatePanels(), vm.Layout);
 
             // New areas only have to be added here, to the enum and to LayoutsViewModel
-            AreaItem[] areas =
+            SideMenuItem<Area>[] areas =
             [
-                new(Area.Workspaces, "Workspaces", "M0,0 M20,20 M2,3 H18 V17 H2 Z M2,8 H18 M8,8 V17"),
-                new(Area.Files, "Files", "M0,0 M20,20 M2,4 H8 L10,6 H18 V16 H2 Z M2,9 H18"),
-                new(Area.MotionGraphics, "Motion Graphics", "M0,0 M20,20 M2,2 H8 V8 H2 Z M2,12 H8 V18 H2 Z M12,2 H18 V8 H12 Z M15,12 V18 M12,15 H18"),
-                new(Area.Soundbooth, "Soundbooth", "M0,0 M20,20 M7,5 A3,3 0 0 1 13,5 V10 A3,3 0 0 1 7,10 Z M4,9 V10 A6,6 0 0 0 16,10 V9 M10,16 V18 M7,18 H13"),
-                new(Area.Director, "Director", "M0,0 M20,20 M2,8 H18 V17 H2 Z M2,8 L1.5,5 L16.5,2 L17,5 L2,8 M6,4 L8,6.8 M11,3 L13,5.8"),
-                new(Area.NonlinearEditor, "Nonlinear Editor", "M0,0 M20,20 M2,4 H11 V9 H2 Z M13,4 H18 V9 H13 Z M2,12 H7 V17 H2 Z M9,12 H18 V17 H9 Z"),
-                new(Area.Export, "Export", "M0,0 M20,20 M10,13 V2 M6,6 L10,2 L14,6 M3,11 V18 H17 V11"),
+                CreateArea(Area.Workspaces, "Workspaces", "M2,3 H18 V17 H2 Z M2,8 H18 M8,8 V17"),
+                CreateArea(Area.Files, "Files", "M2,4 H8 L10,6 H18 V16 H2 Z M2,9 H18"),
+                CreateArea(Area.MotionGraphics, "Motion Graphics", "M2,2 H8 V8 H2 Z M2,12 H8 V18 H2 Z M12,2 H18 V8 H12 Z M15,12 V18 M12,15 H18"),
+                CreateArea(Area.Soundbooth, "Soundbooth", "M7,5 A3,3 0 0 1 13,5 V10 A3,3 0 0 1 7,10 Z M4,9 V10 A6,6 0 0 0 16,10 V9 M10,16 V18 M7,18 H13"),
+                CreateArea(Area.Director, "Director", "M2,8 H18 V17 H2 Z M2,8 L1.5,5 L16.5,2 L17,5 L2,8 M6,4 L8,6.8 M11,3 L13,5.8"),
+                CreateArea(Area.NonlinearEditor, "Nonlinear Editor", "M2,4 H11 V9 H2 Z M13,4 H18 V9 H13 Z M2,12 H7 V17 H2 Z M9,12 H18 V17 H9 Z"),
+                CreateArea(Area.Export, "Export", "M10,13 V2 M6,6 L10,2 L14,6 M3,11 V18 H17 V11"),
             ];
+            // The workspace belongs to the whole project, the areas below it are its tools
+            static SideMenuItem<Area> CreateArea(Area area, string name, string icon)
+                => new(area, name, icon, $"{name} (Ctrl+{(int)area}), click again to close", area == Area.Workspaces);
+            var menu = new SideMenu<Area>(areas, vm.Toggle);
+            vm.OpenAreaChanged += () => menu.Show(vm.OpenArea);
+            menu.Show(vm.OpenArea);
+
             Background = Palette.Border;
             Content = new Grid
             {
-                ColumnDefinitions = new ColumnDefinitions("68,1,*"),
+                ColumnDefinitions = new ColumnDefinitions("Auto,1,*"),
                 RowDefinitions = new RowDefinitions("32,1,*"),
                 Children =
                 {
                     CreateToolbar().Row(0).ColSpan(3),
-                    new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Background = Palette.Background, Content = new AreaBar(vm, areas) }.Row(2).Col(0),
+                    menu.Row(2).Col(0),
                     dock.Row(2).Col(2),
                 },
             };
@@ -83,7 +91,7 @@ namespace Skmr.Editor.App.Views
                     isShown = true;
                     // Hiding a text box does not complete its input
                     TopLevel.GetTopLevel(this)?.FocusManager?.ClearFocus();
-                    dock.Show(vm.Layout, LayoutsViewModel.HasTabs(vm.OpenArea), vm.OpenArea is { } area ? LayoutsViewModel.GetChoices(area, x => areas.First(y => y.Area == x).Name) : []);
+                    dock.Show(vm.Layout, LayoutsViewModel.HasTabs(vm.OpenArea), vm.OpenArea is { } area ? LayoutsViewModel.GetChoices(area, x => areas.First(y => y.Value == x).Name) : []);
                 }
                 var (hasClips, hasLayers) = (vm.IsVisible(PanelIds.Timeline), vm.IsVisible(PanelIds.Layers));
                 transport.IsVisible = vm.IsPlaybackVisible;
