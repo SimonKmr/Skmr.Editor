@@ -128,10 +128,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 new(PanelIds.Reader, "Reader", soundbooth) { GetCommand = CreateCommands((key, _) => soundbooth.GetCommand(key)), MinimumSize = new(300, 260) },
                 new(PanelIds.File, "File", files.Page) { GetCommand = CreateCommands(files.GetPageCommand), MinimumSize = new(300, 160) },
                 new(PanelIds.Preview, "Preview", new PreviewControl(vm.Document, vm.Playback, vm.RenderCache)) { GetCommand = CreateCommands(GetPlaybackCommand) },
-                new(PanelIds.Passages, "Script", new PassageList(vm)) { GetCommand = CreateCommands((key, _) => GetPassageCommand(key)), MinimumSize = new(200, 120) },
+                new(PanelIds.Passages, "Script", new PassageList(vm)) { GetCommand = CreateCommands((key, _) => GetSoundboothCommand(key)), MinimumSize = new(200, 120) },
                 new(PanelIds.Plan, "Plan", new PlanView(vm)) { GetCommand = CreateCommands((key, _) => ExampleControl.GetPlanCommand(vm.Director, key)), MinimumSize = new(300, 120) },
                 new(PanelIds.FileList, "Files", files.List) { GetCommand = CreateCommands((key, _) => files.GetListCommand(key)), MinimumSize = new(200, 120) },
-                new(PanelIds.Takes, "Takes", new TakeList(vm.Soundbooth)) { MinimumSize = new(240, 100) },
+                new(PanelIds.Takes, "Takes", new TakeList(vm.Soundbooth)) { GetCommand = CreateCommands((key, _) => GetSoundboothCommand(key)), MinimumSize = new(240, 100) },
                 new(PanelIds.Explorer, "Explorer", new ExplorerView(new ClipExplorer(vm, clipTimeline), ExplorerLayout.Tiles)) { MinimumSize = new(140, 120) },
                 new(PanelIds.Material, "Material", new ExplorerView(new DirectorExplorer(vm), ExplorerLayout.Rows)) { MinimumSize = new(200, 120) },
                 new(PanelIds.PlanSettings, "Settings", new DirectorSettings(vm)) { MinimumSize = new(240, 100) },
@@ -141,14 +141,11 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 new(PanelIds.Workspaces, "Workspaces", new WorkspacesControl(vm.Workspaces)),
                 new(PanelIds.Export, "Export", new ExportControl(vm.Document, vm.Export)) { MinimumSize = new(300, 160) },
             ];
-        }
 
-        private Action? GetPassageCommand(Key key) => key switch
-        {
-            Key.Up => () => vm.Soundbooth.SelectOther(-1),
-            Key.Down => () => vm.Soundbooth.SelectOther(1),
-            _ => null,
-        };
+            // The takes can also be played without the reader, but not be recorded
+            Action? GetSoundboothCommand(Key key)
+                => vm.IsVisible(PanelIds.Reader) || key is Key.Up or Key.Down || (key == Key.Space && vm.IsVisible(PanelIds.Takes)) ? soundbooth.GetCommand(key) : null;
+        }
 
         private Panel CreateToolbar()
         {

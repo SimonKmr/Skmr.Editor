@@ -7,6 +7,7 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Markup.Declarative;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -34,7 +35,12 @@ namespace Skmr.Editor.UI.Components.Docking
             Children.Add(frame);
 
             // Also if the content uses the click
-            AddHandler(PointerPressedEvent, (_, _) => dock.Activate(Group.Selected), RoutingStrategies.Tunnel, handledEventsToo: true);
+            AddHandler(PointerPressedEvent, (_, e) =>
+            {
+                // Text that was entered in another panel would still get the keys
+                if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is Visual focused && !this.IsVisualAncestorOf(focused)) dock.CompleteInput();
+                dock.Activate(Group.Selected);
+            }, RoutingStrategies.Tunnel, handledEventsToo: true);
             strip.PointerPressed += (_, e) =>
             {
                 dock.CompleteInput();

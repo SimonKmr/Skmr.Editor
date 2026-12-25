@@ -103,19 +103,29 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             Document.CompositionOpened += UpdatePanels;
             Layouts.Loaded += UpdatePanels;
             Layouts.Edited += UpdatePanels;
-            // Both would be heard
-            Playback.IsPlayingChanged += () =>
-            {
-                if (Playback.IsPlaying && Director.Playback.IsPlaying) Director.Playback.TogglePlaying();
-            };
-            Director.Playback.IsPlayingChanged += () =>
-            {
-                if (Playback.IsPlaying && Director.Playback.IsPlaying) Playback.TogglePlaying();
-            };
+            // Otherwise all of them would be heard
+            Playback.IsPlayingChanged += () => StopOthers(Playback, Playback.IsPlaying);
+            Director.Playback.IsPlayingChanged += () => StopOthers(Director, Director.Playback.IsPlaying);
+            Sounds.Changed += () => StopOthers(Sounds, Sounds.IsPlaying);
+            Soundbooth.Changed += () => StopOthers(Soundbooth, Soundbooth.Playing is not null);
             UpdatePanels();
         }
 
-        /// <summary>Only what is visible has to be up to date.</summary>
+        private void StopOthers(object player, bool isPlaying)
+        {
+            if (!isPlaying) return;
+            if (player != Playback) StopPlayback();
+            if (player != Director) Director.Stop();
+            if (player != Sounds) Sounds.Stop();
+            if (player != Soundbooth) Soundbooth.StopPlaying();
+        }
+
+        private void StopPlayback()
+        {
+            if (Playback.IsPlaying) Playback.TogglePlaying();
+        }
+
+        /// <summary>Only what is visible has to be up to date, and nothing plays without being visible.</summary>
         private void UpdatePanels()
         {
             Soundbooth.IsReaderVisible = IsVisible(PanelIds.Reader);
@@ -123,7 +133,10 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             Director.IsActive = IsVisible(PanelIds.Material) || IsVisible(PanelIds.Plan) || IsVisible(PanelIds.PlanSettings) || IsVisible(PanelIds.Example);
             Explorer.IsActive = IsVisible(PanelIds.Explorer);
             RenderCache.IsActive = IsPlaybackVisible;
-            if (!IsPlaybackVisible && Playback.IsPlaying) Playback.TogglePlaying();
+            if (!IsPlaybackVisible) StopPlayback();
+            if (!IsVisible(PanelIds.Example)) Director.Stop();
+            if (!IsVisible(PanelIds.File)) Sounds.Stop();
+            if (!Soundbooth.IsReaderVisible && !IsVisible(PanelIds.Takes)) Soundbooth.StopPlaying();
             PanelsChanged?.Invoke();
         }
 
@@ -139,6 +152,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             if (area == Area.MotionGraphics) Compositions.Continue();
             else if (area is not null) Compositions.Interrupt();
             Sounds.Stop();
+            Director.Stop();
             OpenAreaChanged?.Invoke();
             UpdatePanels();
         }

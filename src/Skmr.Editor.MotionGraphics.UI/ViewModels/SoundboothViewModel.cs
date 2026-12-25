@@ -133,6 +133,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
                 if (value == isReaderVisible) return;
                 Stop();
                 isReaderVisible = value;
+                if (value) RefreshMicrophones();
                 Webcam.IsActive = isActive && isReaderVisible;
             }
         }
@@ -489,7 +490,8 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             Changed?.Invoke();
         }
 
-        private void StopPlaying()
+        /// <summary>Stops the take, but no recording.</summary>
+        public void StopPlaying()
         {
             if (Playing is null) return;
             playTimer.Stop();

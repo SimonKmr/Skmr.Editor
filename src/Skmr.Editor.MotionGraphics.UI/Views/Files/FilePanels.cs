@@ -14,6 +14,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
     /// <summary>The list of all files, and the page for the kind of the opened one. New files can be dropped on both of them.</summary>
     internal class FilePanels
     {
+        private readonly MainViewModel main;
         private readonly FilesViewModel vm;
         private readonly ExplorerView list;
         private readonly IFilePage[] pages;
@@ -23,6 +24,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
 
         public FilePanels(MainViewModel main)
         {
+            this.main = main;
             vm = main.Files;
             var listPanel = new ContentControl();
             listPanel.Content = list = new ExplorerView(new FileExplorer(vm, main.Videos, listPanel), ExplorerLayout.Rows);
@@ -76,10 +78,16 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
         public Action? GetListCommand(Key key)
         {
             if (list.IsFolderFocused && key is (Key.Left or Key.Right or Key.Home or Key.End)) return DockItem.LeaveToFocus;
-            return key == Key.Delete && vm.Opened is { } file && vm.IsInProject(file) && list.IsSelectionVisible ? () => vm.Remove(file) : null;
+            if (list.IsKeyboardFocusWithin && key is (Key.Up or Key.Down)) return DockItem.LeaveToFocus;
+            return GetRemoveCommand(key);
         }
 
+        // Also for the opened file, the list next to it shows which one that is
+        private Action? GetRemoveCommand(Key key)
+            => key == Key.Delete && vm.Opened is { } file && vm.IsInProject(file) && list.IsSelectionVisible && main.IsVisible(PanelIds.FileList) ? () => vm.Remove(file) : null;
+
         /// <returns>What a key does with the opened file, null for nothing</returns>
-        public Action? GetPageCommand(Key key, bool isShift) => vm.Opened is { } file ? pages.FirstOrDefault(x => x.Kind == file.Kind)?.GetCommand(key, isShift) : null;
+        public Action? GetPageCommand(Key key, bool isShift)
+            => (vm.Opened is { } file ? pages.FirstOrDefault(x => x.Kind == file.Kind)?.GetCommand(key, isShift) : null) ?? GetRemoveCommand(key);
     }
 }
