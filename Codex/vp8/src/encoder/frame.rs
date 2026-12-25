@@ -175,7 +175,7 @@ impl Stream {
             }
             sum
         };
-        let start = if is_keyframe { quantizer * 3 / 8 } else { self.filter_level };
+        let start = if is_keyframe { quantizer / 8 * 3 } else { self.filter_level };
         let mut best = (error(start), start);
         let mut step = if is_keyframe { 8 } else { 4 };
         while step > 0 {
