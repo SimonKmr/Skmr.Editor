@@ -213,15 +213,16 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
         private Point? GetHandle(Layer clip, Rect bar, bool isStart, TimelineScale scale)
         {
             if (bar.Width < MinimumHandleDistance || vm.Clips.HasTransition(clip, isStart)) return null;
-            // It does not leave the clip, and both of them can always be reached
-            var x = scale.ToX(FadeDrag.GetPosition(vm, clip, isStart));
-            var middle = bar.Center.X;
-            var minimum = isStart ? bar.Left + HandleRadius + 2 : middle + HandleRadius;
-            var maximum = isStart ? middle - HandleRadius : bar.Right - HandleRadius - 2;
-            var other = scale.ToX(FadeDrag.GetPosition(vm, clip, !isStart));
-            if (isStart && other - x > 2 * HandleRadius) maximum = bar.Right - HandleRadius - 2;
-            if (!isStart && x - other > 2 * HandleRadius) minimum = bar.Left + HandleRadius + 2;
-            return new Point(Math.Clamp(x, minimum, maximum), bar.Top + HandleRadius + 2);
+            // They do not leave the clip, and are next to each other where both fades meet
+            const double margin = HandleRadius + 2;
+            var start = Math.Clamp(scale.ToX(FadeDrag.GetPosition(vm, clip, true)), bar.Left + margin, bar.Right - margin);
+            var end = Math.Clamp(scale.ToX(FadeDrag.GetPosition(vm, clip, false)), bar.Left + margin, bar.Right - margin);
+            if (end - start < 2 * HandleRadius)
+            {
+                var meeting = Math.Clamp((start + end) / 2, bar.Left + margin + HandleRadius, bar.Right - margin - HandleRadius);
+                (start, end) = (meeting - HandleRadius, meeting + HandleRadius);
+            }
+            return new Point(isStart ? start : end, bar.Top + margin);
         }
 
         /// <summary>Also used for a clip that is not on a track yet.</summary>
@@ -337,6 +338,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
         // Only where a handle is visible
         private (Layer Clip, bool IsStart)? FindHandle(TimelinePointer pointer)
         {
+            (Layer Clip, bool IsStart)? result = null;
+            var nearest = HandleRadius + 2;
             foreach (var clip in vm.Clips.GetClips(Track).Where(vm.Clips.Selection.Contains))
             {
                 var bar = GetBar(clip, new Rect(0, 0, 0, Height), pointer.Scale);
@@ -344,10 +347,12 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
                 {
                     if (GetHandle(clip, bar, isStart, pointer.Scale) is not Point point) continue;
                     var distance = pointer.RowPoint - point;
-                    if (Math.Abs(distance.X) <= HandleRadius + 2 && distance.Y <= HandleRadius + 2) return (clip, isStart);
+                    if (Math.Abs(distance.X) > nearest || distance.Y > HandleRadius + 2) continue;
+                    nearest = Math.Abs(distance.X);
+                    result = (clip, isStart);
                 }
             }
-            return null;
+            return result;
         }
 
         public StandardCursorType? GetCursor(TimelinePointer pointer) => FindHandle(pointer) is not null ? StandardCursorType.Hand : Find(pointer)?.Part is LayerPart.Start or LayerPart.End ? StandardCursorType.SizeWestEast : null;
@@ -355,7 +360,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
         public ITimelineDrag? Press(TimelinePointer pointer)
         {
             const KeyModifiers adding = KeyModifiers.Control | KeyModifiers.Meta;
-            if (FindHandle(pointer) is var (faded, isStart) && (pointer.Modifiers & adding) == 0)
+            if (FindHandle(pointer) is var (faded, isStart) && (pointer.Modifiers & adding) == 0 && (pointer.ClickCount != 2 || faded.Element is not Graphic))
             {
                 vm.Clips.Select(faded);
                 return new FadeDrag(vm, faded, isStart, pointer);
