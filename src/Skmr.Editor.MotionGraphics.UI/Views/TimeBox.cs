@@ -11,6 +11,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
     {
         private int frames;
         private int fps = 1;
+        private bool isApplying;
 
         protected override Type StyleKeyOverride => typeof(TextBox);
 
@@ -48,10 +49,13 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
 
         private void Apply()
         {
-            var entered = Parse(Text ?? "", fps);
-            if (entered is int value && value != frames) Completed?.Invoke(value);
+            // It can also lose the focus because of the change
+            if (isApplying) return;
+            isApplying = true;
+            if (Parse(Text ?? "", fps) is int value && value != frames) Completed?.Invoke(value);
             // What was possible of it, or the old one if it was not a time
             Text = Format(frames, fps);
+            isApplying = false;
         }
 
         public static string Format(int frames, int fps)

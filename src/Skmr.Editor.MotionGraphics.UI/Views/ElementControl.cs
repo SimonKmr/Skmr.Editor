@@ -27,6 +27,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
         private readonly bool isClip;
         private readonly CompositionControl? format;
         private Layer? shown;
+        private string shownContent = "";
 
         /// <summary>Free space at the right side</summary>
         public const double ScrollBarWidth = 16;
@@ -46,7 +47,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             {
                 // Only one of both is visible
                 if (vm.Compositions.IsVideo != isClip) return;
-                if (change.HasFlag(Change.Structure) || shown != vm.Layers.Selected) Rebuild();
+                // The controls of a clip keep the focus as long as there are no other ones
+                if (shown != vm.Layers.Selected || change.HasFlag(Change.Structure) && (!isClip || shown is null || GetContent(shown) != shownContent)) Rebuild();
                 else foreach (var refresh in refreshActions) refresh();
             };
             Rebuild();
@@ -65,9 +67,12 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 return;
             }
 
+            var clip = shown;
+            shownContent = GetContent(shown);
             var title = Palette.CreateTitle(isClip ? GetClipTitle(shown) : shown.Name == shown.Type ? shown.Name : $"{shown.Name} ({shown.Type})");
             title.TextTrimming = TextTrimming.CharacterEllipsis;
             panel.Children.Add(title);
+            if (isClip) refreshActions.Add(() => title.Text = GetClipTitle(clip));
             foreach (var property in shown.Properties)
             {
                 switch (property)
@@ -83,6 +88,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             }
             if (isClip) AddTimes(shown);
         }
+
+        /// <returns>Everything that decides which controls there are</returns>
+        private string GetContent(Layer clip) => clip.Element is not Graphic graphic ? "" : string.Join("\n", vm.Compositions.Insertable.Select(x => x.Name)
+            .Prepend(graphic.Composition).Prepend($"{IsUsed(clip, TemplateContent.TextPlaceholder)} {IsUsed(clip, TemplateContent.PicturePlaceholder)}"));
 
         private string GetClipTitle(Layer clip)
         {
@@ -209,13 +218,13 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 return box;
             }
 
-            if (layer.Element is Graphic graphic && setting.Name == nameof(Graphic.Composition)) return CreateCompositionList(graphic, SetAndCommit);
+            if (layer.Element is Graphic graphic && setting.Name == nameof(Graphic.Composition)) return CreateCompositionList(layer, graphic);
             if (setting.Name == "Font") return CreateFontList(setting, SetAndCommit);
 
             return CreateText(layer, setting, Set);
         }
 
-        private Control CreateCompositionList(Graphic graphic, Action<object?> set)
+        private Control CreateCompositionList(Layer layer, Graphic graphic)
         {
             var box = Palette.CreateComboBox();
             // The current one can be missing in a damaged project
@@ -223,9 +232,15 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             box.SelectedItem = graphic.Composition;
             box.SelectionChanged += (_, _) =>
             {
-                set(box.SelectedItem);
+                if (box.SelectedItem is not string name || name == graphic.Composition) return;
+                var project = vm.Document.Project;
+                var oldLength = project.FindTemplate(graphic.Composition)?.Length ?? 0;
+                graphic.Composition = name;
+                project.FitGraphic(project.Current, layer, oldLength);
+                project.UpdateClips();
+                vm.Document.Commit();
                 // Another one can have other placeholders
-                vm.Document.Notify(Change.Structure);
+                vm.Document.Notify(Change.Values | Change.Structure);
             };
             var edit = Palette.CreateButton("Edit", "Opens it, changes apply everywhere it is used", () => vm.EditGraphic(graphic));
             edit.Background = Palette.Item;

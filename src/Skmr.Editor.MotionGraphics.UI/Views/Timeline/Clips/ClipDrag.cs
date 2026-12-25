@@ -15,6 +15,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
     internal class ClipDrag : ITimelineDrag
     {
         private readonly MainViewModel vm;
+        private readonly Project project;
         private readonly Layer clip;
         private readonly LayerPart part;
         private readonly Point pressed;
@@ -30,6 +31,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
         public ClipDrag(MainViewModel vm, Layer clip, LayerPart part, TimelinePointer pointer)
         {
             this.vm = vm;
+            project = vm.Document.Project;
             this.clip = clip;
             this.part = part;
             pressed = pointer.Point;
@@ -39,6 +41,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
 
         public void Move(TimelinePointer pointer)
         {
+            // Undo replaced the clip
+            if (vm.Document.Project != project) return;
             var distance = pointer.Point - pressed;
             isMoved |= Math.Max(Math.Abs(distance.X), part == LayerPart.Whole ? Math.Abs(distance.Y) : 0) >= TimelineScale.DragThreshold;
             if (!isMoved) return;
@@ -70,6 +74,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
         /// <summary>Either of both ends, the closer one</summary>
         public static int Snap(TimelineScale scale, IReadOnlyCollection<int> targets, int start, int length)
         {
+            if (targets.Contains(start)) return start;
             var first = scale.Snap(start, targets);
             var last = scale.Snap(start + length, targets) - length;
             return first == start || last != start && Math.Abs(last - start) < Math.Abs(first - start) ? last : first;
@@ -96,7 +101,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
 
         public void Cancel()
         {
-            if (isMoved) vm.Clips.CompleteEdit();
+            if (isMoved && vm.Document.Project == project) vm.Clips.CompleteEdit();
         }
 
         public void Draw(DrawingContext context)
@@ -108,6 +113,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
     /// <summary>Something from the explorer that is dragged to a track</summary>
     internal class NewClipDrag(MainViewModel vm, ClipTimeline timeline, Layer clip) : ITimelineDrag
     {
+        private readonly Project project = vm.Document.Project;
         private TimelineScale? scale;
         private VideoTrack? track;
         private int? snapped;
@@ -116,7 +122,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
 
         public void Move(TimelinePointer pointer)
         {
+            // Undo replaced the tracks
+            if (vm.Document.Project != project) return;
             scale = pointer.Scale;
+            vm.Clips.UpdateLength(clip);
             var hovered = timeline.FindTrack(pointer.Point.Y);
             track = hovered is null ? null : vm.Clips.FindSuitable(hovered, clip);
             var length = clip.End - clip.Start;
@@ -126,13 +135,18 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
             snapped = ClipDrag.FindSnapped(targets, clip);
         }
 
-        public void Complete(KeyModifiers modifiers) => vm.Clips.Insert(clip, track, clip.Start);
+        public void Complete(KeyModifiers modifiers)
+        {
+            if (vm.Document.Project != project) return;
+            vm.Clips.UpdateLength(clip);
+            vm.Clips.Insert(clip, track, clip.Start);
+        }
 
         public void Cancel() { }
 
         public void Draw(DrawingContext context)
         {
-            if (scale is null) return;
+            if (scale is null || vm.Document.Project != project) return;
             TrackRow.DrawNewClip(context, vm.Clips, clip, timeline.GetArea(track), scale);
             if (snapped is int frame) ClipTimeline.DrawSnapLine(context, scale, frame);
         }

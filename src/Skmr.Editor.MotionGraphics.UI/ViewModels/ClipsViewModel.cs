@@ -134,7 +134,28 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         }
 
         /// <param name="track">null for a new one</param>
-        public void Insert(Layer clip, VideoTrack? track, int start)
+        public void Insert(Layer clip, VideoTrack? track, int start) => WhenOpened(clip, () => InsertNow(clip, track, start));
+
+        // The length of a file that was just added is not known yet
+        private async void WhenOpened(Layer clip, Action insert)
+        {
+            if (GetFile(clip) is { Opened.Task: { IsCompleted: false } opened })
+            {
+                var project = Project;
+                await opened;
+                if (Project != project) return;
+                UpdateLength(clip);
+            }
+            insert();
+        }
+
+        /// <summary>For a new clip, sets the length of its file as soon as it is known.</summary>
+        public void UpdateLength(Layer clip)
+        {
+            if (clip.Element is not (Graphic or Image) && GetSourceLength(clip) is int length) clip.End = clip.Start + length;
+        }
+
+        private void InsertNow(Layer clip, VideoTrack? track, int start)
         {
             document.CompleteInput();
             Place(clip, track, start);
@@ -152,19 +173,18 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         private int GetInsertPosition() => Video.Layers.Count == 0 ? 0 : playback.CurrentFrame >= Video.Length - 1 ? Video.Length : playback.CurrentFrame;
 
         /// <summary>Adds a clip at the playhead, which moves behind it so that the next one follows.</summary>
-        public void InsertAtPlayhead(Layer clip)
+        public void InsertAtPlayhead(Layer clip) => WhenOpened(clip, () => InsertAtPlayheadNow(clip));
+
+        private void InsertAtPlayheadNow(Layer clip)
         {
             var start = GetInsertPosition();
             var kind = GetKind(clip);
             // The lower ones first, so that the other ones remain for what lies above
             var tracks = Tracks.Where(x => x.Kind == kind);
             var track = (kind == TrackKind.Audio ? tracks : tracks.Reverse()).FirstOrDefault(x => FindFree(x, start, clip.End - clip.Start) == start);
-            Insert(clip, track, start);
+            InsertNow(clip, track, start);
             playback.GoTo(clip.End);
         }
-
-        /// <summary>Whether the script contains blocks that become graphics</summary>
-        public bool HasScriptGraphics => blocks.GetGraphics().Any();
 
         /// <summary>Adds the graphics of all blocks one after the other, beginning at the playhead.</summary>
         public void InsertScriptGraphics()

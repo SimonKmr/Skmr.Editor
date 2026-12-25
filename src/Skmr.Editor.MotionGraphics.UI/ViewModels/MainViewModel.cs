@@ -56,7 +56,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             Keyframes = new(Document, Playback, Layers, Timeline);
             Media = new(Document);
             Clips = new(Document, Layers, Playback, Media, Blocks);
-            Explorer = new(Document, Files, Media);
+            Explorer = new(Document, Files, Media, Blocks);
             Export = new(Document);
 
             // Last, so that all others already know the restored project

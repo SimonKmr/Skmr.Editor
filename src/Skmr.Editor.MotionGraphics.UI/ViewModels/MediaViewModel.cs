@@ -34,6 +34,9 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 
         internal VideoFile? Video { get; set; }
 
+        /// <summary>Completed as soon as the length is known, or the reason why there is none</summary>
+        internal TaskCompletionSource Opened { get; } = new();
+
         /// <summary>Small pictures at several times, in milliseconds</summary>
         internal Dictionary<long, Bitmap?> Frames { get; } = [];
     }
@@ -46,8 +49,10 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         private const int MaximumFrames = 600;
         private const int MaximumWaiting = 100;
 
-        // Playing the video is more important
-        private readonly SemaphoreSlim loading = new(1);
+        // Playing the video is more important. Long sounds must not delay the lengths and pictures of the other files.
+        private readonly SemaphoreSlim opening = new(1);
+        private readonly SemaphoreSlim pictures = new(1);
+        private readonly SemaphoreSlim waveforms = new(1);
         private readonly Dictionary<string, MediaFile> files = new(FilesViewModel.PathComparer);
         private readonly List<(MediaFile File, long Time)> waiting = [];
         private readonly Queue<(MediaFile File, long Time)> loaded = [];
@@ -72,46 +77,71 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             return file;
         }
 
+        /// <summary>Tries it again with the files that could not be used, another program can have completed them.</summary>
+        public void Retry()
+        {
+            foreach (var file in files.Values.Where(x => x.Error is not null).ToArray()) files.Remove(file.Path);
+        }
+
         private bool IsUsed(MediaFile file) => files.GetValueOrDefault(file.Path) == file;
 
         private async Task Load(MediaFile file)
         {
-            // Reported to this thread
-            var progress = new Progress<int>(_ => Changed?.Invoke());
-            await loading.WaitAsync();
             try
             {
-                if (!IsUsed(file)) return;
-                switch (file.Kind)
+                AudioFile? sound = null;
+                await Run(opening, async () =>
                 {
-                    case FileKind.Audio:
-                        var sound = await Task.Run(() => AudioFile.Open(file.Path));
+                    if (!IsUsed(file)) return;
+                    if (file.Kind == FileKind.Audio)
+                    {
+                        sound = await Task.Run(() => AudioFile.Open(file.Path));
                         if (!sound.HasSound) throw new NotSupportedException("The file does not contain any sound");
                         file.Duration = sound.Duration;
-                        var waveform = file.Waveform = new Waveform(sound.Duration);
-                        Changed?.Invoke();
-                        await Task.Run(() => waveform.Load(sound, () => ((IProgress<int>)progress).Report(0), CancellationToken.None));
-                        break;
-                    case FileKind.Picture:
-                        file.Picture = await Task.Run(() => LoadPicture(file.Path));
-                        break;
-                    default:
+                    }
+                    else if (file.Kind == FileKind.Video)
+                    {
                         file.Video = await Task.Run(() => VideoFile.Open(file.Path));
                         file.Duration = file.Video.Duration;
-                        Changed?.Invoke();
-                        file.Picture = await Task.Run(() => Thumbnail.Create(file.Video));
-                        break;
-                }
+                    }
+                });
+                file.Opened.TrySetResult();
+                Changed?.Invoke();
+
+                if (sound is not null) await Run(waveforms, () => LoadWaveform(file, sound));
+                else if (file.Kind != FileKind.Audio) await Run(pictures, async () =>
+                {
+                    if (IsUsed(file)) file.Picture = await Task.Run(() => file.Video is VideoFile video ? Thumbnail.Create(video) : LoadPicture(file.Path));
+                });
             }
             catch (Exception e)
             {
                 file.Error = e.Message;
             }
+            file.Opened.TrySetResult();
+            Changed?.Invoke();
+        }
+
+        private async Task LoadWaveform(MediaFile file, AudioFile sound)
+        {
+            if (!IsUsed(file)) return;
+            // Reported to this thread
+            IProgress<int> progress = new Progress<int>(_ => Changed?.Invoke());
+            var waveform = file.Waveform = new Waveform(sound.Duration);
+            await Task.Run(() => waveform.Load(sound, () => progress.Report(0), CancellationToken.None));
+        }
+
+        private static async Task Run(SemaphoreSlim semaphore, Func<Task> action)
+        {
+            await semaphore.WaitAsync();
+            try
+            {
+                await action();
+            }
             finally
             {
-                loading.Release();
+                semaphore.Release();
             }
-            Changed?.Invoke();
         }
 
         private static Bitmap LoadPicture(string path)

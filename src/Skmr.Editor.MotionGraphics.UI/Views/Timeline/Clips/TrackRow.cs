@@ -132,7 +132,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
         public static void DrawNewClip(DrawingContext context, ClipsViewModel vm, Layer clip, Rect area, TimelineScale scale)
         {
             var bar = GetBar(clip, area, scale);
-            using (context.PushOpacity(0.6)) DrawClip(context, vm, clip, bar, double.MaxValue, scale, false);
+            using (context.PushOpacity(0.6)) DrawClip(context, vm, clip, bar, scale.Width, scale, false);
             context.DrawRectangle(null, new Pen(Palette.Text, 1, new DashStyle([4, 3], 0)), bar.Deflate(0.5), 3, 3);
         }
 
@@ -244,9 +244,17 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
             if (pointer.ClickCount == 2 && clip.Element is Graphic graphic)
             {
                 vm.EditGraphic(graphic);
-                return null;
+                // Otherwise the timeline would move the playhead
+                return new NoDrag();
             }
             return new ClipDrag(vm, clip, part, pointer);
+        }
+
+        private class NoDrag : ITimelineDrag
+        {
+            public void Move(TimelinePointer pointer) { }
+            public void Complete(KeyModifiers modifiers) { }
+            public void Cancel() { }
         }
 
         public ContextMenu? CreateMenu(TimelinePointer pointer)

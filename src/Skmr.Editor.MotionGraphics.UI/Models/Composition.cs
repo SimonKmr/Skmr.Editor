@@ -53,6 +53,16 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
                     property.RemoveKeyframes(x => !unique.Contains(x));
                 }
             }
+            // Very short clips became longer, but the ones on a track must not overlap
+            foreach (var track in Tracks)
+            {
+                var end = 0;
+                foreach (var clip in GetClips(track).OrderBy(x => x.Start))
+                {
+                    clip.Start = Math.Max(clip.Start, end);
+                    end = clip.End = Math.Max(clip.Start + 1, clip.End);
+                }
+            }
         }
     }
 }

@@ -141,6 +141,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
                 var end = Project.Length;
                 Project.Length = Math.Clamp(length, 1, Project.MaximumLength);
                 foreach (var layer in Project.Layers.Where(x => x.End == end && x.Start < Project.Length)) layer.End = Project.Length;
+                foreach (var (parent, layer, _) in Project.Graphics.Where(x => x.Graphic.Composition == Project.Current.Name).ToArray()) Project.FitGraphic(parent, layer, end);
             }
             FitClips(oldWidth, oldHeight);
             Project.UpdateClips();

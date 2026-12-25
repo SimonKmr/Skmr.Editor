@@ -3,7 +3,7 @@
     /// <summary>
     /// Shows something that has its own time, for example a video.
     /// </summary>
-    public interface ITimedElement : IElement
+    public interface ITimedElement : IReleasable
     {
         /// <summary>Time in the source at <see cref="FirstFrame"/>, in seconds</summary>
         float SourceStart { get; set; }
@@ -13,8 +13,5 @@
 
         /// <summary>Loads what is needed to show the frame soon, without drawing it.</summary>
         void Prepare(int frame);
-
-        /// <summary>Closes the opened files, they are opened again when they are needed.</summary>
-        void Release();
     }
 }

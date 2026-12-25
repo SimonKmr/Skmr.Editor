@@ -21,31 +21,37 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         /// <summary>The layers that were created by <see cref="Fill"/></summary>
         public IEnumerable<Layer> Copies => filled.Select(x => x.Value.Layer);
 
-        public string Text { get; } = text;
+        public string Text { get; private set; } = text;
 
         /// <summary>Path of the file</summary>
-        public string Picture { get; } = picture;
+        public string Picture { get; private set; } = picture;
+
+        /// <summary>Only the layers that show it are created again.</summary>
+        public void Change(string text, string picture) => (Text, Picture) = (text, picture);
 
         /// <param name="isCopy">
-        /// Elements that depend on the time are copied as well. They keep an opened file, which can only be at one place at once.
+        /// Elements that keep an opened file are copied as well, because it can only be at one place at once.
         /// </param>
         /// <returns>The same layer if it does not contain placeholders</returns>
         public Layer Fill(Project project, Layer layer, bool isCopy = false)
         {
-            if (!(isCopy && layer.Element is ITimedElement) && !layer.Properties.OfType<SettingProperty>().Any(HasPlaceholder)) return layer;
+            if (!(isCopy && layer.Element is IReleasable) && !layer.Properties.OfType<SettingProperty>().Any(HasPlaceholder)) return layer;
 
             var json = Project.SaveLayer(layer);
-            var source = json.ToString();
+            var source = Insert(json.ToString());
             if (filled.TryGetValue(layer, out var old) && old.Source == source) return old.Layer;
+            (old?.Layer.Element as IReleasable)?.Release();
 
             var result = project.LoadLayer(json);
             foreach (var setting in result.Properties.OfType<SettingProperty>().Where(HasPlaceholder))
             {
-                setting.Value = ((string)setting.Value!).Replace(TextPlaceholder, Text).Replace(PicturePlaceholder, Picture);
+                setting.Value = Insert((string)setting.Value!);
             }
             filled.AddOrUpdate(layer, new FilledLayer(source, result));
             return result;
         }
+
+        private string Insert(string value) => value.Replace(TextPlaceholder, Text).Replace(PicturePlaceholder, Picture);
 
         /// <summary>Whether the content can be seen in the composition</summary>
         public static bool IsUsed(Composition composition, string placeholder)

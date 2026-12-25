@@ -140,7 +140,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Explorer
             Update();
 
             var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new(0, 0, 16, 0) };
-            if (kind == ExplorerKind.MotionGraphics && vm.Clips.HasScriptGraphics)
+            if (kind == ExplorerKind.MotionGraphics && vm.Explorer.HasScriptGraphics)
             {
                 var script = Palette.CreateButton("Add from script", "Adds the graphics of all headings and pictures in the script one after the other, beginning at the playhead", vm.Clips.InsertScriptGraphics);
                 script.Background = Palette.Item;

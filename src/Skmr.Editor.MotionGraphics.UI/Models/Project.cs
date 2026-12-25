@@ -112,6 +112,16 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         public IEnumerable<(Composition Parent, Layer Layer, Graphic Graphic)> Graphics
             => from parent in Compositions from layer in parent.Layers where layer.Element is Graphic select (parent, layer, (Graphic)layer.Element);
 
+        /// <summary>Layers that showed a graphic until its end still do so after its length was changed, and none of them is longer than it.</summary>
+        public void FitGraphic(Composition parent, Layer layer, int oldLength)
+        {
+            if (layer.Element is not Graphic graphic || FindTemplate(graphic.Composition) is not Composition source) return;
+            var begin = layer.Start - graphic.SourceFrame;
+            if (layer.End != begin + oldLength && layer.End <= begin + source.Length) return;
+            var limit = parent == Main ? parent.GetClips(layer.Track!).Where(x => x != layer && x.Start >= layer.End).Select(x => x.Start).DefaultIfEmpty(MaximumLength).Min() : parent.Length;
+            layer.End = Math.Max(layer.Start + 1, Math.Min(limit, begin + source.Length));
+        }
+
         /// <summary>Compositions can not contain themselves, also not through another one.</summary>
         public bool CanContain(Composition parent, Composition child)
         {

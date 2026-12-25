@@ -22,6 +22,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         private readonly DocumentViewModel document;
         private readonly FilesViewModel files;
         private readonly MediaViewModel media;
+        private readonly ScriptBlocksViewModel blocks;
         private readonly Dictionary<string, Bitmap> graphics = [];
         private string? drawn;
         private bool isDrawing;
@@ -29,7 +30,10 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 
         public IReadOnlyList<ExplorerItem> Items { get; private set; } = [];
 
-        /// <summary><see cref="Items"/> changed</summary>
+        /// <summary>Whether the script contains blocks that become graphics</summary>
+        public bool HasScriptGraphics { get; private set; }
+
+        /// <summary><see cref="Items"/> or <see cref="HasScriptGraphics"/> changed</summary>
         public event Action? ItemsChanged;
 
         /// <summary>A picture or a length was loaded</summary>
@@ -41,17 +45,21 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             get => isActive;
             set
             {
+                if (value && !isActive) media.Retry();
                 isActive = value;
                 Update();
             }
         }
 
-        public ExplorerViewModel(DocumentViewModel document, FilesViewModel files, MediaViewModel media)
+        public ExplorerViewModel(DocumentViewModel document, FilesViewModel files, MediaViewModel media, ScriptBlocksViewModel blocks)
         {
             this.document = document;
             this.files = files;
             this.media = media;
+            this.blocks = blocks;
             media.Changed += () => Loaded?.Invoke();
+            // The files are read again
+            document.Opened += () => Items = [];
             document.Changed += change =>
             {
                 if (change.HasFlag(Change.Structure)) Update();
@@ -67,8 +75,11 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
                 let kind = file.Kind switch { FileKind.Video => ExplorerKind.Videos, FileKind.Audio => ExplorerKind.Audio, _ => ExplorerKind.Pictures }
                 orderby kind
                 select new ExplorerItem(kind, file.Name, file.Path)).ToArray();
-            if (!items.SequenceEqual(Items))
+            var hasScriptGraphics = blocks.GetGraphics().Any();
+            if (!items.SequenceEqual(Items) || hasScriptGraphics != HasScriptGraphics)
             {
+                media.Retry();
+                HasScriptGraphics = hasScriptGraphics;
                 Items = items;
                 ItemsChanged?.Invoke();
             }

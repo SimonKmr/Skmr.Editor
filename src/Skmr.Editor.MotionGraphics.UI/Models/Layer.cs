@@ -67,11 +67,11 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         public void DrawOn(int frame, SKCanvas canvas)
         {
             if (IsShown && frame >= Start && frame < End) Element.DrawOn(frame, canvas);
-            else if (Element is ITimedElement timed)
+            else if (Element is IReleasable releasable)
             {
                 // Opened shortly before, so that there is no gap after the previous clip. The others would only take memory.
-                if (IsShown && frame < Start && frame >= Start - PreparedFrames) timed.Prepare(Start);
-                else if (!IsShown || frame < Start - ReleasedFrames || frame > End + ReleasedFrames) timed.Release();
+                if (IsShown && frame < Start && frame >= Start - PreparedFrames) (Element as ITimedElement)?.Prepare(Start);
+                else if (!IsShown || frame < Start - ReleasedFrames || frame > End + ReleasedFrames) releasable.Release();
             }
         }
 

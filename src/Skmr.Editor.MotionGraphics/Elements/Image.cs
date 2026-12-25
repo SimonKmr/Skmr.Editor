@@ -8,7 +8,7 @@ using Skmr.Editor.MotionGraphics.Structs;
 namespace Skmr.Editor.MotionGraphics.Elements
 {
     [JsonObject(MemberSerialization.OptIn)]
-    public class Image : IElement
+    public class Image : IReleasable
     {
         [JsonProperty] public string ImagePath { get; set; } = String.Empty;
         [JsonProperty] public IAttribute<AByte> Alpha { get; set; }
@@ -40,12 +40,19 @@ namespace Skmr.Editor.MotionGraphics.Elements
         {
             if (bitmapPath != ImagePath)
             {
+                Release();
                 bitmap = File.Exists(ImagePath) ? SKBitmap.Decode(ImagePath) : null;
-                scalable = null;
                 bitmapPath = ImagePath;
             }
 
             return bitmap;
+        }
+
+        public void Release()
+        {
+            scalable?.Dispose();
+            bitmap?.Dispose();
+            (scalable, bitmap, bitmapPath) = (null, null, null);
         }
 
         public void DrawOn(int frame, SKCanvas canvas)
