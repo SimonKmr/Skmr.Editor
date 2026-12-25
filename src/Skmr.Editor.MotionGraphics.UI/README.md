@@ -140,14 +140,14 @@ Clips on upper tracks cover the ones below, clips on the same track fade into ea
 | Rename, move or delete a track | Double click on its name, right click |
 | Add a track | `+ Track`, or drop something below the last one |
 
+Projects from older versions have their elements directly in the video. They become a motion graphic when the project is opened, with one clip that shows it.
+
 ### Cache
 While the video is paused, its frames are rendered in the background, beginning at the playhead. The green line in the ruler shows which parts are ready and play smoothly, no matter how many clips, videos and motion graphics are visible there. This stops while the video is played or exported.
 
 A change only affects the frames in which it is visible: another text renders its title again, the rest of the video stays green. After `Undo` the old frames are used again if they were not replaced yet. A file that was changed by another program is noticed at the next change in the project.
 
 The frames are compressed in a temporary file that is deleted with the editor. It uses up to 8 GB, but not more than half of the free space. If that is not enough, the frames after the playhead are kept. `Cache` below the timeline switches it off and deletes all frames. The export does not use them, it always has the full quality.
-
-Projects from older versions have their elements directly in the video. They become a motion graphic when the project is opened, with one clip that shows it.
 
 ## Fonts
 `Font` of a text lists all installed fonts. `FontFile` is only needed for fonts that are not installed, it replaces the other font settings. The font folder of Windows can not be used there, because the file dialog shows no files in it.
