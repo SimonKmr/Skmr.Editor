@@ -9,7 +9,7 @@ MotionGraphics UI is Graphical User Interface for Skmr.Editor . It allows users 
 Open `Skmr.Editor.sln` in Visual Studio, select `Skmr.Editor.MotionGraphics.UI` as startup project and start it. `dotnet build` works as well.
 
 ## Areas
-The menu at the left side switches between the areas of the editor. A click on the open area closes it, which leaves more space for the preview.
+The menu at the left side switches between the areas of the editor. A click on the open area closes it, which leaves more space for the preview. The panels of most areas can be [arranged](#panels) freely.
 
 | Area | Content | Shortcut |
 |---|---|---|
@@ -21,9 +21,33 @@ The menu at the left side switches between the areas of the editor. A click on t
 | Nonlinear Editor | Puts videos, sounds, pictures and motion graphics together to the video | `Ctrl` + `5` |
 | Export | Saves the video of the Nonlinear Editor as a file, editing remains possible meanwhile | `Ctrl` + `6` |
 
-A new area needs an entry in `Area` and in the list in `MainView`. Each part of the editor has its own view model, `MainViewModel` only connects them.
+A new area needs an entry in `Area`, in the list in `MainView`, and its panels in `LayoutsViewModel`. Each part of the editor has its own view model, `MainViewModel` only connects them.
 
 ![Workspaces](Images/Workspaces.png)
+
+## Panels
+Every panel has a tab. Several panels in the same place share it, and only one of them is visible. The areas Workspaces and Export always look the same and have no tabs.
+
+| Action | Input |
+|---|---|
+| Move a panel | Drag its tab. At an edge of another panel it is placed next to it, in the middle it becomes another tab. `Esc` cancels |
+| Add a panel, also from another area | `+` next to the tabs |
+| Close a panel | `×` or the middle mouse button on its tab, `+` brings it back |
+| Change the size | Drag the border between two panels |
+
+A panel exists at most once in every area. The panels for motion graphics are only available in the area Motion Graphics, because the other ones always mean the video.
+
+### Keys
+Several panels know the same keys, for example `Space`. The first of these that can use a key gets it:
+
+1. The text field in which you write
+2. The panel that was clicked last, it has a blue border. `Esc` or a click on an empty place removes it
+3. The panel with the blue dot in its tab. A right click on another tab and `Has key priority` changes it, there is one in every area
+
+Only one video or sound plays at a time, and it stops when its panel is not visible anymore.
+
+### Layouts
+The menu `View` saves the panels of all areas as a file (`.sklayout`), which can be loaded in every project. The project only contains the path of the file. Changes are written to it with `Save layout`, otherwise they are lost when the program ends. Without a file, or if it is missing, the default layout is used. `Reset` returns to it, for one or for all areas.
 
 ## Files
 ![Files](Images/Files.png)
@@ -45,7 +69,7 @@ The upper part of the list contains the files of the project. Drop files or fold
 
 `Details` shows the metadata of the opened file, and stays switched on for all others: size and date, when, where and with which device it was recorded, and the codec, resolution, frame rate, bit rate and colors of a video, or the exposure of a photo. Values that the file does not contain are left out. A right click copies a value. For videos they are next to the picture, the timeline below keeps the complete width.
 
-A new kind of file needs a page that implements `IFilePage` and an entry in `FilesControl`.
+A new kind of file needs a page that implements `IFilePage` and an entry in `FilePanels`.
 
 | Action | Input |
 |---|---|

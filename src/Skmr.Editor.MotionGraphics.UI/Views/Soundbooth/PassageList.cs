@@ -23,17 +23,17 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
         public PassageList(MainViewModel main)
         {
             vm = main.Soundbooth;
-            var count = new TextBlock { FontSize = 11, Foreground = Palette.DimText, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 6, 16, 0) };
-            var title = Palette.CreateTitle("Script");
-            title.Margin = new(16, 12, 8, 6);
+            var count = new TextBlock { FontSize = 11, Foreground = Palette.DimText, VerticalAlignment = VerticalAlignment.Center, Margin = new(16, 0, 16, 6) };
             Background = Palette.Background;
+            // Otherwise the keys would still belong to the text box
+            PointerPressed += (_, _) => TopLevel.GetTopLevel(this)?.FocusManager?.ClearFocus();
             Content = new Grid
             {
                 RowDefinitions = new RowDefinitions("Auto,Auto,*"),
                 Children =
                 {
-                    new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { title.Col(0), count.Col(1) } }.Row(0),
-                    new ScriptBox(main) { Margin = new(16, 2, 16, 4) }.Row(1),
+                    new ScriptBox(main) { Margin = new(16, 8, 16, 6) }.Row(0),
+                    count.Row(1),
                     new ScrollViewer { HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = rows }.Row(2),
                 },
             };

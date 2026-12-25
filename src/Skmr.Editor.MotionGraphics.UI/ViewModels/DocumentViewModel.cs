@@ -76,7 +76,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         {
             Project = project;
             FilePath = path;
-            if (path is not null) FindRecordings(project, path);
+            if (path is not null) FindMovedFiles(project, path);
             committed = saved = project.Save();
             undoSteps.Clear();
             redoSteps.Clear();
@@ -85,9 +85,14 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             Notify(Change.All);
         }
 
-        // The takes are in a folder next to the project, which can have been moved or copied together with it
-        private static void FindRecordings(Project project, string path)
+        // The takes are in a folder next to the project, which can have been moved or copied together with it. The same is possible for the layout.
+        private static void FindMovedFiles(Project project, string path)
         {
+            if (project.Layout is not null && !File.Exists(project.Layout))
+            {
+                var layout = Path.Combine(Path.GetDirectoryName(path)!, Path.GetFileName(project.Layout));
+                if (File.Exists(layout)) project.Layout = layout;
+            }
             foreach (var take in project.Recordings.SelectMany(x => x.Takes))
             {
                 take.Path = Find(take.Path);
@@ -219,6 +224,16 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             committed = current;
         }
 
+        /// <summary>Changes the project, but is no step for undo, because it is not part of the video.</summary>
+        public void SetLayout(string? path)
+        {
+            if (Project.Layout == path) return;
+            Commit();
+            Project.Layout = path;
+            committed = Project.Save();
+            Notify(Change.Structure);
+        }
+
         public void Undo()
         {
             Commit();
@@ -244,6 +259,11 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         {
             var old = Project;
             Project = Project.Load(committed);
+            if (Project.Layout != old.Layout)
+            {
+                Project.Layout = old.Layout;
+                committed = Project.Save();
+            }
 
             // The template stays open, unless it does not exist anymore
             var template = old.Current == old.Main ? null : Project.FindTemplate(old.Current.Name);

@@ -7,6 +7,7 @@ Building blocks for user interfaces with [Avalonia](https://avaloniaui.net). The
 | `….Controls` | `NumberBox`, `ColorBox`, `CurveBox` for Bezier curves, `PropertyRow`, `SkiaImage` for pictures drawn with Skia |
 | `….Timeline` | `TimelineView` with ruler, playhead, zoom and scrolling. What it shows is an `ITimeline` with an `ITimelineRow` for each row |
 | `….Explorer` | `ExplorerView` with a search and buttons for the kinds of content, as tiles or as rows with folders. What it shows is an `IExplorer` with an `IExplorerItem` for each entry |
+| `….Docking` | `DockView` with panels that can be moved with tabs. A `DockItem` is a panel, the `DockLayout` describes where they are and can be saved as JSON |
 | `….Text` | `TextEditor` for text and code, `TextDocument` with the text and its undo steps |
 | `….Text.Markdown` | `MarkdownLanguage` for the editor, `MarkdownParser`, `MarkdownView` for the formatted text |
 

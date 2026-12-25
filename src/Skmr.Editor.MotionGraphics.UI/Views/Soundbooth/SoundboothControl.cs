@@ -18,7 +18,7 @@ using System.Threading.Tasks;
 
 namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
 {
-    /// <summary>The passages of the script to the left, the selected one to read it aloud in the middle, and its takes to the right</summary>
+    /// <summary>The selected passage to read it aloud, below the devices that record it</summary>
     internal class SoundboothControl : UserControl
     {
         private const string DefaultMicrophone = "Default microphone";
@@ -39,21 +39,16 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
             Focusable = false;
             Content = new Grid
             {
-                ColumnDefinitions = new ColumnDefinitions("331,1,*,1,340"),
-                Children =
-                {
-                    new PassageList(main).Col(0),
-                    new Grid
-                    {
-                        RowDefinitions = new RowDefinitions("Auto,*,1,128"),
-                        Children = { CreateDeviceBar().Row(0), CreateReader().Row(1), CreateRecorder().Row(3) },
-                    }.Col(2),
-                    new TakeList(vm).Col(4),
-                },
+                RowDefinitions = new RowDefinitions("Auto,*,1,128"),
+                Children = { CreateDeviceBar().Row(0), CreateReader().Row(1), CreateRecorder().Row(3) },
             };
 
+            var isConnected = false;
             AttachedToVisualTree += (_, _) =>
             {
+                // Again when the panel is moved
+                if (isConnected) return;
+                isConnected = true;
                 var window = TopLevel.GetTopLevel(this)!;
                 window.AddHandler(KeyUpEvent, (_, e) =>
                 {

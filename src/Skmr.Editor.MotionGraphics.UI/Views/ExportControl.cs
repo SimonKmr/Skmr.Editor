@@ -37,7 +37,6 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             button.Background = Palette.Item;
             button.Margin = new(8, 0);
 
-            Width = 436;
             Content = new StackPanel
             {
                 Spacing = 4,

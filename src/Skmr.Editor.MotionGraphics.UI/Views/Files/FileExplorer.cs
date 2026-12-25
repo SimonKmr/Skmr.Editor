@@ -18,7 +18,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
         private readonly ProjectSection project;
         private FolderSection? folder;
 
-        public string Title => "Files";
+        public string? Title => null;
         public IReadOnlyList<ExplorerCategory> Categories { get; } = [ExplorerCategories.Videos, ExplorerCategories.Audio, ExplorerCategories.Pictures, ExplorerCategories.Scripts];
         public IReadOnlyList<IExplorerSection> Sections => folder is null ? [project] : [project, folder];
         public IReadOnlyList<ExplorerCommand> Commands { get; }

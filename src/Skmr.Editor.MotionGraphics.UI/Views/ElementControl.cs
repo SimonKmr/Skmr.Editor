@@ -56,7 +56,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             edit.VerticalContentAlignment = VerticalAlignment.Center;
             edit.Margin = new(12);
             DockPanel.SetDock(edit, Dock.Bottom);
-            Content = new DockPanel { Children = { edit, new ScrollViewer { Content = panel } } };
+            Content = new DockPanel { Children = { edit, new ScrollViewer { Content = LimitWidth(panel) } } };
 
             vm.Document.Changed += change =>
             {
@@ -68,6 +68,13 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             };
             Rebuild();
         }
+
+        /// <summary>In wide panels the values stay close to their names.</summary>
+        public static Grid LimitWidth(Control content) => new()
+        {
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star) { MaxWidth = 436 } },
+            Children = { content },
+        };
 
         private void AddFade(Layer clip, bool isStart)
         {

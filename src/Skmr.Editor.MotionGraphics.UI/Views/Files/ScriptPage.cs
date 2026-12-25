@@ -120,7 +120,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
             };
 
             // The other areas change the project very often, for example while something is dragged
-            bool IsVisiblePage() => vm.OpenArea == Area.Files && vm.Files.Opened?.Kind == Kind;
+            bool IsVisiblePage() => vm.IsVisible(PanelIds.File) && vm.Files.Opened?.Kind == Kind;
             vm.Files.OpenedChanged += () =>
             {
                 if (text.IsVisible) ShowEditor(false);
@@ -129,9 +129,12 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
             {
                 if (change.HasFlag(Change.Structure) && IsVisiblePage()) blocks.Refresh();
             };
-            vm.OpenAreaChanged += () =>
+            var wasVisible = false;
+            vm.PanelsChanged += () =>
             {
-                if (IsVisiblePage()) blocks.Refresh();
+                var isVisible = IsVisiblePage();
+                if (isVisible && !wasVisible) blocks.Refresh();
+                wasVisible = isVisible;
             };
             Update();
             UpdateSide();

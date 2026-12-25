@@ -27,9 +27,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Element
         public event Action? Completed;
 
         /// <param name="isFade">A fade can neither go beyond both clips nor jump, that would be a cut</param>
-        public EasingEditor(string name, bool isFade)
+        public EasingEditor(string? name, bool isFade)
         {
-            title = Palette.CreateTitle(name);
+            title = Palette.CreateTitle(name ?? "");
+            title.IsVisible = name is not null;
             curve = new CurveBox
             {
                 MinimumY = isFade ? 0 : Easing.MinimumY,

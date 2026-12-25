@@ -53,6 +53,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         private int selected;
         private int scriptRequest;
         private bool isActive;
+        private bool isReaderVisible;
         private string? error;
 
         private Project Project => document.Project;
@@ -123,7 +124,21 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             };
         }
 
-        /// <summary>Whether the area is open. Closing it completes the recording.</summary>
+        /// <summary>Whether the panel with the text to read is visible, only there the webcam can be seen. Closing it completes the recording.</summary>
+        public bool IsReaderVisible
+        {
+            get => isReaderVisible;
+            set
+            {
+                if (value == isReaderVisible) return;
+                Stop();
+                isReaderVisible = value;
+                if (value) RefreshMicrophones();
+                Webcam.IsActive = isActive && isReaderVisible;
+            }
+        }
+
+        /// <summary>Whether any panel of the soundbooth is visible</summary>
         public bool IsActive
         {
             get => isActive;
@@ -131,7 +146,8 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             {
                 if (value == isActive) return;
                 Stop();
-                Webcam.IsActive = isActive = value;
+                isActive = value;
+                Webcam.IsActive = isActive && isReaderVisible;
                 if (!value) return;
                 media.Retry();
                 RefreshMicrophones();
@@ -474,7 +490,8 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             Changed?.Invoke();
         }
 
-        private void StopPlaying()
+        /// <summary>Stops the take, but no recording.</summary>
+        public void StopPlaying()
         {
             if (Playing is null) return;
             playTimer.Stop();
