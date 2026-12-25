@@ -13,7 +13,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
         private readonly FilesViewModel vm;
         private readonly TextBlock details = new() { FontSize = 11, Foreground = Palette.DimText, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new(8, 0, 8, 8) };
 
-        public FileHeader(FilesViewModel vm, params Control[] tools)
+        public FileHeader(FilesViewModel vm, FileDetailsViewModel metadata, params Control[] tools)
         {
             this.vm = vm;
             var name = Palette.CreateTitle("");
@@ -26,7 +26,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
             });
             project.Background = Palette.Item;
 
-            var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new(8), Children = { project } };
+            var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new(8), Children = { project, DetailsView.CreateButton(metadata) } };
             bar.Children.InsertRange(0, tools);
 
             Background = Palette.Background;

@@ -27,7 +27,7 @@ namespace Skmr.Editor.Engine.Containers.Mp4
         }
 
         // Skips everything else, especially the media data
-        private static byte[] ReadMovie(Stream stream)
+        public static byte[] ReadMovie(Stream stream)
         {
             var header = new byte[16];
             while (stream.Position + 8 <= stream.Length)
@@ -62,6 +62,17 @@ namespace Skmr.Editor.Engine.Containers.Mp4
         private static List<Range> FindAll(ReadOnlySpan<byte> parent, string type)
         {
             var result = new List<Range>();
+            foreach (var atom in GetAtoms(parent))
+            {
+                if (atom.Type == type) result.Add(atom.Content);
+            }
+            return result;
+        }
+
+        /// <returns>All atoms in this one, the content is without their headers</returns>
+        public static List<(string Type, Range Content)> GetAtoms(ReadOnlySpan<byte> parent)
+        {
+            var result = new List<(string, Range)>();
             for (int position = 0; position + 8 <= parent.Length;)
             {
                 long size = BinaryPrimitives.ReadUInt32BigEndian(parent[position..]);
@@ -69,13 +80,13 @@ namespace Skmr.Editor.Engine.Containers.Mp4
                 if (size < 8 || size > parent.Length - position) break;
 
                 var end = position + (int)size;
-                if (Encoding.ASCII.GetString(parent.Slice(position + 4, 4)) == type) result.Add((position + 8)..end);
+                result.Add((Encoding.Latin1.GetString(parent.Slice(position + 4, 4)), (position + 8)..end));
                 position = end;
             }
             return result;
         }
 
-        private static ReadOnlySpan<byte> Find(ReadOnlySpan<byte> parent, params string[] path)
+        public static ReadOnlySpan<byte> Find(ReadOnlySpan<byte> parent, params string[] path)
         {
             foreach (var type in path)
             {
@@ -163,12 +174,44 @@ namespace Skmr.Editor.Engine.Containers.Mp4
             var entry = descriptions[descriptionHeader..];
             track.SampleEntry = Encoding.ASCII.GetString(entry.Slice(4, 4));
 
-            if (track.IsAudio) track.Configuration = ReadAudioConfiguration(entry);
+            if (track.IsAudio)
+            {
+                track.Configuration = ReadAudioConfiguration(entry);
+                ReadSoundFormat(entry, track);
+            }
             if (!track.IsVideo || entry.Length < atomHeader + videoFields) return;
+            track.Width = BinaryPrimitives.ReadUInt16BigEndian(entry[32..]);
+            track.Height = BinaryPrimitives.ReadUInt16BigEndian(entry[34..]);
             var children = entry[(atomHeader + videoFields)..];
             var configuration = Find(children, "avcC");
             track.Configuration = (configuration.IsEmpty ? Find(children, "hvcC") : configuration).ToArray();
             track.Color = ReadColor(children);
+            track.DolbyVision = ReadDolbyVision(children);
+        }
+
+        private static void ReadSoundFormat(ReadOnlySpan<byte> entry, Mp4SourceTrack track)
+        {
+            if (entry.Length < 36) return;
+            var version = BinaryPrimitives.ReadUInt16BigEndian(entry[16..]);
+            if (version == 2)
+            {
+                if (entry.Length < 52) return;
+                track.SamplingFrequency = BinaryPrimitives.ReadDoubleBigEndian(entry[40..]);
+                track.Channels = BinaryPrimitives.ReadInt32BigEndian(entry[48..]);
+                return;
+            }
+            track.SamplingFrequency = BinaryPrimitives.ReadUInt32BigEndian(entry[32..]) / 65536.0;
+            track.Channels = BinaryPrimitives.ReadUInt16BigEndian(entry[24..]);
+        }
+
+        // Version, profile with 7 bits, level and flags, and to which other format the video is compatible
+        private static string? ReadDolbyVision(ReadOnlySpan<byte> children)
+        {
+            var configuration = Find(children, "dvcC");
+            if (configuration.IsEmpty) configuration = Find(children, "dvvC");
+            if (configuration.Length < 5) return null;
+            var (profile, compatibility) = (configuration[2] >> 1, configuration[4] >> 4);
+            return compatibility == 0 ? $"{profile}" : $"{profile}.{compatibility}";
         }
 
         private static VideoColor ReadColor(ReadOnlySpan<byte> children)

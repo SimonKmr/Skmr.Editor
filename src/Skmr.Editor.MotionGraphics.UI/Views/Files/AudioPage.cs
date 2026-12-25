@@ -20,13 +20,13 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
         public FileKind Kind => FileKind.Audio;
         Control IFilePage.Content => this;
 
-        public AudioPage(FilesViewModel files, SoundsViewModel vm)
+        public AudioPage(FilesViewModel files, SoundsViewModel vm, FileDetailsViewModel details)
         {
             this.vm = vm;
             var play = Palette.CreateButton("", "Play or stop (Space)", vm.TogglePlaying);
             play.Background = Palette.Item;
             var problem = new TextBlock { FontSize = 11, Foreground = Palette.DimText, VerticalAlignment = VerticalAlignment.Center };
-            var header = new FileHeader(files, problem, play);
+            var header = new FileHeader(files, details, problem, play);
             var error = new TextBlock
             {
                 FontSize = 12,
@@ -40,8 +40,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
             Background = Palette.Track;
             Content = new Grid
             {
-                RowDefinitions = new RowDefinitions("Auto,1,*"),
-                Children = { header.Row(0), new Panel { Children = { timeline, error } }.Row(2) },
+                RowDefinitions = new RowDefinitions("Auto,1,*,Auto"),
+                Children = { header.Row(0), new Panel { Children = { timeline, error } }.Row(2), new DetailsView(details, isBelow: true).Row(3) },
             };
 
             void Update()

@@ -52,7 +52,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
         public static string GetSize(string path)
         {
             var file = new FileInfo(path);
-            return !file.Exists ? "The file does not exist anymore" : file.Length < 1024 * 1024 ? $"{Math.Max(1, file.Length / 1024)} KB" : $"{file.Length / 1024.0 / 1024:0.0} MB";
+            return !file.Exists ? "The file does not exist anymore" : FileDetails.GetSize(file.Length);
         }
 
         /// <param name="first">An additional choice at the beginning, for which null is passed</param>

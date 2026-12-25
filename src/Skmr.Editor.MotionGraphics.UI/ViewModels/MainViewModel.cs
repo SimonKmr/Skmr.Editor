@@ -17,6 +17,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public DocumentViewModel Document { get; }
         public WorkspacesViewModel Workspaces { get; }
         public FilesViewModel Files { get; }
+        public FileDetailsViewModel Details { get; }
         public ScriptViewModel Script { get; }
         public ScriptBlocksViewModel Blocks { get; }
         public CompositionsViewModel Compositions { get; }
@@ -52,6 +53,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             Document = new();
             Workspaces = new(Document);
             Files = new(Document);
+            Details = new(Document, Files);
             Script = new(Document);
             Blocks = new(Document, Files);
             Compositions = new(Document, Blocks);
