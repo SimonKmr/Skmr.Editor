@@ -106,7 +106,7 @@ Every passage can have several takes. The newest one is used, `Use` chooses anot
 If the words of a passage are changed afterwards it is marked with `Text changed`, all other recordings stay as they are. Punctuation does not matter.
 
 ### Webcam
-`Webcam` chooses a camera that films you while you speak, it is off by default. A small window shows its picture, mirrored as usual. It can be dragged to another corner if it covers the text. While a take is played, the window shows what was filmed.
+`Webcam` chooses a camera that films you while you speak, it is off by default. A small window shows its picture, mirrored as usual. It can be dragged to another corner. `Hide` removes it if it distracts you, the webcam still records. It only appears again on its own if the webcam has a problem. While a take is played, the window shows what was filmed.
 
 The picture is an MP4 file without sound next to the WAV file of the take, with up to 1280x720 pixels. It begins at the same time as the sound and is as long. It is not mirrored. If the webcam fails, the sound is recorded nevertheless. The camera is only switched on while the area is open.
 

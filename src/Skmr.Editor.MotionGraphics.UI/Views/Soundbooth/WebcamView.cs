@@ -22,6 +22,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
     {
         private const int PictureWidth = 224;
         private const int PictureHeight = 126;
+        private static readonly IBrush hideBackground = new SolidColorBrush(Colors.Black, 0.6).ToImmutable();
 
         private readonly SoundboothViewModel vm;
         private readonly SkiaImage image = new();
@@ -60,12 +61,25 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
             ClipToBounds = true;
             Background = Brushes.Black;
             Cursor = new Cursor(StandardCursorType.SizeAll);
-            Child = new Panel { Children = { image, message, dot } };
+            var hide = Palette.CreateButton("✕", "Hide the picture, the webcam still records", vm.Webcam.ToggleHidden);
+            hide.HorizontalAlignment = HorizontalAlignment.Right;
+            hide.VerticalAlignment = VerticalAlignment.Top;
+            hide.Margin = new(4);
+            hide.Padding = new(5, 2);
+            hide.FontSize = 11;
+            hide.Background = hideBackground;
+            hide.Cursor = Cursor.Default;
+            hide.IsVisible = false;
+            PointerEntered += (_, _) => hide.IsVisible = !vm.Webcam.IsHidden;
+            PointerExited += (_, _) => hide.IsVisible = false;
+            Child = new Panel { Children = { image, message, dot, hide } };
 
             void Update()
             {
-                OpenTake(vm.Playing?.Video is null ? null : vm.Playing);
-                IsVisible = shownTake is not null || vm.Webcam.Selected is not null;
+                var webcam = vm.Webcam;
+                OpenTake(vm.Playing?.Video is null || webcam.IsHidden ? null : vm.Playing);
+                // A problem has to be noticed
+                IsVisible = webcam.IsHidden ? webcam.Error is not null : shownTake is not null || webcam.Selected is not null;
                 dot.IsVisible = vm.IsRecording && vm.Webcam.Error is null;
                 BorderBrush = dot.IsVisible ? Palette.Error : Palette.Border;
                 image.RequestDraw();
