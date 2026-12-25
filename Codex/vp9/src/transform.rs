@@ -19,6 +19,38 @@ pub fn add(
     extent: &Extent,
     max: i32,
 ) {
+    #[cfg(target_arch = "x86_64")]
+    if is_x86_feature_detected!("avx2") {
+        // SAFETY: the processor has AVX2. The compiler uses it for the lanes, which makes the transforms faster by ???.
+        return unsafe { add_avx2(rows, x, coefs, tx, kind, extent, max) };
+    }
+    add_any(rows, x, coefs, tx, kind, extent, max)
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+fn add_avx2(
+    rows: &mut [&mut [u16]],
+    x: usize,
+    coefs: &mut [i32; 1024],
+    tx: usize,
+    kind: TxType,
+    extent: &Extent,
+    max: i32,
+) {
+    add_any(rows, x, coefs, tx, kind, extent, max)
+}
+
+#[inline(always)]
+fn add_any(
+    rows: &mut [&mut [u16]],
+    x: usize,
+    coefs: &mut [i32; 1024],
+    tx: usize,
+    kind: TxType,
+    extent: &Extent,
+    max: i32,
+) {
     if extent.last == 0 && kind == TxType::Dct {
         return add_constant(rows, x, coefs, tx, max);
     }

@@ -5,6 +5,7 @@ use crate::frame::{Picture, PicturePlane};
 use crate::header::FilterDeltas;
 use crate::smooth::{smooth, Limits, Size};
 use crate::tile::FrameContext;
+use std::sync::mpsc::{channel, Receiver, Sender};
 
 /// What the filter needs to know about a frame
 struct Filter<'a> {
@@ -42,9 +43,77 @@ pub fn filter(
         max: (1 << depth) - 1,
     };
     let shift = (frame.format.shift_x, frame.format.shift_y);
-    let [y, u, v] = &mut picture.planes;
-    let jobs = vec![(y, (0, 0)), (u, shift), (v, shift)];
-    crate::threads::run_all(jobs, threads, |(plane, shift)| filter.filter_plane(plane, shift));
+    let mut lists: Vec<_> = picture.planes.iter_mut().zip([(0, 0), shift, shift]).map(|(p, s)| bands(p, s)).collect();
+    // Every band waits for the one above it, so that has to be started first.
+    let mut jobs = Vec::new();
+    while lists.iter().any(|list| list.len() > 0) {
+        for (i, list) in lists.iter_mut().enumerate() {
+            jobs.extend(list.next().map(|band| (i, band)));
+        }
+    }
+    let results = crate::threads::run_all(jobs, threads, |(i, band)| (i, band.start, filter.filter_band(band)));
+    for (i, start, above) in results {
+        picture.planes[i].data[start - above.len()..start].copy_from_slice(&above);
+    }
+}
+
+/// Lines above a band that the filter needs
+const ABOVE: usize = 8;
+
+/// A row of superblocks in one plane. The bands are filtered in parallel, but the filter needs the finished last lines
+/// of the band above. They are sent for every superblock, so the threads work one behind the other.
+struct Band<'a> {
+    /// Position in the plane
+    start: usize,
+    /// In units of 8 samples of the first plane
+    row: usize,
+    lines: &'a mut [u16],
+    stride: usize,
+    shift: (u32, u32),
+    from_above: Option<Receiver<Vec<u16>>>,
+    to_below: Option<Sender<Vec<u16>>>,
+    /// Copy of the last lines of the band above, they are written back when all threads are finished.
+    above: Vec<u16>,
+}
+
+fn bands(plane: &mut PicturePlane, shift: (u32, u32)) -> std::vec::IntoIter<Band<'_>> {
+    let stride = plane.stride;
+    let size = stride * (64 >> shift.1);
+    let mut bands: Vec<Band> = Vec::new();
+    for (i, lines) in plane.data.chunks_exact_mut(size).enumerate() {
+        let (mut from_above, mut above) = (None, Vec::new());
+        if let Some(band) = bands.last_mut() {
+            let (sender, receiver) = channel();
+            band.to_below = Some(sender);
+            from_above = Some(receiver);
+            above = vec![0; ABOVE * stride];
+        }
+        bands.push(Band { start: i * size, row: i * 8, lines, stride, shift, from_above, to_below: None, above });
+    }
+    bands.into_iter()
+}
+
+impl Band<'_> {
+    /// Gets the lines above the superblock at column `x`.
+    fn receive(&mut self, x: usize) {
+        let width = 64 >> self.shift.0;
+        // There is an error only if the other thread has panicked, which ends this one too.
+        if let Some(lines) = self.from_above.as_ref().and_then(|receiver| receiver.recv().ok()) {
+            for (to, from) in self.above.chunks_exact_mut(self.stride).zip(lines.chunks_exact(width)) {
+                to[x..x + width].copy_from_slice(from);
+            }
+        }
+    }
+
+    fn send(&self, x: usize) {
+        if let Some(sender) = &self.to_below {
+            let width = 64 >> self.shift.0;
+            let last = &self.lines[self.lines.len() - ABOVE * self.stride..];
+            let lines = last.chunks_exact(self.stride).flat_map(|line| &line[x..x + width]).copied().collect();
+            // Nobody receives it if the other thread has panicked.
+            let _ = sender.send(lines);
+        }
+    }
 }
 
 fn levels(level: i32, frame_level: i32, deltas: &FilterDeltas) -> [[u8; 2]; 4] {
@@ -70,40 +139,55 @@ struct Edge {
 }
 
 impl Filter<'_> {
-    fn filter_plane(&self, plane: &mut PicturePlane, shift: (u32, u32)) {
-        for row in (0..self.rows).step_by(8) {
-            for col in (0..self.cols).step_by(8) {
-                self.filter_superblock(plane, row, col, shift);
+    /// Returns the changed lines above the band.
+    fn filter_band(&self, mut band: Band) -> Vec<u16> {
+        let width = 64 >> band.shift.0;
+        for (i, col) in (0..self.cols).step_by(8).enumerate() {
+            band.receive(i * width);
+            self.filter_superblock(&mut band, col);
+            // The next superblock has changed the last columns of the one before.
+            if i > 0 {
+                band.send((i - 1) * width);
             }
         }
+        band.send(band.stride - width);
+        band.above
     }
 
     /// First all vertical edges, then all horizontal ones. The order of the superblocks is important, because the
     /// first edge changes samples of the block before.
-    fn filter_superblock(&self, plane: &mut PicturePlane, row: usize, col: usize, shift: (u32, u32)) {
-        let rows = || (row..(row + 8).min(self.rows)).step_by(1 << shift.1);
+    fn filter_superblock(&self, band: &mut Band, col: usize) {
+        let (shift, stride, first_row) = (band.shift, band.stride, band.row);
+        let rows = || (first_row..(first_row + 8).min(self.rows)).step_by(1 << shift.1);
         let cols = || (col..(col + 8).min(self.cols)).step_by(1 << shift.0);
-        let stride = plane.stride;
-        let position = |row: usize, col: usize| (row * 8 >> shift.1) * stride + (col * 8 >> shift.0);
         for row in rows() {
+            let y = (row - first_row) * 8 >> shift.1;
             for col in cols() {
                 let (first, inner) = self.edges(row, col, shift, false);
-                let at = position(row, col);
-                for (edge, at) in [(first, at), (inner, at + 4)] {
-                    if let Some(edge) = edge {
-                        self.filter_vertical(&mut plane.data, at, stride, edge);
-                    }
+                let x = col * 8 >> shift.0;
+                if let Some(edge) = first {
+                    self.filter_vertical(band.lines, y * stride + x, stride, edge);
+                }
+                if let Some(edge) = inner {
+                    self.filter_vertical(band.lines, y * stride + x + 4, stride, edge);
                 }
             }
         }
         for row in rows() {
+            let y = (row - first_row) * 8 >> shift.1;
             for col in cols() {
                 let (first, inner) = self.edges(row, col, shift, true);
-                let at = position(row, col);
-                for (edge, at) in [(first, at), (inner, at + 4 * stride)] {
-                    if let Some(edge) = edge {
-                        self.filter_horizontal(&mut plane.data, at, stride, edge);
-                    }
+                let x = col * 8 >> shift.0;
+                if let Some(edge) = first {
+                    let (above, below) = match y {
+                        0 => (&mut band.above[..], &mut band.lines[..]),
+                        _ => band.lines.split_at_mut(y * stride),
+                    };
+                    self.filter_horizontal(above, below, x, stride, edge);
+                }
+                if let Some(edge) = inner {
+                    let (above, below) = band.lines.split_at_mut((y + 4) * stride);
+                    self.filter_horizontal(above, below, x, stride, edge);
                 }
             }
         }
@@ -169,16 +253,24 @@ impl Filter<'_> {
         }
     }
 
-    fn filter_horizontal(&self, data: &mut [u16], at: usize, stride: usize, edge: Edge) {
+    /// The edge is between `above` and `below`, at column `x`.
+    fn filter_horizontal(&self, above: &mut [u16], below: &mut [u16], x: usize, stride: usize, edge: Edge) {
         let half = edge.size.reach();
         let mut lines = [[0; 8]; 16];
-        let start = at - half * stride;
-        for (i, line) in lines[8 - half..8 + half].iter_mut().enumerate() {
-            line.copy_from_slice(&data[start + i * stride..][..8]);
+        let (lines_above, lines_below) = lines.split_at_mut(8);
+        for (line, from) in lines_above.iter_mut().rev().zip(above.rchunks_exact(stride)).take(half) {
+            line.copy_from_slice(&from[x..x + 8]);
+        }
+        for (line, from) in lines_below.iter_mut().zip(below.chunks_exact(stride)).take(half) {
+            line.copy_from_slice(&from[x..x + 8]);
         }
         let changed = smooth(&mut lines, edge.size, &self.limits[edge.level as usize], self.max);
-        for (i, line) in lines[8 - changed..8 + changed].iter().enumerate() {
-            data[at - changed * stride + i * stride..][..8].copy_from_slice(line);
+        let (lines_above, lines_below) = lines.split_at(8);
+        for (line, to) in lines_above.iter().rev().zip(above.rchunks_exact_mut(stride)).take(changed) {
+            to[x..x + 8].copy_from_slice(line);
+        }
+        for (line, to) in lines_below.iter().zip(below.chunks_exact_mut(stride)).take(changed) {
+            to[x..x + 8].copy_from_slice(line);
         }
     }
 }
