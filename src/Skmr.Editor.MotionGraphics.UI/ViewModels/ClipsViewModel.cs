@@ -11,6 +11,15 @@ using VideoElement = Skmr.Editor.MotionGraphics.Elements.Video;
 
 namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 {
+    /// <summary>What the mouse does with the clips</summary>
+    public enum ClipTool
+    {
+        /// <summary>Only selects clips, also several with a frame. Nothing can be moved by accident.</summary>
+        Select,
+        /// <summary>Moves, trims and fades clips</summary>
+        Edit,
+    }
+
     /// <summary>
     /// The clips of the video and their tracks. A clip is a layer that belongs to a track. Clips that overlap on it fade into each other, the others can fade in and out.
     /// The selected clip is the selected layer.
@@ -31,6 +40,26 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         {
             IsSnapping = !IsSnapping;
             IsSnappingChanged?.Invoke();
+        }
+
+        /// <summary>Whether everything after a clip follows when it is trimmed or deleted</summary>
+        public bool IsRippling { get; private set; }
+        public event Action? IsRipplingChanged;
+
+        public void ToggleRippling()
+        {
+            IsRippling = !IsRippling;
+            IsRipplingChanged?.Invoke();
+        }
+
+        public ClipTool Tool { get; private set; } = ClipTool.Edit;
+        public event Action? ToolChanged;
+
+        public void Use(ClipTool tool)
+        {
+            if (tool == Tool) return;
+            Tool = tool;
+            ToolChanged?.Invoke();
         }
 
         #region Selection
@@ -72,6 +101,18 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             if (selection.Contains(clip)) marked.RemoveAll(AddGroups([clip]).Contains);
             else marked.Add(clip);
             layers.Select(marked.LastOrDefault());
+            document.Notify(Change.Selection);
+        }
+
+        /// <summary>Selects several clips and the others of their groups, nothing if there are none.</summary>
+        public void Select(IEnumerable<Layer> clips)
+        {
+            var selection = AddGroups(clips);
+            if (selection.SetEquals(Selection)) return;
+            marked.Clear();
+            marked.AddRange(Video.Layers.Where(selection.Contains));
+            // The settings at the right side stay as long as possible
+            layers.Select(Selected is not null && selection.Contains(Selected) ? Selected : marked.FirstOrDefault());
             document.Notify(Change.Selection);
         }
 
@@ -537,6 +578,22 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             return result;
         }
 
+        /// <returns>null if a part of the group begins before the clip, picture and sound would not be synchronous anymore</returns>
+        public RippleTrim? CreateRippleTrim(Layer clip, bool isStart)
+        {
+            var trimmed = GetTrimmed(clip, isStart);
+            if (isStart && AddGroups([clip]).Any(x => x.Start < clip.Start && x.End > clip.Start)) return null;
+            var maximum = trimmed.Min(x => isStart ? GetSourceStart(x)
+                : Math.Min(Project.MaximumLength - x.End, GetSourceLength(x) is int length ? length - GetSourceStart(x) - (x.End - x.Start) : int.MaxValue));
+            return new RippleTrim(Project, clip, isStart, trimmed, -Project.MaximumLength, Math.Min(maximum, Project.MaximumLength), CutStart);
+        }
+
+        public void Trim(RippleTrim trim, int frame)
+        {
+            trim.MoveTo(frame);
+            document.Notify(Change.Values);
+        }
+
         /// <summary>Changes the visible part, what is shown stays at its time. The others of the group that begin or end at the same time follow.</summary>
         /// <param name="trimmed">See <see cref="GetTrimmed"/>. During a drag it has to stay the same, otherwise clips would be added whose ends are reached.</param>
         public void Trim(Layer clip, int? start = null, int? end = null, IReadOnlySet<Layer>? trimmed = null)
@@ -674,7 +731,8 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             if (Selected is null) return;
             document.CompleteInput();
             var selection = Selection;
-            Video.Layers.RemoveAll(selection.Contains);
+            if (IsRippling) Ripple.Delete(Project, selection);
+            else Video.Layers.RemoveAll(selection.Contains);
             Complete(null);
         }
 

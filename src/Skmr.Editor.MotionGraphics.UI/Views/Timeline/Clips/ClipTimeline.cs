@@ -41,6 +41,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
             rows = CreateRows();
             vm.Document.Changed += OnChanged;
             vm.RenderCache.Changed += () => Changed?.Invoke(TimelineChange.Cache);
+            vm.Clips.ToolChanged += () => Changed?.Invoke(TimelineChange.Content);
             vm.Media.Changed += () =>
             {
                 if (vm.Compositions.IsVideo) Changed?.Invoke(TimelineChange.Content);
@@ -104,8 +105,11 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
 
         public string FormatPart(int position) => $"{position}f";
 
+        public StandardCursorType? GetCursor(TimelinePointer pointer) => vm.Clips.Tool == ClipTool.Select ? StandardCursorType.Cross : null;
+
         public ITimelineDrag Press(TimelinePointer pointer)
         {
+            if (vm.Clips.Tool == ClipTool.Select) return new SelectionDrag(vm, this, pointer);
             vm.Layers.Select(null);
             return new PositionDrag(this, pointer);
         }

@@ -143,18 +143,22 @@ A video with sound becomes two clips, one with the picture and one with the soun
 
 Clips on upper tracks cover the ones below, clips on the same track fade into each other where they overlap. The video ends with its last clip. Everything about the selected clip is at the right side.
 
+The bar above the timeline contains the tools. With `Edit` the mouse changes clips as described below. With `Select` it draws a frame that selects all clips it touches, and nothing can be moved by accident. `Ctrl` or `Shift` adds them to the ones that are already selected.
+
 | Action | Input |
 |---|---|
+| Choose a tool | `V` for `Select`, `E` for `Edit` |
 | Move a clip, also to another track | Drag it, `Alt` + arrow keys for single frames |
 | Trim a clip | Drag its ends |
-| Snap to other clips and the playhead | `Snap` below the timeline, `Shift` does the opposite while dragging |
+| Close the gap when clips are trimmed or deleted | `Ripple` above the timeline or `R`, see below |
+| Snap to other clips and the playhead | `Snap` above the timeline, `Shift` does the opposite while dragging |
 | Fade from one clip to the next one | Drag a clip or its end over the end of its neighbour on the same track. The overlap is as long as the fade, the sounds of videos fade together with their pictures |
 | Fade a clip in or out | Select it and drag the round handles in its upper corners, or enter `Fade in` and `Fade out` in its settings. The tracks below become visible, or black without any. The sound of a video fades with it |
 | Change how a fade looks | Drag the handles of the curve in the settings of the clip, or choose one of the curves above it. The sounds follow the same curve |
 | Split at the playhead | `S`, without a selection all clips there are split |
-| Select several clips | `Ctrl` + click |
+| Select several clips | `Ctrl` + click, or a frame with the tool `Select` |
 | Edit clips together, or separately again | `Ctrl` + `G`, `Ctrl` + `Shift` + `G`, or right click |
-| Duplicate, delete | `Ctrl` + `D`, `Delete` |
+| Duplicate, delete | `Ctrl` + `D`, `Delete` or `X` |
 | Edit a motion graphic | Double click on its clip, or `Edit in Motion Graphics` at the bottom of its settings |
 | Choose the picture of a motion graphic | `…` next to `Picture` in the settings of the clip shows the pictures of the area Files, `Browse…` any other one |
 | Hide or mute a track | The symbol next to its name |
@@ -163,12 +167,17 @@ Clips on upper tracks cover the ones below, clips on the same track fade into ea
 
 Projects from older versions have their elements directly in the video. They become a motion graphic when the project is opened, with one clip that shows it.
 
+### Ripple
+While `Ripple` is switched on, everything after a clip follows when the clip is trimmed or deleted, and makes space when it becomes longer. This happens on all tracks, so that picture, sound and titles still fit together. What begins before that place stays, for example music below the whole video.
+
+All clips move by the same distance. If one of the tracks has less space, because a clip that stays is in the way, a part of the gap remains. `Undo` restores everything at once.
+
 ### Cache
 While the video is paused, its frames are rendered in the background, beginning at the playhead. The green line in the ruler shows which parts are ready and play smoothly, no matter how many clips, videos and motion graphics are visible there. This stops while the video is played or exported.
 
 A change only affects the frames in which it is visible: another text renders its title again, the rest of the video stays green. After `Undo` the old frames are used again if they were not replaced yet. A file that was changed by another program is noticed at the next change in the project.
 
-The frames are compressed in a temporary file that is deleted with the editor. It uses up to 8 GB, but not more than half of the free space. If that is not enough, the frames after the playhead are kept. `Cache` below the timeline switches it off and deletes all frames. The export does not use them, it always has the full quality.
+The frames are compressed in a temporary file that is deleted with the editor. It uses up to 8 GB, but not more than half of the free space. If that is not enough, the frames after the playhead are kept. `Cache` above the timeline switches it off and deletes all frames. The export does not use them, it always has the full quality.
 
 ## Fonts
 `Font` of a text lists all installed fonts. `FontFile` is only needed for fonts that are not installed, it replaces the other font settings. The font folder of Windows can not be used there, because the file dialog shows no files in it.
@@ -194,7 +203,7 @@ In motion graphics:
 | Snap to other keyframes, layers or the playhead | Hold `Shift` while dragging |
 | Select several keyframes | Drag a rectangle, `Shift` or `Ctrl` + click, `Ctrl` + `A` |
 | Easing | Select a keyframe and drag the handles of the curve at the right side, or choose one of the curves above it. It applies until the next keyframe. Also with a right click, `F9` for easy ease |
-| Copy, paste at the playhead, delete | `Ctrl` + `C`, `Ctrl` + `V`, `Delete` |
+| Copy, paste at the playhead, delete | `Ctrl` + `C`, `Ctrl` + `V`, `Delete` or `X` |
 | Move or trim a layer | Drag its bar or the ends of the bar sideways |
 | Change the order of the layers | Drag the name or the bar of a layer up or down, `Escape` to cancel |
 | Move the playhead | Drag in the ruler, arrow keys, `Home`, `End` |

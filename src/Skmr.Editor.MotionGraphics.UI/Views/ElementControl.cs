@@ -153,7 +153,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             };
             duration.Completed += x =>
             {
-                vm.Clips.Trim(clip, end: clip.Start + Math.Max(1, x));
+                var end = clip.Start + Math.Max(1, x);
+                if (vm.Clips.IsRippling && vm.Clips.CreateRippleTrim(clip, isStart: false) is RippleTrim ripple) vm.Clips.Trim(ripple, end);
+                else vm.Clips.Trim(clip, end: end);
                 vm.Clips.CompleteEdit();
             };
             ToolTip.SetTip(start, "Hours, minutes, seconds and frames");

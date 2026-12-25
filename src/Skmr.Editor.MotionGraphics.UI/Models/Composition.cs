@@ -65,7 +65,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         private IEnumerable<Layer> GetGrouped(Layer clip, bool isStart)
             => Layers.Where(x => x != clip && x.Group == clip.Group && (isStart ? x.Start == clip.Start : x.End == clip.End));
 
-        private static bool IsSameFile(Layer first, Layer second)
+        public static bool IsSameFile(Layer first, Layer second)
         {
             static string? GetPath(Layer clip) => clip.Element switch { Video video => video.VideoPath, Audio audio => audio.AudioPath, _ => null };
             return GetPath(first) is { Length: > 0 } path && path == GetPath(second);

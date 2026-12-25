@@ -16,7 +16,9 @@ namespace Skmr.Editor.UI.Components.Timeline
         private readonly TimelineScale scale;
 
         private ITimelineDrag? drag;
+        private StandardCursorType? cursorType;
         private Point mouse;
+        private KeyModifiers modifiers;
 
         public Track(ITimeline timeline, TimelineScale scale)
         {
@@ -30,6 +32,8 @@ namespace Skmr.Editor.UI.Components.Timeline
         {
             InvalidateMeasure();
             InvalidateVisual();
+            // What is below the mouse can be something else now
+            if (IsPointerOver && drag is null) UpdateCursor();
         }
 
         protected override Size MeasureOverride(Size availableSize) => new(0, timeline.Rows.Sum(x => x.Height));
@@ -73,10 +77,10 @@ namespace Skmr.Editor.UI.Components.Timeline
 
         /// <summary>The row under the mouse, null in the empty area below them</summary>
         private (ITimelineRow? Row, TimelinePointer Pointer) Find(PointerEventArgs e)
-        {
-            var point = e.GetPosition(this);
-            var clicks = e is PointerPressedEventArgs pressed ? pressed.ClickCount : 0;
+            => Find(e.GetPosition(this), e.KeyModifiers, e is PointerPressedEventArgs pressed ? pressed.ClickCount : 0);
 
+        private (ITimelineRow? Row, TimelinePointer Pointer) Find(Point point, KeyModifiers modifiers, int clicks = 0)
+        {
             var y = point.Y;
             var row = y < 0 ? null : timeline.Rows.FirstOrDefault(x =>
             {
@@ -84,7 +88,7 @@ namespace Skmr.Editor.UI.Components.Timeline
                 y -= x.Height;
                 return false;
             });
-            return (row, new TimelinePointer(point, new Point(point.X, y), scale, e.KeyModifiers, clicks));
+            return (row, new TimelinePointer(point, new Point(point.X, y), scale, modifiers, clicks));
         }
 
         protected override void OnPointerPressed(PointerPressedEventArgs e)
@@ -114,16 +118,25 @@ namespace Skmr.Editor.UI.Components.Timeline
         protected override void OnPointerMoved(PointerEventArgs e)
         {
             base.OnPointerMoved(e);
-            var (row, pointer) = Find(e);
-            mouse = pointer.Point;
+            var (_, pointer) = Find(e);
+            (mouse, modifiers) = (pointer.Point, e.KeyModifiers);
 
             if (drag is null)
             {
-                Cursor = (row?.GetCursor(pointer) ?? timeline.GetCursor(pointer)) is { } type ? new Cursor(type) : Cursor.Default;
+                UpdateCursor();
                 return;
             }
             drag.Move(pointer);
             InvalidateVisual();
+        }
+
+        private void UpdateCursor()
+        {
+            var (row, pointer) = Find(mouse, modifiers);
+            var type = row?.GetCursor(pointer) ?? timeline.GetCursor(pointer);
+            if (type == cursorType) return;
+            cursorType = type;
+            Cursor = type is { } value ? new Cursor(value) : Cursor.Default;
         }
 
         protected override void OnPointerReleased(PointerReleasedEventArgs e)
