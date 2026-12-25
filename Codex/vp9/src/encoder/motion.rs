@@ -7,7 +7,7 @@ use super::sink::{Cost, Sink};
 use super::syntax::{mv_part, MV_END};
 use crate::block::*;
 use crate::inter::{source, SOURCE_SIZE};
-use crate::mvpred::{is_small, BestMvs};
+use crate::mvpred::is_small;
 use crate::probs::Probs;
 
 /// Size of every difference to the predicted vector
@@ -56,7 +56,7 @@ struct Range {
     cols: (i32, i32),
 }
 
-struct Best {
+struct Center {
     row: i32,
     col: i32,
     cost: f32,
@@ -64,16 +64,32 @@ struct Best {
 
 const AROUND: [(i32, i32); 8] = [(-1, 0), (0, -1), (0, 1), (1, 0), (-1, -1), (-1, 1), (1, -1), (1, 1)];
 
+/// The result of a search with whole samples
+#[derive(Clone, Copy)]
+pub struct Found {
+    /// The best vector until now, which can be one of the starts with a fraction
+    pub mv: Mv,
+    /// Sum of absolute differences with the size of the vector, only for comparisons with other results
+    pub cost: f32,
+    has_fraction: bool,
+}
+
 impl Search<'_, '_> {
-    /// Returns the vector and its rough cost without the size of the mode. `starts` are likely vectors.
-    pub fn find_motion(&mut self, at: Position, reference: i8, near: &BestMvs, starts: &[Mv]) -> Option<(Mv, f32)> {
+    /// Searches with whole samples. `starts` are likely vectors, `max_step` is the first distance.
+    pub fn find_motion(
+        &mut self,
+        at: Position,
+        reference: i8,
+        best: Mv,
+        starts: &[Mv],
+        max_step: i32,
+    ) -> Option<Found> {
         let frame = self.tile.frame;
         let picture = frame.references[reference as usize - 1]?.picture;
         let plane = &picture.planes[0];
         let (x, y) = (at.col as i32 * 8, at.row as i32 * 8);
         let (width, height) = self.visible_size(at);
         let target = self.source_view(at, 0);
-        let best = near.nearest;
         let range = |position: i32, size: usize, end: usize, best: i16| {
             let around = best as i32 >> 3;
             let min = (-position - size as i32).max(around - 1000).max(-2000);
@@ -97,9 +113,10 @@ impl Search<'_, '_> {
             sad as f32 + shared.mv_costs.size(mv, best, false) as f32 * lambda
         };
 
-        let mut found = Best { row: 0, col: 0, cost: f32::INFINITY };
+        let mut found = Center { row: 0, col: 0, cost: f32::INFINITY };
+        let mut found_start = Mv::default();
         let mut seen = [(i32::MIN, 0); 12];
-        for (i, mv) in starts.iter().enumerate().take(12) {
+        for (i, &mv) in starts.iter().enumerate().take(12) {
             let row = ((mv.row as i32 + 4) >> 3).clamp(range.rows.0, range.rows.1);
             let col = ((mv.col as i32 + 4) >> 3).clamp(range.cols.0, range.cols.1);
             if seen.contains(&(row, col)) {
@@ -108,12 +125,14 @@ impl Search<'_, '_> {
             seen[i] = (row, col);
             let cost = cost_at(row, col);
             if cost < found.cost {
-                found = Best { row, col, cost };
+                found = Center { row, col, cost };
+                found_start = mv;
             }
         }
+        let start = (found.row, found.col);
         // A good start needs only a small search.
         let is_good = found.cost < (width * height) as f32 * shared.good_sad;
-        let mut step = if is_good { 2 } else { shared.effort.motion_range };
+        let mut step = if is_good { max_step.min(2) } else { max_step };
         while step > 0 {
             for _ in 0..8 {
                 let (row, col) = (found.row, found.col);
@@ -124,7 +143,7 @@ impl Search<'_, '_> {
                     }
                     let cost = cost_at(row, col);
                     if cost < found.cost {
-                        found = Best { row, col, cost };
+                        found = Center { row, col, cost };
                     }
                 }
                 if (row, col) == (found.row, found.col) {
@@ -133,14 +152,29 @@ impl Search<'_, '_> {
             }
             step /= 2;
         }
+        let whole = Mv { row: (found.row * 8) as i16, col: (found.col * 8) as i16 };
+        let is_near = |a: i16, b: i16| a.abs_diff(b) <= 4;
+        let has_fraction = (found.row, found.col) == start
+            && found_start != whole
+            && is_near(found_start.row, whole.row)
+            && is_near(found_start.col, whole.col)
+            && (self.is_precise(best) || (found_start.row | found_start.col) & 1 == 0);
+        Some(Found { mv: if has_fraction { found_start } else { whole }, cost: found.cost, has_fraction })
+    }
 
-        // Now in units of 1/8
+    fn is_precise(&self, best: Mv) -> bool {
+        self.tile.frame.header.has_eighths && is_small(best)
+    }
+
+    /// Finds the fraction of a vector. Returns the vector and the cost after a transform, without the size of the mode.
+    pub fn refine_motion(&mut self, at: Position, reference: i8, best: Mv, found: Found) -> (Mv, f32) {
         let mut block = ModeInfo { references: [reference, 0], size: at.size as u8, ..Default::default() };
-        let is_precise = frame.header.has_eighths && is_small(best);
-        let mut center = Mv { row: (found.row * 8) as i16, col: (found.col * 8) as i16 };
+        let is_precise = self.is_precise(best);
+        let mut center = found.mv;
         let mut cost = self.motion_cost(at, &mut block, center, best, is_precise);
         let last_step = if is_precise { 1 } else { 2 };
-        let mut step = 4;
+        // A vector with a fraction comes from a similar block and is nearly correct.
+        let mut step = if found.has_fraction { 2 } else { 4 };
         while step >= last_step {
             let before = center;
             let mut costs = [cost; 4];
@@ -151,17 +185,19 @@ impl Search<'_, '_> {
                     (cost, center) = (costs[i], mv);
                 }
             }
-            // Only the diagonal between the two better sides
-            let row = if costs[0] < costs[3] { -step } else { step };
-            let col = if costs[1] < costs[2] { -step } else { step };
-            let mv = Mv { row: before.row + row, col: before.col + col };
-            let diagonal = self.motion_cost(at, &mut block, mv, best, is_precise);
-            if diagonal < cost {
-                (cost, center) = (diagonal, mv);
+            // Only the diagonal between the two better sides, if one of them is good
+            if center != before {
+                let row = if costs[0] < costs[3] { -step } else { step };
+                let col = if costs[1] < costs[2] { -step } else { step };
+                let mv = Mv { row: before.row + row, col: before.col + col };
+                let diagonal = self.motion_cost(at, &mut block, mv, best, is_precise);
+                if diagonal < cost {
+                    (cost, center) = (diagonal, mv);
+                }
             }
             step /= 2;
         }
-        Some((center, cost))
+        (center, cost)
     }
 
     fn motion_cost(&mut self, at: Position, block: &mut ModeInfo, mv: Mv, best: Mv, is_precise: bool) -> f32 {

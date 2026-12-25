@@ -2,6 +2,7 @@
 
 use super::metrics::sse;
 use super::metrics::Block;
+use super::motion::Found;
 use super::quantize::Rd;
 use super::search::{references, Place, Search, Tried};
 use super::syntax::Leaf;
@@ -58,6 +59,7 @@ impl Candidates {
 struct ReferenceMotion {
     near: BestMvs,
     context: u8,
+    found: Option<Found>,
     new: Option<Mv>,
 }
 
@@ -103,6 +105,8 @@ impl Search<'_, '_> {
         let lambda = shared.lambda_satd;
         let mut candidates = Candidates::new(shared.effort.inter_modes);
         let mut motions = [ReferenceMotion::default(); 4];
+        // For new vectors, and the size of the mode
+        let mut nears = Vec::new();
         let default_filter = if frame.header.filter == SWITCHABLE { 0 } else { frame.header.filter };
         let level = 3 - WIDTH_8[at.size].max(HEIGHT_8[at.size]).ilog2() as usize;
         for reference in 1..=3i8 {
@@ -140,21 +144,37 @@ impl Search<'_, '_> {
                 let cost = self.prediction_cost(at, &leaf.block) + sizes[i] as f32 * lambda;
                 candidates.add(&leaf, cost);
             }
+            nears.push((leaf.clone(), sizes[3]));
             let mut starts = vec![near.nearest, near.near, Mv::default()];
             starts.extend(self.levels[..=level].iter().filter_map(|level| level.vectors[reference as usize]));
-            if let Some((mv, cost)) = self.find_motion(at, reference, &near, &starts) {
-                motions[reference as usize].new = Some(mv);
-                if WIDTH_8[at.size] == HEIGHT_8[at.size] {
-                    self.levels[level].vectors[reference as usize] = Some(mv);
-                }
-                if list.iter().all(|other| other.1 != mv) {
+            motions[reference as usize] = ReferenceMotion {
+                near,
+                context: context as u8,
+                found: self.find_motion(at, reference, near.nearest, &starts, shared.effort.motion_range),
+                new: None,
+            };
+        }
+        // The fraction is only searched for the most similar references.
+        let costs = motions.iter().flat_map(|motion| motion.found).map(|found| found.cost);
+        let max = costs.fold(f32::INFINITY, f32::min) * shared.effort.max_reference_cost;
+        for (mut leaf, mode_size) in nears {
+            let reference = leaf.block.references[0];
+            let motion = &mut motions[reference as usize];
+            let Some(found) = motion.found else { continue };
+            motion.new = Some(found.mv);
+            if found.cost <= max {
+                let (mv, cost) = self.refine_motion(at, reference, motion.near.nearest, found);
+                motion.new = Some(mv);
+                let BestMvs { nearest, near } = motion.near;
+                if ![nearest, near, Mv::default()].contains(&mv) {
                     leaf.block.mode = NEW;
                     leaf.block.mvs[0] = [mv; 4];
-                    candidates.add(&leaf, cost + sizes[3] as f32 * lambda);
+                    candidates.add(&leaf, cost + mode_size as f32 * lambda);
                 }
             }
-            motions[reference as usize].near = near;
-            motions[reference as usize].context = context as u8;
+            if WIDTH_8[at.size] == HEIGHT_8[at.size] {
+                self.levels[level].vectors[reference as usize] = motion.new;
+            }
         }
         if frame.reference_mode == ReferenceMode::Select {
             self.compound_candidates(at, around, &motions, default_filter, &mut candidates);

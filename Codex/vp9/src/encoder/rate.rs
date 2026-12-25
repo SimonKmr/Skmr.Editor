@@ -9,8 +9,8 @@ const POWER: f64 = 1.2;
 
 /// Steps relative to the one for the frames from which no others are predicted: keyframes, the last frame of a group,
 /// and those between them, by the number of divisions of the group
-const KEY_STEP: f64 = 0.5;
-const STEPS: [f64; 5] = [0.6, 0.75, 0.85, 0.95, 1.0];
+const KEY_STEP: f64 = 0.4;
+const STEPS: [f64; 5] = [0.4, 0.6, 0.75, 0.9, 1.0];
 
 pub struct RateControl {
     rate: Rate,

@@ -74,6 +74,8 @@ struct Effort {
     chooses_filter: bool,
     /// Largest step at the start of the search for motion, in samples
     motion_range: i32,
+    /// Only references whose rough cost is less than this many times the best one are searched exactly.
+    max_reference_cost: f32,
     /// How many modes are really tried after a rough estimate
     inter_modes: usize,
     intra_modes: usize,
@@ -106,7 +108,7 @@ struct Tuning {
 
 const TUNING: Tuning = Tuning {
     lambda: 0.115,
-    lambda_satd: 0.5,
+    lambda_satd: 0.38,
     lambda_sad: 0.5,
     good_sad: 0.2,
     accepted_cost: 0.03,
@@ -120,6 +122,7 @@ impl Effort {
             uses_compound: true,
             chooses_filter: true,
             motion_range: 16,
+            max_reference_cost: 1.3,
             inter_modes: 2,
             intra_modes: 3,
             intra_modes_beside_inter: 1,
@@ -135,6 +138,7 @@ impl Effort {
         match speed {
             Speed::Best => Effort {
                 motion_range: 32,
+                max_reference_cost: 1.5,
                 inter_modes: 4,
                 intra_modes: 4,
                 intra_modes_beside_inter: 2,
