@@ -19,7 +19,7 @@ namespace Skmr.Editor.Material.Files
     }
 
     /// <summary>
-    /// A folder with scripts and the files that belong to them, for example a vault of Obsidian. Nothing in it is changed, except of the notes that the user adds to a file.
+    /// A folder with scripts and the files that belong to them, for example a vault of Obsidian. The files are never changed. Only the notes of the user, the analysis and its profile are saved next to them.
     /// </summary>
     public class SourceFolder
     {

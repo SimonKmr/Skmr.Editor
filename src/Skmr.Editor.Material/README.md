@@ -1,0 +1,48 @@
+# Material
+Looking through recordings and describing them: a list of files, pages that show videos, sounds and pictures, their analysis, metadata, tags, markers and segments. It knows nothing about projects or motion graphics, so that several programs can use it. `Skmr.Editor.App` is one of them.
+
+| Namespace | Content |
+|---|---|
+| `Skmr.Editor.Material.Files` | Kinds of files, folders, metadata, and the two interfaces for the program |
+| `….ViewModels` | `FilesViewModel` for the list and the opened file, `VideosViewModel` with the analysis, `ProfilesViewModel`, `NotesViewModel`, `SoundsViewModel`, `FileDetailsViewModel` |
+| `….Views.Files` | `FilePanels` with the list and the pages, `NotesPanel`, `MetadataPanel` |
+| `….Views.Timeline` | Rows for the sound, the analysis and the notes |
+| `….Videos`, `….Sound` | Reading pictures in the background, thumbnails, playing sound on Windows |
+
+## Use it in a program
+The program only supplies two things:
+
+| Interface | Answers | In `Skmr.Editor.App` |
+|---|---|---|
+| `IFileCollection` | Which files belong together, and where this is saved | `ProjectFiles`, the files of the project |
+| `IEditHistory` | In which order the steps of the program and the ones of the notes are undone | `DocumentViewModel` |
+
+```csharp
+var files = new FilesViewModel(collection);
+var profiles = new ProfilesViewModel(files);
+var videos = new VideosViewModel(files, profiles);
+var notes = new NotesViewModel(history, files);
+
+var panels = new FilePanels(files, videos, notes, [new VideoPage(files, videos, profiles, notes)], () => true);
+// panels.List, panels.Page and a new NotesPanel(notes, …) can be placed anywhere
+```
+
+The metadata have two places. Pages that get a `FileDetailsViewModel` have the button `Details` and show them next to the picture. A program with an own panel for them creates a `MetadataPanel` instead, and calls `SetVisible` when it is shown or hidden, because reading them takes a moment.
+
+## Saved next to the files
+The files themselves are never changed.
+
+| File | Content |
+|---|---|
+| `<file>.analysis.json` | What the analyzer found |
+| `<file>.notes.json` | Tags, markers and segments |
+| `analysis.profile.json` | Which analyzers are used in this folder and the folders in it |
+
+```json
+{
+  "name": "Gaming, Lost Ark",
+  "analyzers": [ "motion", "loudness", "lostark.healthbars" ]
+}
+```
+
+A profile can also be written by hand with another name and other analyzers, it is listed as soon as a video of the folder is opened. The names are the ones of `Analyzers` in `Skmr.Editor.Analyzer`, unknown ones are ignored.

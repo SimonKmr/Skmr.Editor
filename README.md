@@ -25,6 +25,9 @@ The structure already exists, most of the detection logic will follow later:
 | Supply the pictures of a video as RGB | `VideoScanner` of the engine | `IFrameProcessor`, everything that wants to receive the pictures |
 | Collect what is visible in the pictures | `FeatureExtractor` | `IVision` for things at a position (health bars), `IMeasurement` for the whole picture (motion) |
 | Describe the sound | `SoundExtractor` | `ISoundMeasurement` for the sound of every picture (loudness) |
+| Know what exists | `Analyzers`, a list with names and descriptions | an entry for every new analyzer |
+| Choose what is used | `AnalysisProfile`, a folder can remember one | |
+| Run all of them for a video | `VideoAnalyzer` | |
 | Keep the result | `VideoAnalysis`, can be saved as JSON | |
 
 The analyzer only describes what is in a video. What happens with it is decided by the director.
@@ -41,7 +44,7 @@ The director decides how a video is put together. It only knows the result of th
 
 ## App
 
-The graphical editor: files, motion graphics, voice recording, director, cutting and video export. More about it in its [README](src/Skmr.Editor.App/README.md). Its generic parts, such as the timeline, are in [Skmr.Editor.UI.Components](src/Skmr.Editor.UI.Components/README.md).
+The graphical editor: files, motion graphics, voice recording, director, cutting and video export. More about it in its [README](src/Skmr.Editor.App/README.md). Its generic parts, such as the timeline, are in [Skmr.Editor.UI.Components](src/Skmr.Editor.UI.Components/README.md). Everything about files, their analysis and notes that does not need a project is in [Skmr.Editor.Material](src/Skmr.Editor.Material/README.md), so that other programs can use it too.
 
 ## Images
 

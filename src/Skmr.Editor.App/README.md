@@ -69,24 +69,24 @@ The upper part of the list contains the files of the project. Drop files or fold
 
 `Details` shows the metadata of the opened file, and stays switched on for all others: size and date, when, where and with which device it was recorded, and the codec, resolution, frame rate, bit rate and colors of a video, or the exposure of a photo. Values that the file does not contain are left out. A right click copies a value. For videos they are next to the picture, the timeline below keeps the complete width.
 
-A new kind of file needs a page that implements `IFilePage` and an entry in `FilePanels`.
+A new kind of file needs a page that implements `IFilePage` and has to be passed to `FilePanels` in `MainView`. The list, the pages for videos, sounds and pictures, and the notes are in [Skmr.Editor.Material](../Skmr.Editor.Material/README.md), because they work without a project.
 
 ### Tags, markers and segments
 ![Tags, markers and segments](Images/Notes.png)
 
 You can write down what is in a file, and use it later in all other areas:
 
-- **Tags** describe the whole file. Add them in `Details`, several ones are separated by commas. The buttons above the list show only the files with a tag.
+- **Tags** describe the whole file. Add them in the panel `Notes`, several ones are separated by commas. The buttons above the list show only the files with a tag.
 - **Markers** are single moments in a video or sound, **segments** are parts of it. Each has a name, a color and a longer note. Several ones can have the same name, they mean the same then.
 
 | Action | Input |
 |---|---|
-| Add a marker at the playhead | `+ Marker` in `Details` or `M` |
-| Add a segment of 5 seconds at the playhead | `+ Segment` in `Details` |
+| Add a marker at the playhead | `+ Marker` in `Notes` or `M` |
+| Add a segment of 5 seconds at the playhead | `+ Segment` in `Notes` |
 | Begin and end a segment at the playhead | `I` and `O` |
 | Draw a segment | Drag at an empty place in the row `Segments` |
 | Move or trim | Drag a marker, a segment or its ends. They snap to each other and to the playhead, not with `Shift` |
-| Edit the name, color and note | Click on it in `Details`, or double click in the timeline. `Enter` closes it again |
+| Edit the name, color and note | Click on it in `Notes`, or double click in the timeline. `Enter` closes it again |
 | Delete | `Delete` or `X` while it is selected |
 
 They are saved next to the file as `<file>.notes.json`, the file itself is never changed. Every project that uses the file knows them, and the notes have to be moved together with it. `Undo` also works for them.
@@ -127,7 +127,9 @@ A template is a composition in which `{text}` and `{picture}` are replaced by th
 ### Videos
 ![Videos](Images/Videos.png)
 
-`Analyze` measures the motion and the loudness of a video, and searches for features such as health bars if a game is selected with `Search features of`. The videos are analyzed one after the other and the editor can be used meanwhile. The result is saved next to the video as `<video>.analysis.json`, `samples/AnalyzerSample` uses the same file. Videos that were analyzed before the loudness existed keep working. As soon as the rules use `Track::Loudness`, the area Director offers `Analyze` for them, which only adds the loudness and keeps everything else.
+`Analyze` measures and searches for what the `Profile` of the folder contains: `Standard` measures the motion and the loudness, `Gaming, Lost Ark` also searches for health bars. The folder remembers its profile in the file `analysis.profile.json`, which also applies to the folders in it that do not have their own one. Another profile is used by the next analysis, results that already exist are kept until then. More about profiles is in the [README of the analysis and files](../Skmr.Editor.Material/README.md).
+
+The videos are analyzed one after the other and the editor can be used meanwhile. The result is saved next to the video as `<video>.analysis.json`, `samples/AnalyzerSample` uses the same file. Videos that were analyzed before the loudness existed keep working. As soon as the rules use `Track::Loudness`, the area Director offers `Analyze` for them, which only adds the loudness and keeps everything else.
 
 The first track is the sound of the video, if it has any. Below it, the timeline shows every track of the analysis as a curve, with the name that it has in the [rules of the director](../Skmr.Editor.Director/RULES.md). The highest value of each curve reaches the upper end of its row, the number next to the name is the value at the playhead.
 
