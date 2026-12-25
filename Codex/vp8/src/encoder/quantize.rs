@@ -79,11 +79,10 @@ impl QuickFactors {
     #[inline]
     pub fn round<const N: usize>(&self, input: &[[i16; N]; 16], first: usize) -> Rounded<N> {
         let mut result = Rounded { levels: [[0; N]; 16], output: [[0; N]; 16], any: [0; N] };
-        for i in first..16 {
+        for (i, input) in input.iter().enumerate().skip(first) {
             let kind = (i > 0) as usize;
             let (factor, inverse, rounding) = (self.factors[kind], self.inverse[kind], self.rounding[kind]);
-            for lane in 0..N {
-                let value = input[i][lane];
+            for (lane, &value) in input.iter().enumerate() {
                 let sum = value.unsigned_abs().saturating_add(rounding);
                 let size = (((sum as u32 * inverse as u32) >> 16) as i16).min(MAX_LEVEL as i16);
                 let sign = value >> 15;

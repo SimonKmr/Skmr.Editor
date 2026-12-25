@@ -101,7 +101,7 @@ pub fn modes_of(frame: &FrameSettings, choice: Choice) -> MacroblockModes {
 
 pub fn target<'a, const N: usize>(
     frame: &'a FrameSettings,
-    position: &Position,
+    (column, row): (usize, usize),
     reference: &'a Picture,
     best: Mv,
     squares: &'a [(usize, usize)],
@@ -110,11 +110,11 @@ pub fn target<'a, const N: usize>(
     Target {
         source,
         reference: &reference.planes[0],
-        x: position.column * 16,
-        y: position.row * 16,
+        x: column * 16,
+        y: row * 16,
         squares,
         best,
-        limits: limits(position.column, position.row, source.width / 16, source.height / 16),
+        limits: limits(column, row, source.width / 16, source.height / 16),
         mvs: &frame.mvs,
         lambda: frame.lambda,
     }
@@ -134,7 +134,7 @@ pub fn reference_bits(frame: &FrameSettings, reference: u8) -> u32 {
 fn likely(frame: &FrameSettings, position: &Position) -> Option<Choice> {
     let &(number, reference) = frame.references.first()?;
     let near = position.surroundings.candidates(position.column, position.row, number, &[false; 4]);
-    let target = target::<16>(frame, position, reference, near.best, &[(0, 0)]);
+    let target = target::<16>(frame, (position.column, position.row), reference, near.best, &[(0, 0)]);
     let cost = |mv| {
         let bits = reference_bits(frame, number) + Cost::of(frame.probs, |cost| write_motion(cost, &near, mv));
         Choice { cost: frame.lambda.rough_cost(target.satd(mv), bits), reference: 0, mv }
@@ -150,7 +150,7 @@ fn whole(frame: &FrameSettings, position: &Position, before: &[Mv]) -> Vec<Choic
     let mut found = Mv::ZERO;
     for (index, &(number, reference)) in frame.references.iter().enumerate() {
         let near = position.surroundings.candidates(position.column, position.row, number, &[false; 4]);
-        let target = target::<16>(frame, position, reference, near.best, &[(0, 0)]);
+        let target = target::<16>(frame, (position.column, position.row), reference, near.best, &[(0, 0)]);
         let known = [Mv::ZERO, near.nearest, near.near];
         let reference_bits = reference_bits(frame, number);
         let mut add = |mv: Mv| {
@@ -180,7 +180,7 @@ fn split(frame: &FrameSettings, position: &Position, whole: Choice) -> Option<(u
     let step = 2;
     let found = QUARTERS.map(|square| {
         let squares = [square];
-        let target = target::<8>(frame, position, reference, near.best, &squares);
+        let target = target::<8>(frame, (position.column, position.row), reference, near.best, &squares);
         target.search([whole.mv, near.nearest, near.near, near.best], step).map_or(whole.mv, |found| found.0)
     });
     if found.iter().all(|&mv| mv == whole.mv) {
@@ -215,13 +215,13 @@ fn split(frame: &FrameSettings, position: &Position, whole: Choice) -> Option<(u
             };
             let choice = if kind == 3 {
                 let squares = [(first % 4 * 4, first / 4 * 4)];
-                let target = target::<4>(frame, position, reference, near.best, &squares);
+                let target = target::<4>(frame, (position.column, position.row), reference, near.best, &squares);
                 let new = target.search(starts, 1).map_or(starts[0], |found| found.0);
                 choose(&|mv| target.satd(mv), &[new])
             } else {
                 let squares: Vec<_> =
                     QUARTERS.into_iter().filter(|&(x, y)| parts[y / 4 * 4 + x / 4] == part).collect();
-                let target = target::<8>(frame, position, reference, near.best, &squares);
+                let target = target::<8>(frame, (position.column, position.row), reference, near.best, &squares);
                 choose(&|mv| target.satd(mv), &starts)
             };
             let (part_cost, mv) = choice.expect("there are always the known vectors");

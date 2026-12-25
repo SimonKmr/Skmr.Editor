@@ -14,7 +14,7 @@ use crate::tokens::Context;
 use super::inter_search::{modes_of, InterSearch};
 use super::intra_search::IntraSearch;
 use super::macroblock::{Candidate, Coder, FrameSettings, Levels, Position};
-use super::quick_search::activity;
+use super::quick_search::{activity, quick_choice};
 
 /// How a macroblock is stored
 pub struct Macroblock {
@@ -144,12 +144,12 @@ impl Worker {
             if !frame.references.is_empty() {
                 let vectors = vectors_before(before, size, column, row);
                 let (estimate, intra_estimate) = if frame.effort.is_quick {
-                    let (activity, roughness) = activity(frame, &position);
+                    let (activity, roughness) = activity(frame, column, row);
                     // In noise the pixels next to a block do not predict more than the average of the macroblock
                     let has_details = roughness < activity;
                     with_parts &= has_details;
                     let activity = frame.lambda.rough_cost(activity, 0);
-                    let choice = inter.quick(frame, &position, &vectors, activity, has_details);
+                    let choice = quick_choice(frame, &position, &vectors, activity, has_details);
                     let is_new = choice.cost > activity;
                     if !is_new || has_details || choice.cost <= intra.estimate(frame, &position, &result.picture) {
                         inter.attempt(frame, &position, coder, best, choice.reference, modes_of(frame, choice));

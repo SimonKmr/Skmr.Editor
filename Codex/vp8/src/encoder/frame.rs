@@ -16,6 +16,7 @@ use super::header::{best_prob, choose_probs, write_header, HeaderSettings};
 use super::macroblock::FrameSettings;
 use super::metrics::sse_row;
 use super::quantize::{Lambda, QuickFactors};
+use super::quick_search::estimate_novelty;
 use super::rows::{self, Macroblock, Size};
 use super::syntax::{write_block, write_modes, Count, Counter, ModeProbs, Sink, Writer};
 use super::Effort;
@@ -113,18 +114,17 @@ impl Stream {
         // In small pictures that would save no time
         self.partition_bits = if effort.is_quick && self.rows >= 16 { 2 } else { 0 };
         effort.has_parts = !self.is_too_large[is_keyframe as usize];
-        let rows::Decision { mut picture, macroblocks, novelty } = self.decide(is_keyframe, quantizer, effort, threads);
-        // With a lot of noise the prediction never helps, therefore only a sudden change counts
-        if !is_keyframe && self.novelty.is_some_and(|before| novelty > 0.85_f64.max(before + 0.15)) {
+        let Some(rows::Decision { mut picture, macroblocks, novelty }) = self.decide(is_keyframe, quantizer, effort, threads) else {
             return Ok(None);
-        }
+        };
         self.macroblocks = macroblocks;
         for _ in 1..if is_keyframe { effort.key_passes } else { 1 } {
             // The probabilities of this frame fit better than the ones of the last keyframe
             let (probs, mode_probs) = self.best_probs(is_keyframe, threads);
             self.key_probs = (probs, mode_probs.for_estimates());
-            rows::Decision { picture, macroblocks: self.macroblocks, .. } =
-                self.decide(is_keyframe, quantizer, effort, threads);
+            if let Some(decision) = self.decide(is_keyframe, quantizer, effort, threads) {
+                rows::Decision { picture, macroblocks: self.macroblocks, .. } = decision;
+            }
         }
         let (level, probs) = join(
             threads,
@@ -169,8 +169,8 @@ impl Stream {
         Ok(Some(data))
     }
 
-    /// Chooses modes and coefficients for all macroblocks.
-    fn decide(&self, is_keyframe: bool, quantizer: u8, effort: Effort, threads: usize) -> rows::Decision {
+    /// Chooses modes and coefficients for all macroblocks. None if a keyframe would be better.
+    fn decide(&self, is_keyframe: bool, quantizer: u8, effort: Effort, threads: usize) -> Option<rows::Decision> {
         let mut references: Vec<(u8, &Picture)> = Vec::new();
         if let (Some(all), false) = (&self.references, is_keyframe) {
             for (number, picture) in [(1, &all.last), (2, &all.golden), (3, &all.altref)].into_iter().take(effort.references) {
@@ -202,7 +202,13 @@ impl Stream {
             effort,
         };
 
-        rows::decide(&frame, &Size { columns: self.columns, rows: self.rows }, &self.macroblocks, threads)
+        // With a lot of noise the prediction never helps, therefore only a sudden change counts
+        let is_new = |novelty: f64| !is_keyframe && self.novelty.is_some_and(|before| novelty > 0.85_f64.max(before + 0.15));
+        let size = Size { columns: self.columns, rows: self.rows };
+        if effort.is_quick && !is_keyframe && is_new(estimate_novelty(&frame, &size, &self.macroblocks)) {
+            return None;
+        }
+        Some(rows::decide(&frame, &size, &self.macroblocks, threads)).filter(|decision| !is_new(decision.novelty))
     }
 
     /// The level of the loop filter that comes closest to the source
