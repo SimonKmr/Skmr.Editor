@@ -6,8 +6,24 @@ Building blocks for user interfaces with [Avalonia](https://avaloniaui.net). The
 | `Skmr.Editor.UI.Components` | `Palette` with colors and small controls, `Dialogs` |
 | `….Controls` | `NumberBox`, `ColorBox`, `CurveBox` for Bezier curves, `PropertyRow`, `SkiaImage` for pictures drawn with Skia |
 | `….Timeline` | `TimelineView` with ruler, playhead, zoom and scrolling. What it shows is an `ITimeline` with an `ITimelineRow` for each row |
+| `….Explorer` | `ExplorerView` with a search and buttons for the kinds of content, as tiles or as rows with folders. What it shows is an `IExplorer` with an `IExplorerItem` for each entry |
 | `….Text` | `TextEditor` for text and code, `TextDocument` with the text and its undo steps |
 | `….Text.Markdown` | `MarkdownLanguage` for the editor, `MarkdownParser`, `MarkdownView` for the formatted text |
+
+An explorer only describes its content. Searching, folders, selection, keys, context menus and dragging belong to the view. `ClipExplorer` and `FileExplorer` in `Skmr.Editor.MotionGraphics.UI` are examples:
+
+```csharp
+var category = new ExplorerCategory("Videos", "M2,3 H18 V17 H2 Z");     // one object for each kind, everywhere
+
+record VideoItem(string Name, IImage Picture) : IExplorerItem
+{
+    public ExplorerCategory? Category => category;                       // null for a folder
+    public bool HasPicture => true;
+    public ExplorerDetails GetDetails() => new(Picture, Length: "0:12", State: "Analyzed");
+}
+
+panel.Content = new ExplorerView(explorer, ExplorerLayout.Rows);         // or Tiles
+```
 
 A new language for the editor implements `ITextLanguage`. It gets the text line by line and returns what each part means, `TextTheme` decides how that looks:
 

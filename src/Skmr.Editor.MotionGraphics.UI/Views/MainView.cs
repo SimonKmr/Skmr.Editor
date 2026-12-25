@@ -10,6 +10,7 @@ using Skmr.Editor.MotionGraphics.UI.Views.Explorer;
 using Skmr.Editor.MotionGraphics.UI.Views.Files;
 using Skmr.Editor.MotionGraphics.UI.Views.Soundbooth;
 using Skmr.Editor.UI.Components;
+using Skmr.Editor.UI.Components.Explorer;
 using Skmr.Editor.UI.Components.Controls;
 using Skmr.Editor.UI.Components.Text;
 using System;
@@ -54,7 +55,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 new(Area.Files, "Files", "M0,0 M20,20 M2,4 H8 L10,6 H18 V16 H2 Z M2,9 H18", files, IsFullSize: true),
                 new(Area.MotionGraphics, "Motion Graphics", "M0,0 M20,20 M2,2 H8 V8 H2 Z M2,12 H8 V18 H2 Z M12,2 H18 V8 H12 Z M15,12 V18 M12,15 H18", new MotionGraphicsControl(vm)),
                 new(Area.Soundbooth, "Soundbooth", "M0,0 M20,20 M7,5 A3,3 0 0 1 13,5 V10 A3,3 0 0 1 7,10 Z M4,9 V10 A6,6 0 0 0 16,10 V9 M10,16 V18 M7,18 H13", soundbooth, IsFullSize: true),
-                new(Area.NonlinearEditor, "Nonlinear Editor", "M0,0 M20,20 M2,4 H11 V9 H2 Z M13,4 H18 V9 H13 Z M2,12 H7 V17 H2 Z M9,12 H18 V17 H9 Z", new ExplorerControl(vm, clipTimeline)),
+                new(Area.NonlinearEditor, "Nonlinear Editor", "M0,0 M20,20 M2,4 H11 V9 H2 Z M13,4 H18 V9 H13 Z M2,12 H7 V17 H2 Z M9,12 H18 V17 H9 Z", new ExplorerView(new ClipExplorer(vm, clipTimeline), ExplorerLayout.Tiles) { Width = 366 }),
                 new(Area.Export, "Export", "M0,0 M20,20 M10,13 V2 M6,6 L10,2 L14,6 M3,11 V18 H17 V11", new ExportControl(vm.Document, vm.Export)),
             ];
 
