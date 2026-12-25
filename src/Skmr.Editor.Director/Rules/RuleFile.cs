@@ -12,6 +12,7 @@ namespace Skmr.Editor.Director.Rules
         private readonly IReadOnlyList<VariableSyntax> variables;
         private readonly IReadOnlyList<SceneRule> scenes;
         private readonly FilmRule film;
+        private readonly IReadOnlyList<(string Name, Expression<float> Value)> tracks;
 
         public string Text { get; }
 
@@ -21,13 +22,22 @@ namespace Skmr.Editor.Director.Rules
         /// <summary>What can be changed in a UI, in the order of the text</summary>
         public IReadOnlyList<Variable> Variables { get; }
 
+        /// <summary>All statements in the order of the text, also with problems as long as they have a name</summary>
+        public IReadOnlyList<Definition> Definitions { get; }
+
+        public IReadOnlyList<Limit> Limits { get; }
+
+        /// <summary>All that exist</summary>
+        public static IReadOnlyList<Filter> Filters => Binder.Filters;
+
         private RuleFile(string text, IReadOnlyList<DataInfo> data)
         {
             Text = text;
             this.data = data;
 
             var problems = new List<Problem>();
-            var parser = new Parser(new Lexer(text, problems).Read(), problems);
+            var tokens = new Lexer(text, problems).Read();
+            var parser = new Parser(tokens, problems);
             var statements = parser.ReadFile();
             var binder = new Binder(data, problems);
             binder.Bind(statements, parser.DefinedNames);
@@ -36,8 +46,14 @@ namespace Skmr.Editor.Director.Rules
             scenes = binder.Scenes;
             film = binder.Film ?? new FilmRule(null);
             Variables = binder.Variables;
-            Problems = problems.OrderBy(x => x.Position).ToArray();
+            tracks = binder.Tracks;
+            Limits = binder.Limits;
+            Definitions = parser.Definitions;
+            Problems = problems.OrderBy(x => x.Position).Select(x => x with { Length = GetLength(tokens, x.Position) }).ToArray();
         }
+
+        private static int GetLength(IReadOnlyList<Token> tokens, Position position)
+            => tokens.FirstOrDefault(x => x.Position == position && x.Kind is not (TokenKind.NewLine or TokenKind.End)) is { } token ? token.End - token.Start : 1;
 
         /// <param name="data">What the analyzer supplies, everything else is an unknown name</param>
         public static RuleFile Parse(string text, IReadOnlyList<DataInfo> data) => new(text, data);
@@ -50,12 +66,19 @@ namespace Skmr.Editor.Director.Rules
             return new RuleFile(Text[..syntax.ValueStart] + value + Text[syntax.ValueEnd..], data);
         }
 
+        /// <summary>Also works with problems.</summary>
+        /// <param name="line">Index of the line</param>
+        /// <param name="column">Index in the line, where something is written</param>
+        /// <returns>What can be written there</returns>
+        public Completions Complete(int line, int column) => new Completer(data, Definitions, Variables).Find(Text, line, column);
+
         public DirectorResult Direct(VideoAnalysis analysis)
         {
             if (Problems.Count > 0) throw new InvalidOperationException($"The rules contain problems: {Problems[0]}");
 
             var video = new VideoTracks(analysis);
-            return film.Choose(scenes.SelectMany(x => x.Find(video)).ToArray());
+            var result = film.Choose(scenes.SelectMany(x => x.Find(video)).ToArray());
+            return result with { Tracks = tracks.Select(x => new TrackValues(x.Name, x.Value.Evaluate(video))).ToArray() };
         }
     }
 }

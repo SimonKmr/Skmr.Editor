@@ -58,7 +58,7 @@ Names with `::` come from the program, all others from the file, so they never c
 
 The moving average is the `Score.Smooth(15)` of the old director. It divided by 15 instead of 30, so its limit of 1 is 0.5 here.
 
-A new filter is a class that implements `ITrackFilter` and is registered in `Binder`.
+A new filter is a class that implements `ITrackFilter` and is registered in `Binder`, together with an example and a description for the editor.
 
 ## Scenes
 | Operation | Meaning for tracks that are never negative |
@@ -122,6 +122,9 @@ value    = [ "-" ] NUMBER [ "ms" | "s" | "min" | "h" ] | "true" | "false"
 ```csharp
 var rules = RuleFile.Parse(text, analysis.Data);     // Problems, Variables
 rules = rules.Change("limit", "0.8");                // the same text with another value
-var result = rules.Direct(analysis);                 // Scenes with their score, and Clips without overlaps
+var result = rules.Direct(analysis);                 // Scenes with their score, Clips without overlaps, and the values of all Tracks
+var next = rules.Complete(line, column);             // what can be written there, also with problems
 ```
+For an editor, a `Problem` has the length of the wrong word and what was probably meant, `Definitions` contains the lines of all statements, and `Limits` the variables with which a track is compared.
+
 `samples/AnalyzerSample` uses it with the rule files in its folder `Rules`.

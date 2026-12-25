@@ -61,6 +61,22 @@ namespace Skmr.Editor.App.Views.Director
             create.Margin = new(12, 8, 12, 12);
             updates.Add(() => create.IsEnabled = vm.CanCreateVideo);
 
+            var plan = new StackPanel { Spacing = 3 }.With(
+                new Grid { ColumnDefinitions = new ColumnDefinitions("60,*"), Children = { CreateText("Preset").Col(0), presets.Col(1) } },
+                CreateSlider("Pause between passages", 0, PlanSettings.MaximumPause, 0.1, x => x.Pause, (x, value) => x with { Pause = value }),
+                CreateSlider("Pause before a section", 0, PlanSettings.MaximumPause, 0.1, x => x.SectionPause, (x, value) => x with { SectionPause = value }),
+                CreateSlider("Longest shot", PlanSettings.MinimumShot, PlanSettings.MaximumShot, 0.5, x => x.LongestShot, (x, value) => x with { LongestShot = value }),
+                CreateCheckBox("Fill gaps with footage", x => x.FillsGaps, (x, value) => x with { FillsGaps = value }),
+                CreateCheckBox("Lower music below speech", x => x.LowersMusic, (x, value) => x with { LowersMusic = value }));
+            var variables = new RuleVariables(vm.Rules);
+            var sections = new StackPanel { Margin = new(12, 8), Spacing = 3 }.With(plan, variables);
+            // First what belongs to the visible panel, the other one can need scrolling
+            main.PanelsChanged += () =>
+            {
+                var first = main.IsVisible(PanelIds.Rules) && !main.IsVisible(PanelIds.Plan) ? variables : (Control)plan;
+                if (sections.Children[0] != first) sections.Children.Move(1, 0);
+            };
+
             Background = Palette.Background;
             Content = new Grid
             {
@@ -71,13 +87,7 @@ namespace Skmr.Editor.App.Views.Director
                     new ScrollViewer
                     {
                         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                        Content = new StackPanel { Margin = new(12, 8), Spacing = 3 }.With(
-                            new Grid { ColumnDefinitions = new ColumnDefinitions("60,*"), Children = { CreateText("Preset").Col(0), presets.Col(1) } },
-                            CreateSlider("Pause between passages", 0, PlanSettings.MaximumPause, 0.1, x => x.Pause, (x, value) => x with { Pause = value }),
-                            CreateSlider("Pause before a section", 0, PlanSettings.MaximumPause, 0.1, x => x.SectionPause, (x, value) => x with { SectionPause = value }),
-                            CreateSlider("Longest shot", PlanSettings.MinimumShot, PlanSettings.MaximumShot, 0.5, x => x.LongestShot, (x, value) => x with { LongestShot = value }),
-                            CreateCheckBox("Fill gaps with footage", x => x.FillsGaps, (x, value) => x with { FillsGaps = value }),
-                            CreateCheckBox("Lower music below speech", x => x.LowersMusic, (x, value) => x with { LowersMusic = value })),
+                        Content = sections,
                     }.Row(1),
                     create.Row(2),
                 },

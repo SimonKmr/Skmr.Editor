@@ -154,11 +154,26 @@ Every row of the plan is a passage, every column becomes a track of the video. C
 
 A click on a picture selects it, another one shows everything that can be there instead. `Automatic` goes back to the script, `Nothing` leaves the place empty. For motion graphics the text can be changed as well. What fills a gap is dimmed, it can become something else after the next change. If the script is changed, the choices stay with their passages like the takes.
 
-The explorer contains the material. Without its check mark something is not used anymore, except where it was chosen for a passage. `Analyze` finds cuts and hectic movements in a video, afterwards gaps are only filled with the calm parts between them.
+The explorer contains the material. Without its check mark something is not used anymore, except where it was chosen for a passage. `Analyze` measures a video, afterwards gaps are only filled with the parts that the [rules](#rules) choose. Until then the whole video can be used.
 
-The upper timeline is an example of the video, `Space` plays it. The lower one shows the whole video from which the selected clip comes, with the curves of the analyzer. The blue area is the part that is visible, drag it to choose another one. This is possible for the first clip of a passage, the ones after it only fill the rest. The webcam always has to fit to the voice.
+The upper timeline is an example of the video, `Space` plays it. The lower one shows the whole video from which the selected clip comes, with the parts that the rules found, and the curves of the analyzer and of the rules. The buttons above it show or hide the curves. The blue area is the part that is visible, drag it to choose another one. This is possible for the first clip of a passage, the ones after it only fill the rest. The webcam always has to fit to the voice.
 
 `Create video in Nonlinear Editor` replaces the clips of the video. It is a single step for `Undo`, and everything can be edited there afterwards. The plan stays, later changes in the Nonlinear Editor do not affect it.
+
+### Rules
+![Rules](Images/Rules.png)
+
+The plan decides what is shown, the rules which parts of the videos may fill the gaps. The panel `Rules` is a tab next to `Plan`, and can be dragged beside it. The rules are written in a [small language](../Skmr.Editor.Director/RULES.md):
+
+- A `var` becomes a slider in the settings. Moving it changes the number in the text.
+- A `track` is a curve, the small picture next to it shows how it looks in the selected video. Filters behind `|>` change it.
+- Everything above 0 in a `scene` can be used. Next to it is how many of them were found. Without any scene the whole videos can be used.
+
+While you write, a list shows what is possible, `Ctrl` + `Space` opens it everywhere. `Enter` or `Tab` takes the selected entry, `Esc` closes the list. `Insert` adds complete lines. Errors are underlined, the first one is explained below the text, and probable typos can be corrected with a click. The example keeps its last state until all errors are gone.
+
+The list above the text contains rules for common cases. The project always contains its own copy, `(changed)` shows that it is different from the original. `Save as…` writes it to a file (`.rules`) for other projects, `Open…` in the list reads one.
+
+If the rules find nothing in any video, the gaps stay empty. The number next to `scene` becomes orange then, usually the limit has to be moved. A camera on a tripod has a motion of about 1, one in a hand about 3, and most cuts have more than 10.
 
 ## Nonlinear Editor
 ![Nonlinear Editor](Images/NonlinearEditor.png)

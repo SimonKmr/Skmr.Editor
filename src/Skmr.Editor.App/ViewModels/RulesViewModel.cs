@@ -1,0 +1,209 @@
+﻿using Skmr.Editor.Analyzer.Video;
+using Skmr.Editor.App.Directing;
+using Skmr.Editor.App.Models;
+using Skmr.Editor.Data.Analysis;
+using Skmr.Editor.Director.Rules;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+
+namespace Skmr.Editor.App.ViewModels
+{
+    /// <summary>
+    /// The rules of the project, and what they find in its analyzed videos. As long as they contain errors, the last version without them is used.
+    /// While they are written the editor has its own undo steps, the whole edit is a single one for the project.
+    /// </summary>
+    public class RulesViewModel
+    {
+        public const string Extension = "rules";
+
+        // Every analysis contains it, therefore the rules are also right before the first one
+        private static readonly DataInfo motion = new(Motion.MeasurementName, DataKind.Measurement);
+
+        private readonly DocumentViewModel document;
+        private readonly VideosViewModel videos;
+        private readonly Dictionary<VideoViewModel, VideoRules> results = [];
+        private readonly Dictionary<VideoViewModel, VideoAnalysis?> analyses = [];
+
+        // Of the files that were read, null if this was not possible
+        private readonly Dictionary<string, string?> files = [];
+
+        private string source;
+
+        private Plan Plan => document.Project.Plan;
+
+        /// <summary>The current text, possibly with problems</summary>
+        public RuleFile File { get; private set; }
+
+        /// <summary>What is used. null if the rules never were without problems</summary>
+        public RuleFile? Valid { get; private set; }
+
+        /// <summary>What can be used in the rules</summary>
+        public IReadOnlyList<DataInfo> Data { get; private set; } = [motion];
+
+        /// <summary>Name of a preset or path of a file</summary>
+        public string Source => Plan.Rules.Source;
+        public bool IsPreset => RulePresets.Find(Source) is not null;
+
+        /// <summary>The text is different from its source, as far as this can still be read</summary>
+        public bool IsChanged => (RulePresets.Find(Source)?.Text ?? ReadSource()) is { } original && original != Plan.Rules.Text;
+
+        /// <summary><see cref="File"/>, the source or what was found changed</summary>
+        public event Action? Changed;
+
+        /// <summary>The text was changed by something else than <see cref="Edit"/>. true if it does not belong to the previous text at all</summary>
+        public event Action<bool>? Replaced;
+
+        /// <summary>Other parts of the videos can be used</summary>
+        public event Action? ResultsChanged;
+
+        public RulesViewModel(DocumentViewModel document, VideosViewModel videos)
+        {
+            (this.document, this.videos) = (document, videos);
+            source = Source;
+            File = RuleFile.Parse(Plan.Rules.Text, Data);
+            Valid = File.Problems.Count == 0 ? File : null;
+
+            document.Opened += () =>
+            {
+                Valid = null;
+                results.Clear();
+                files.Clear();
+                Parse();
+                Replaced?.Invoke(true);
+            };
+            // Undo creates the plan again
+            document.Changed += change =>
+            {
+                if ((change & (Change.Values | Change.Structure)) == 0 || File.Text == Plan.Rules.Text && source == Source) return;
+                Parse();
+                Replaced?.Invoke(false);
+            };
+            videos.VideosChanged += UpdateData;
+            videos.VideoChanged += video =>
+            {
+                if (!analyses.TryGetValue(video, out var known) || known != video.Analysis) UpdateData();
+            };
+        }
+
+        private void UpdateData()
+        {
+            var isChanged = videos.Videos.Count != analyses.Count || videos.Videos.Any(x => !analyses.TryGetValue(x, out var known) || known != x.Analysis);
+            if (!isChanged) return;
+            analyses.Clear();
+            foreach (var video in videos.Videos) analyses[video] = video.Analysis;
+            foreach (var video in results.Keys.Where(x => !analyses.ContainsKey(x)).ToArray()) results.Remove(video);
+
+            DataInfo[] data = [.. videos.Videos.SelectMany(x => x.Analysis?.Data ?? []).Prepend(motion).Distinct()];
+            if (!data.SequenceEqual(Data))
+            {
+                Data = data;
+                Parse();
+                return;
+            }
+            Changed?.Invoke();
+            ResultsChanged?.Invoke();
+        }
+
+        private void Parse()
+        {
+            source = Source;
+            File = RuleFile.Parse(Plan.Rules.Text, Data);
+            var isValid = File.Problems.Count == 0;
+            if (isValid)
+            {
+                Valid = File;
+                results.Clear();
+            }
+            Changed?.Invoke();
+            if (isValid) ResultsChanged?.Invoke();
+        }
+
+        /// <returns>null if the video was not analyzed, or if the rules never were without problems. Everything can be used then</returns>
+        public VideoRules? Get(VideoViewModel video)
+        {
+            if (video.Analysis is not { } analysis || Valid is null) return null;
+            if (results.TryGetValue(video, out var known) && known.Analysis == analysis) return known;
+            return results[video] = VideoRules.Create(Valid, analysis);
+        }
+
+        #region Changes
+
+        /// <summary>While the text is written, completed by <see cref="Commit"/></summary>
+        public void Edit(string text)
+        {
+            if (text == Plan.Rules.Text) return;
+            Plan.Rules = Plan.Rules with { Text = text };
+            Parse();
+        }
+
+        /// <summary>Completes the edit.</summary>
+        public void Commit()
+        {
+            document.Commit();
+            document.Notify(Change.Values);
+        }
+
+        private void Set(PlanRules rules)
+        {
+            if (rules == Plan.Rules) return;
+            Plan.Rules = rules;
+            Parse();
+            Replaced?.Invoke(false);
+        }
+
+        /// <param name="value">As written in a rule file</param>
+        /// <param name="isCompleted">false while the user is still dragging</param>
+        public void SetVariable(string name, string value, bool isCompleted = true)
+        {
+            Set(Plan.Rules with { Text = File.Change(name, value).Text });
+            if (isCompleted) Commit();
+        }
+
+        public void Choose(PlanRules preset)
+        {
+            Set(preset);
+            Commit();
+        }
+
+        /// <exception cref="IOException"/>
+        /// <exception cref="UnauthorizedAccessException"/>
+        public void Open(string path)
+        {
+            var text = Read(path);
+            files[path] = text;
+            Set(new PlanRules(path, text));
+            Commit();
+        }
+
+        /// <summary>The rules belong to this file from now on. The project contains them as well, so it can also be opened without the file.</summary>
+        /// <exception cref="IOException"/>
+        /// <exception cref="UnauthorizedAccessException"/>
+        public void Save(string path)
+        {
+            System.IO.File.WriteAllText(path, Plan.Rules.Text);
+            files[path] = Plan.Rules.Text;
+            Plan.Rules = Plan.Rules with { Source = source = path };
+            Changed?.Invoke();
+            Commit();
+        }
+
+        private string? ReadSource()
+        {
+            if (files.TryGetValue(Source, out var known)) return known;
+            try
+            {
+                return files[Source] = Read(Source);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                return files[Source] = null;
+            }
+        }
+
+        private static string Read(string path) => System.IO.File.ReadAllText(path).ReplaceLineEndings("\n");
+
+        #endregion
+    }
+}

@@ -18,6 +18,7 @@ namespace Skmr.Editor.UI.Components.Text
         private readonly Stack<List<Edit>> undoSteps = [];
         private readonly Stack<List<Edit>> redoSteps = [];
         private bool isTyping;
+        private bool isUpdating;
         private int groups;
 
         /// <summary>There is always at least one, without the characters that separate them</summary>
@@ -37,9 +38,33 @@ namespace Skmr.Editor.UI.Components.Text
             {
                 undoSteps.Clear();
                 redoSteps.Clear();
-                isTyping = false;
+                isTyping = isUpdating = false;
                 Apply(new TextRange(default, End), Normalize(value));
             }
+        }
+
+        /// <summary>
+        /// Takes over a text that was changed somewhere else. Only the different part is replaced, so that everything else stays where it is.
+        /// Several changes of the same number or word, for example by a slider, become one undo step.
+        /// </summary>
+        public void Update(string text)
+        {
+            var (old, updated) = (Text, Normalize(text));
+            if (old == updated) return;
+            int start = 0, end = 0;
+            while (start < Math.Min(old.Length, updated.Length) && old[start] == updated[start]) start++;
+            while (end < Math.Min(old.Length, updated.Length) - start && old[^(end + 1)] == updated[^(end + 1)]) end++;
+            static bool IsWord(char c) => char.IsLetterOrDigit(c) || c is '_' or '.';
+            while (start > 0 && IsWord(old[start - 1])) start--;
+            while (end > 0 && IsWord(old[^end])) end--;
+
+            var range = new TextRange(GetEnd(default, old[..start]), GetEnd(default, old[..^end]));
+            var edit = new Edit(range.Start, old[start..^end], updated[start..^end]);
+            if (isUpdating && undoSteps.TryPeek(out var step) && step[^1] is var last && last.Start == edit.Start && last.Added == edit.Removed) step[^1] = last with { Added = edit.Added };
+            else undoSteps.Push([edit]);
+            redoSteps.Clear();
+            (isTyping, isUpdating) = (false, true);
+            Apply(range, edit.Added);
         }
 
         public string GetText(TextRange range)
@@ -73,6 +98,7 @@ namespace Skmr.Editor.UI.Components.Text
             else if (groups > 0 && undoSteps.TryPeek(out var group)) group.Add(edit);
             else undoSteps.Push([edit]);
             this.isTyping = isTyping;
+            isUpdating = false;
             redoSteps.Clear();
             return Apply(range, text);
         }
@@ -95,13 +121,13 @@ namespace Skmr.Editor.UI.Components.Text
         }
 
         /// <summary>The next typed character begins a new undo step, for example because the caret was moved.</summary>
-        public void EndTyping() => isTyping = false;
+        public void EndTyping() => isTyping = isUpdating = false;
 
         /// <returns>Where the text changed, null if there is nothing to undo</returns>
         public TextPosition? Undo()
         {
             if (!undoSteps.TryPop(out var step)) return null;
-            isTyping = false;
+            EndTyping();
             redoSteps.Push(step);
             TextPosition result = default;
             foreach (var edit in Enumerable.Reverse(step)) result = Apply(new TextRange(edit.Start, GetEnd(edit.Start, edit.Added)), edit.Removed);
@@ -112,7 +138,7 @@ namespace Skmr.Editor.UI.Components.Text
         public TextPosition? Redo()
         {
             if (!redoSteps.TryPop(out var step)) return null;
-            isTyping = false;
+            EndTyping();
             undoSteps.Push(step);
             TextPosition result = default;
             foreach (var edit in step) result = Apply(new TextRange(edit.Start, GetEnd(edit.Start, edit.Removed)), edit.Added);

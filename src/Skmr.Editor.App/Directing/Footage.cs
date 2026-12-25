@@ -1,5 +1,4 @@
-﻿using Skmr.Editor.Data.Analysis;
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -17,45 +16,21 @@ namespace Skmr.Editor.App.Directing
     {
         // Shorter parts would only be a flash
         public const double MinimumLength = 1;
-
-        // Compared to the average of the video
-        private const double MaximumMotion = 2.5;
-
-        /// <summary>Everything between cuts and hectic movements, if the video was analyzed. Otherwise the whole video.</summary>
-        /// <param name="length">In seconds</param>
-        /// <param name="motion">One value for every analyzed picture, null if it is unknown</param>
-        public static IReadOnlyList<Shot> FindShots(double length, VideoAnalysis? analysis, IReadOnlyList<float?>? motion)
-        {
-            if (analysis is null || motion is null || motion.Count == 0) return [new(0, length)];
-            // Also works for videos in which nothing moves at all
-            var limit = Math.Max(2, (motion.Average() ?? 0) * MaximumMotion);
-            var interval = analysis.Interval.TotalSeconds;
-            var result = new List<Shot>();
-            double start = 0;
-            for (int i = 0; i < motion.Count; i++)
-            {
-                if (motion[i] is not float value || value <= limit) continue;
-                // The value describes the change since the picture before it
-                var time = analysis.Frames[i].Time.TotalSeconds;
-                Add(time - interval);
-                start = time;
-            }
-            Add(length);
-            return result.Count > 0 ? result : [new(0, length)];
-
-            void Add(double end)
-            {
-                end = Math.Min(end, length);
-                if (end - start >= MinimumLength) result.Add(new(start, end));
-            }
-        }
     }
+
+    /// <summary>What a rule found in a video</summary>
+    /// <param name="Name">Of the rule</param>
+    /// <param name="IsInFilm">false if the rules leave it out because there is too much</param>
+    public record RuleScene(string Name, Shot Shot, bool IsInFilm);
 
     /// <summary>Chooses parts of the videos, so that they change and nothing is repeated until everything was used.</summary>
     internal class Footage(IReadOnlyList<FootageVideo> videos)
     {
         private readonly double[] positions = new double[videos.Count];
         private int last = -1;
+
+        // In their order, to repeat first what was not visible for the longest time
+        private readonly List<(int Video, double Start, double End)> used = [];
 
         /// <summary>This part is not chosen again.</summary>
         public void Use(string path, double end)
@@ -65,6 +40,7 @@ namespace Skmr.Editor.App.Directing
                 if (videos[i].Path != path) continue;
                 positions[i] = Math.Max(positions[i], end);
                 last = i;
+                used.Add((i, Math.Max(0, end - FootageVideo.MinimumLength), end));
             }
         }
 
@@ -78,11 +54,42 @@ namespace Skmr.Editor.App.Directing
                 var index = (last + i) % videos.Count;
                 if (i > videos.Count) positions[index] = 0;
                 if (Find(videos[index], positions[index], length) is not Shot shot) continue;
-                positions[index] = shot.End;
-                last = index;
-                return (videos[index].Path, shot);
+                // Not directly again if there is something behind it
+                if (i > videos.Count && used.Count > 0 && used[^1] is var previous && previous.Video == index && previous.Start < shot.End && previous.End > shot.Start)
+                {
+                    shot = Find(videos[index], previous.End, length) ?? shot;
+                }
+                return Take(index, shot);
             }
             return null;
+        }
+
+        private (string Path, Shot Shot) Take(int index, Shot shot)
+        {
+            positions[index] = Math.Max(positions[index], shot.End);
+            last = index;
+            used.Add((index, shot.Start, shot.End));
+            return (videos[index].Path, shot);
+        }
+
+        /// <summary>For a gap that needs all of it, otherwise something behind the end of a part would be visible.</summary>
+        /// <returns>null if no part is long enough, except for the one that was chosen last</returns>
+        public (string Path, Shot Shot)? NextWhole(double length)
+        {
+            for (int i = 1; i <= videos.Count; i++)
+            {
+                var index = (last + i) % videos.Count;
+                if (Find(videos[index], positions[index], length) is Shot shot && IsWhole(shot)) return Take(index, shot);
+            }
+
+            var known = Enumerable.Range(0, videos.Count)
+                .SelectMany(index => videos[index].Shots.Where(IsWhole).Select(x => (Index: index, Shot: x with { End = Math.Min(x.End, x.Start + length) })))
+                .Select(x => (x.Index, x.Shot, LastUse: used.FindLastIndex(y => y.Video == x.Index && y.Start < x.Shot.End && y.End > x.Shot.Start)))
+                .Where(x => x.LastUse < 0 || x.LastUse < used.Count - 1)
+                .OrderBy(x => x.LastUse).ToArray();
+            return known.Length > 0 ? Take(known[0].Index, known[0].Shot) : null;
+
+            bool IsWhole(Shot shot) => shot.Length >= length - 0.001;
         }
 
         private static Shot? Find(FootageVideo video, double position, double length)

@@ -174,7 +174,7 @@ type       = "i32" | "f32" | "Duration" | "String" | "bool"             a locati
 
 ## How it is evaluated
 Steps 1 to 5 look at one video at a time. Filters are calculated once per video before that, over the whole video and not per scene.
-1. **Match.** A picture is valid until the next one, but for at most two intervals, so missing pictures stay a gap. The last one is valid for one interval.
+1. **Match.** A picture is valid until the next one, also if this takes longer, for example in a recording of a screen on which nothing changes. The last one is valid until the end of the video.
 2. **Find scenes.** Close interruptions up to `gap`, leave out what is shorter than `min_duration`, shorten to `max_duration`. This is the *core*, functions such as `highest` only look at it. Then add `margin` and join scenes of the same rule that touch (with `per` only for the same text). If a negative margin leaves nothing, the scene counts as too short.
 3. **Decide.** Evaluate the block once per scene. Within one scene `drop` beats `keep`.
 4. **Combine.** Kept scenes that touch or overlap become one *clip*, no matter from which rules. Then everything dropped is cut out. **Drop always wins**, exceptions belong in the condition: `when Track::Motion < 0.1 && !fight`. A clip can have several parts afterwards, but stays one unit.

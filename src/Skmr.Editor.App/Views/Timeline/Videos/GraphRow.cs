@@ -3,12 +3,15 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Skmr.Editor.Data.Analysis;
+using Skmr.Editor.Director.Rules;
+using Skmr.Editor.App.Directing;
 using Skmr.Editor.App.ViewModels;
 using Skmr.Editor.UI.Components;
 using Skmr.Editor.UI.Components.Timeline;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 
 namespace Skmr.Editor.App.Views.Timeline.Videos
 {
@@ -21,24 +24,32 @@ namespace Skmr.Editor.App.Views.Timeline.Videos
         private readonly AnalysisTrack track;
         private readonly TextBlock value;
         private readonly Func<int> getPosition;
+        private readonly bool isRule;
+        private readonly IBrush line;
+        private readonly IReadOnlyList<Limit> limits;
 
-        public double Height => 72;
+        public double Height { get; init; } = 72;
         public Control Header { get; }
 
         /// <param name="getPosition">Where the playhead is, null for the one of the video</param>
-        public GraphRow(VideoViewModel video, AnalysisTrack track, Func<int>? getPosition = null)
+        /// <param name="isRule">The track is defined in the rules, otherwise it is measured</param>
+        /// <param name="limits">Shown as lines</param>
+        public GraphRow(VideoViewModel video, AnalysisTrack track, Func<int>? getPosition = null, bool isRule = false, IReadOnlyList<Limit>? limits = null)
         {
+            this.isRule = isRule;
+            this.limits = limits ?? [];
+            line = isRule ? Palette.GraphicAccent : Palette.Accent;
             this.getPosition = getPosition ?? (() => video.Position);
             this.video = video;
             this.track = track;
 
-            value = new TextBlock { FontSize = 14, Foreground = Palette.Accent, VerticalAlignment = VerticalAlignment.Center, Margin = new(8, 0) };
+            value = new TextBlock { FontSize = 14, Foreground = line, VerticalAlignment = VerticalAlignment.Center, Margin = new(8, 0) };
             ToolTip.SetTip(value, "At the playhead");
             DockPanel.SetDock(value, Dock.Right);
 
             var isFeature = track.Info.Kind == DataKind.Feature;
             // As it is written in a rule file
-            var name = isFeature ? $"count({track.Info.FullName})" : track.Info.FullName;
+            var name = GetName(track, isRule);
             var description = !isFeature ? $"Average {Format(track.Average)}, highest {Format(track.Maximum)}"
                 : track.Maximum == 0 ? "Not found"
                 : $"In {track.Share.ToString("P0", CultureInfo.InvariantCulture)} of the pictures, up to {Format(track.Maximum)}";
@@ -62,6 +73,9 @@ namespace Skmr.Editor.App.Views.Timeline.Videos
             };
         }
 
+        /// <summary>As it is written in a rule file</summary>
+        public static string GetName(AnalysisTrack track, bool isRule) => isRule ? track.Info.Name : RuleInsert.GetText(track.Info);
+
         private static string Format(float value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 
         public void Refresh() => value.Text = video.GetFrameIndex(getPosition()) is >= 0 and var index && track.Values[index] is float current ? Format(current) : "–";
@@ -70,15 +84,24 @@ namespace Skmr.Editor.App.Views.Timeline.Videos
         {
             if (video.Analysis is null || area.Width <= 0) return;
 
-            var range = Math.Max(track.Maximum - track.Minimum, float.Epsilon);
-            double GetY(float x) => area.Bottom - Padding - (x - track.Minimum) / range * (area.Height - 2 * Padding);
+            // The limits are always visible
+            var minimum = Math.Min(track.Minimum, limits.Select(x => x.Value).DefaultIfEmpty(0).Min());
+            var range = Math.Max(Math.Max(track.Maximum, limits.Select(x => x.Value).DefaultIfEmpty(0).Max()) - minimum, float.Epsilon);
+            double GetY(float x) => area.Bottom - Padding - (x - minimum) / range * (area.Height - 2 * Padding);
             var zero = GetY(0);
 
             context.DrawLine(new Pen(Palette.WithAlpha(25)), new Point(0, zero), new Point(area.Width, zero));
-            foreach (var line in GetLines(video.Analysis, area.Width, scale, GetY))
+            foreach (var points in GetLines(video.Analysis, area.Width, scale, GetY))
             {
-                context.DrawGeometry(Palette.Graph, null, CreateGeometry([new(line[0].X, zero), .. line, new(line[^1].X, zero)], true));
-                context.DrawGeometry(null, new Pen(Palette.Accent, 1.5, lineJoin: PenLineJoin.Round), CreateGeometry(line, false));
+                using (context.PushOpacity(0.24)) context.DrawGeometry(line, null, CreateGeometry([new(points[0].X, zero), .. points, new(points[^1].X, zero)], true));
+                context.DrawGeometry(null, new Pen(line, 1.5, lineJoin: PenLineJoin.Round), CreateGeometry(points, false));
+            }
+            foreach (var limit in limits)
+            {
+                var y = Math.Round(GetY(limit.Value)) + 0.5;
+                context.DrawLine(new Pen(Palette.Snap, 1, new DashStyle([4, 4], 0)), new Point(0, y), new Point(area.Width, y));
+                var text = new FormattedText(limit.Variable, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Typeface.Default, 10, Palette.Snap);
+                context.DrawText(text, new Point(area.Width - text.Width - 8, y - text.Height - 1 >= area.Top ? y - text.Height - 1 : y + 1));
             }
         }
 
@@ -88,7 +111,8 @@ namespace Skmr.Editor.App.Views.Timeline.Videos
         {
             var lines = new List<List<Point>>();
             List<Point>? line = null;
-            var isStep = track.Info.Kind == DataKind.Feature;
+            // Numbers of features and conditions stay the same until the next picture
+            var isStep = track.Info.Kind == DataKind.Feature || isRule;
             double lastX = 0, lastY = 0;
             (double X, double Low, double High)? column = null;
 
@@ -124,7 +148,6 @@ namespace Skmr.Editor.App.Views.Timeline.Videos
                 {
                     var isConnected = column is not null;
                     Complete();
-                    // The number of features stays the same until the next picture
                     if (isStep && isConnected && y != lastY) line.Add(new Point(x, lastY));
                     column = (x, y, y);
                 }

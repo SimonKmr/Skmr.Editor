@@ -68,6 +68,7 @@ namespace Skmr.Editor.App.Models
         public List<PlanEntry> Entries { get; } = [];
 
         public PlanSettings Settings { get; set; } = PlanSettings.Presets[0].Settings;
+        public PlanRules Rules { get; set; } = RulePresets.All[0];
 
         /// <summary>What must not be used unless it was chosen for a passage, see <see cref="PlanMaterial"/></summary>
         public HashSet<string> Unused { get; } = [];
@@ -119,6 +120,7 @@ namespace Skmr.Editor.App.Models
             ["fillsGaps"] = Settings.FillsGaps,
             ["lowersMusic"] = Settings.LowersMusic,
             ["unused"] = new JArray(Unused.Order(StringComparer.Ordinal)),
+            ["rules"] = new JObject { ["source"] = Rules.Source, ["text"] = Rules.Text },
         };
 
         private static JObject SaveContent(int column, PlanContent content) => new()
@@ -153,6 +155,8 @@ namespace Skmr.Editor.App.Models
                 GetTime("longestShot", PlanSettings.MinimumShot, PlanSettings.MaximumShot), Get<bool>(json, "fillsGaps"), Get<bool>(json, "lowersMusic"));
             Unused.Clear();
             Unused.UnionWith(Get<string[]>(json, "unused"));
+            // Older projects do not contain rules
+            Rules = json["rules"] is JObject rules ? new(Get<string>(rules, "source"), Get<string>(rules, "text")) : RulePresets.All[0];
         }
 
         #endregion

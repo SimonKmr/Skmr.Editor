@@ -43,6 +43,7 @@ namespace Skmr.Editor.App.Views.Director
             vm.Media.Changed += UpdateDetails;
             vm.Videos.VideoChanged += _ => UpdateDetails();
             vm.Explorer.Loaded += UpdateDetails;
+            vm.Director.Rules.ResultsChanged += UpdateDetails;
         }
 
         private void UpdateDetails()
@@ -149,11 +150,22 @@ namespace Skmr.Editor.App.Views.Director
                 if (Kind == FileKind.Picture || Vm.Videos.Find(Path) is not { } video) return new(file.Picture, State: length, ToolTip: Path);
 
                 var isAnalyzed = video.Analysis is not null;
-                var state = video.State != AnalysisState.None ? VideoTexts.GetState(video) : video.AnalysisError ?? (isAnalyzed ? $"{length}, analyzed" : length);
+                var state = video.State != AnalysisState.None ? VideoTexts.GetState(video) : video.AnalysisError ?? $"{length}, {GetRulesState(video)}";
                 return new(file.Picture, State: state, Progress: video.State == AnalysisState.Running ? video.Progress : null, HasProblem: video.AnalysisError is not null, ToolTip: Path,
                     Command: isAnalyzed || video.Info is null ? null
-                        : video.State == AnalysisState.None ? new("Analyze", "Finds cuts and hectic movements, so that only the calm parts are used", () => Vm.Videos.Analyze(video))
+                        : video.State == AnalysisState.None ? new("Analyze", "Measures the video, so that the rules can choose its best parts", () => Vm.Videos.Analyze(video))
                         : new("Cancel", null, () => Vm.Videos.Cancel(video)));
+            }
+
+            private string GetRulesState(VideoViewModel video)
+            {
+                if (video.Analysis is null) return "no rules yet";
+                return (Vm.Director.Rules.Get(video) is { HasScenes: true } rules ? rules.Shots.Count : (int?)null) switch
+                {
+                    null => "everything",
+                    1 => "1 scene",
+                    var count => $"{count} scenes",
+                };
             }
         }
 

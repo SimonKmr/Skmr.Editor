@@ -26,7 +26,7 @@ namespace Skmr.Editor.App.ViewModels
             [Area.MotionGraphics] = () => new(CreateEditor(Fixed(436, PanelIds.Composition), Fixed(270, PanelIds.Easing), PanelIds.Layers), PanelIds.Layers),
             [Area.Soundbooth] = () => new(new DockSplit(false, Fixed(331, PanelIds.Passages), new DockGroup(PanelIds.Reader), Fixed(340, PanelIds.Takes)), PanelIds.Reader),
             [Area.Director] = () => new(new DockSplit(true,
-                new DockSplit(false, Fixed(300, PanelIds.Material), new DockGroup(PanelIds.Plan), Fixed(290, PanelIds.PlanSettings)) { Size = DockSize.Share(1.08) },
+                new DockSplit(false, Fixed(300, PanelIds.Material), new DockGroup(PanelIds.Plan, PanelIds.Rules), Fixed(290, PanelIds.PlanSettings)) { Size = DockSize.Share(1.08) },
                 new DockGroup(PanelIds.Example)), PanelIds.Example),
             [Area.NonlinearEditor] = () => new(CreateEditor(Fixed(366, PanelIds.Explorer), Fixed(340, PanelIds.Clip), PanelIds.Timeline), PanelIds.Timeline),
         };

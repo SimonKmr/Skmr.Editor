@@ -130,7 +130,7 @@ namespace Skmr.Editor.App.ViewModels
         {
             Soundbooth.IsReaderVisible = IsVisible(PanelIds.Reader);
             Soundbooth.IsActive = Soundbooth.IsReaderVisible || IsVisible(PanelIds.Passages) || IsVisible(PanelIds.Takes);
-            Director.IsActive = IsVisible(PanelIds.Material) || IsVisible(PanelIds.Plan) || IsVisible(PanelIds.PlanSettings) || IsVisible(PanelIds.Example);
+            Director.IsActive = IsVisible(PanelIds.Material) || IsVisible(PanelIds.Plan) || IsVisible(PanelIds.Rules) || IsVisible(PanelIds.PlanSettings) || IsVisible(PanelIds.Example);
             Explorer.IsActive = IsVisible(PanelIds.Explorer);
             RenderCache.IsActive = IsPlaybackVisible;
             if (!IsPlaybackVisible) StopPlayback();

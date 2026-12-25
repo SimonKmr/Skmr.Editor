@@ -8,6 +8,7 @@ namespace Skmr.Editor.Engine.Video
     /// </summary>
     public interface IFrameProcessor
     {
+        /// <param name="image">The same one again if nothing changes for a longer time</param>
         /// <param name="time">From the beginning of the video</param>
         void Process(Frame<RGB> image, TimeSpan time);
     }

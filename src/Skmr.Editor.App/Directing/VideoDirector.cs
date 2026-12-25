@@ -208,7 +208,9 @@ namespace Skmr.Editor.App.Directing
                     var rest = cut - start;
                     var count = Math.Clamp((int)Math.Ceiling(rest / (settings.LongestShot * project.Fps)), 1, Math.Max(1, rest / minimum));
                     var wanted = (int)Math.Ceiling(rest / (double)count);
-                    if (footage.Next(ToSeconds(wanted)) is not var (path, shot)) return;
+                    // The rest can not be filled with another one
+                    var found = rest < 2 * minimum ? footage.NextWhole(ToSeconds(rest)) ?? footage.Next(ToSeconds(wanted)) : footage.Next(ToSeconds(wanted));
+                    if (found is not var (path, shot)) return;
                     var source = input.GetLength(path) ?? shot.End;
                     var sourceStart = shot.Start;
                     var length = Math.Clamp(ToFrames(shot.Length), 1, wanted);
