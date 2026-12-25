@@ -8,7 +8,7 @@ namespace Skmr.Editor.Engine.Codecs.Decoders
     /// Decodes H.264 with start codes (Annex B). Pictures are returned in the order in which they are displayed,
     /// with B-frames they can therefore come later than their data. Requires a 64 bit process.
     /// </summary>
-    public class OpenH264Dec : IVideoDecoder
+    public class OpenH264Dec : IVideoDecoder, IPictureDecoder
     {
         // About the memory of the reference pictures, which the garbage collector does not see
         private const long MemoryEstimate = 32 << 20;

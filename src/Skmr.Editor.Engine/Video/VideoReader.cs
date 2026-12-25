@@ -1,5 +1,4 @@
 ﻿using Skmr.Editor.Engine.Codecs;
-using Skmr.Editor.Engine.Codecs.Decoders;
 
 namespace Skmr.Editor.Engine.Video
 {
@@ -9,7 +8,7 @@ namespace Skmr.Editor.Engine.Video
     /// </summary>
     public class VideoReader : IDisposable
     {
-        private OpenH264Dec? decoder;
+        private IPictureDecoder? decoder;
         private int nextDecodingIndex;
         private bool hasPicture;
         private DecodedPicture current;
@@ -71,7 +70,7 @@ namespace Skmr.Editor.Engine.Video
 
             decoder?.Dispose();
             decoder = null;
-            decoder = new OpenH264Dec();
+            decoder = File.CreateDecoder();
             nextDecodingIndex = File.GetStart(index);
             nextIndex = nextDecodingIndex == 0 ? 0 : File.GetDisplayIndex(nextDecodingIndex);
             earlyPictures.Clear();
@@ -84,7 +83,7 @@ namespace Skmr.Editor.Engine.Video
         /// <returns>False at the end of the video</returns>
         public bool TryReadNext(out DecodedPicture picture)
         {
-            decoder ??= new OpenH264Dec();
+            decoder ??= File.CreateDecoder();
 
             while (earlyPictures.Count == 0 || earlyPictures.Keys[0] != nextIndex && earlyPictures.Count < MaximumEarlyPictures)
             {

@@ -165,7 +165,9 @@ namespace Skmr.Editor.Engine.Containers.Mp4
 
             if (track.IsAudio) track.Configuration = ReadAudioConfiguration(entry);
             if (!track.IsVideo || entry.Length < atomHeader + videoFields) return;
-            track.Configuration = Find(entry[(atomHeader + videoFields)..], "avcC").ToArray();
+            var children = entry[(atomHeader + videoFields)..];
+            var configuration = Find(children, "avcC");
+            track.Configuration = (configuration.IsEmpty ? Find(children, "hvcC") : configuration).ToArray();
         }
 
         private static byte[] ReadAudioConfiguration(ReadOnlySpan<byte> entry)

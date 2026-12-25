@@ -1,4 +1,5 @@
 ﻿using Skmr.Editor.Engine.Codecs;
+using Skmr.Editor.Engine.Codecs.Decoders;
 using Skmr.Editor.Engine.Containers;
 using Skmr.Editor.Engine.Containers.Mkv;
 using Skmr.Editor.Engine.Containers.Mp4;
@@ -11,8 +12,8 @@ namespace Skmr.Editor.Engine.Video
     /// </summary>
     public class VideoFile
     {
-        private const string H264InMatroska = "V_MPEG4/ISO/AVC";
-        private static readonly string[] h264InMp4 = ["avc1", "avc3"];
+        // To find out the format of the video, frames before the first complete one can be damaged or empty
+        private const int CheckedFrames = 5;
 
         /// <summary>Matroska rounds the times to milliseconds</summary>
         internal static readonly TimeSpan TimeTolerance = TimeSpan.FromMilliseconds(1);
@@ -23,7 +24,7 @@ namespace Skmr.Editor.Engine.Video
 
         private readonly EncodedFrame[] frames;
         private readonly Func<int, byte[]> read;
-        private readonly H264Configuration configuration;
+        private readonly VideoConfiguration configuration;
 
         // Index in the order of decoding for every displayed frame, and the other way round
         private readonly int[] decodingIndices;
@@ -73,17 +74,15 @@ namespace Skmr.Editor.Engine.Video
             Duration = timestamps[^1] + TimeSpan.FromSeconds(1 / FrameRate);
         }
 
-        private static (EncodedFrame[], Func<int, byte[]>, H264Configuration, int) OpenMatroska(string path)
+        private static (EncodedFrame[], Func<int, byte[]>, VideoConfiguration, int) OpenMatroska(string path)
         {
             var reader = new MkvReader(path);
             try
             {
                 var track = reader.Tracks.FirstOrDefault(x => x.Type == MkvTrackType.Video) ?? throw NoVideo();
-                if (track.CodecId != H264InMatroska) throw UnsupportedCodec(track.CodecId);
-
                 var source = reader.Frames.Where(x => x.Track == track).ToArray();
                 return (Array.ConvertAll(source, x => new EncodedFrame(x.Timestamp, x.IsKeyFrame)),
-                    i => reader.ReadFrame(source[i]), new H264Configuration(track.CodecPrivate), 0);
+                    i => reader.ReadFrame(source[i]), CreateConfiguration(track.CodecId, track.CodecPrivate, source.Take(CheckedFrames).Select(reader.ReadFrame)), 0);
             }
             catch
             {
@@ -92,16 +91,14 @@ namespace Skmr.Editor.Engine.Video
             }
         }
 
-        private static (EncodedFrame[], Func<int, byte[]>, H264Configuration, int) OpenMp4(string path)
+        private static (EncodedFrame[], Func<int, byte[]>, VideoConfiguration, int) OpenMp4(string path)
         {
             var reader = new Mp4Reader(path);
             try
             {
                 var track = reader.Tracks.FirstOrDefault(x => x.IsVideo) ?? throw NoVideo();
-                if (!h264InMp4.Contains(track.SampleEntry)) throw UnsupportedCodec(track.SampleEntry);
-
                 return (track.Frames.Select(x => new EncodedFrame(x.Timestamp, x.IsKeyFrame)).ToArray(),
-                    i => reader.ReadFrame(track.Frames[i]), new H264Configuration(track.Configuration), track.Rotation);
+                    i => reader.ReadFrame(track.Frames[i]), CreateConfiguration(track.SampleEntry, track.Configuration, track.Frames.Take(CheckedFrames).Select(reader.ReadFrame)), track.Rotation);
             }
             catch
             {
@@ -112,8 +109,15 @@ namespace Skmr.Editor.Engine.Video
 
         private static InvalidDataException NoVideo() => new("The file does not contain a video");
 
-        private static NotSupportedException UnsupportedCodec(string codec)
-            => new($"The video uses the codec {codec.Trim()}, only H.264 is supported");
+        /// <param name="codec">The name in MP4 or Matroska files</param>
+        private static VideoConfiguration CreateConfiguration(string codec, byte[] data, IEnumerable<byte[]> frames) => codec switch
+        {
+            "avc1" or "avc3" or "V_MPEG4/ISO/AVC" => new H264Configuration(data),
+            "hvc1" or "hev1" or "V_MPEGH/ISO/HEVC" => new CodexConfiguration(CodexCodec.Hevc, data, frames),
+            "vp08" or "V_VP8" => new CodexConfiguration(CodexCodec.Vp8, data, frames),
+            "vp09" or "V_VP9" => new CodexConfiguration(CodexCodec.Vp9, data, frames),
+            _ => throw new NotSupportedException($"The video uses the codec {codec.Trim()}, only H.264, H.265, VP8 and VP9 are supported"),
+        };
 
         /// <returns>The frame that is visible at this time, null before the start and after the end</returns>
         public int? GetFrameIndex(TimeSpan time)
@@ -142,16 +146,18 @@ namespace Skmr.Editor.Engine.Video
             return 0;
         }
 
-        // Containers also mark other frames as key frames (open GOP), but OpenH264 can not start there
+        // Containers also mark other frames as key frames (open GOP), but not every decoder can start there
         private bool IsEntryPoint(int decodingIndex)
         {
-            return isEntryPoint[decodingIndex] ??= configuration.IsInstantRefresh(ReadFrame(decodingIndex));
+            return isEntryPoint[decodingIndex] ??= configuration.IsEntryPoint(ReadFrame(decodingIndex));
         }
+
+        internal IPictureDecoder CreateDecoder() => configuration.CreateDecoder();
 
         /// <summary>The data for the decoder</summary>
         internal byte[] Read(int decodingIndex)
         {
-            return configuration.ToAnnexB(ReadFrame(decodingIndex), frames[decodingIndex].IsKeyFrame || decodingIndex == 0);
+            return configuration.Convert(ReadFrame(decodingIndex), frames[decodingIndex].IsKeyFrame || decodingIndex == 0);
         }
 
         private byte[] ReadFrame(int decodingIndex)

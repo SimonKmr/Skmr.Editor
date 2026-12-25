@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["common", "hevc", "vp8", "vp9"]
+members = ["common", "hevc", "library", "vp8", "vp9"]
 
 [workspace.package]
 version = "0.1.0"
@@ -9,6 +9,12 @@ license = "AGPL-3.0-only"
 
 [profile.release]
 debug = 1
+
+# For the editor, without the names of the functions
+[profile.library]
+inherits = "release"
+debug = 0
+strip = "symbols"
 
 # Decoding a picture without optimizations takes too long for tests
 [profile.test]
