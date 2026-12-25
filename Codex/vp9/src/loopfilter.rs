@@ -1,0 +1,188 @@
+//! Smooths the edges of blocks, section 8.8 of the specification.
+
+use crate::block::*;
+use crate::frame::{Picture, PicturePlane};
+use crate::header::FilterDeltas;
+use crate::smooth::{smooth, Limits, Size};
+use crate::tile::FrameContext;
+
+/// What the filter needs to know about a frame
+struct Filter<'a> {
+    blocks: &'a [ModeInfo],
+    cols: usize,
+    rows: usize,
+    /// By segment, reference, and if the block has a motion vector other than zero
+    levels: [[[u8; 2]; 4]; 8],
+    limits: [Limits; 64],
+    max: i32,
+}
+
+pub fn filter(
+    picture: &mut Picture,
+    blocks: &[ModeInfo],
+    frame: &FrameContext,
+    deltas: &FilterDeltas,
+    threads: usize,
+) {
+    let h = frame.header;
+    let depth = frame.format.bit_depth;
+    let filter = Filter {
+        blocks,
+        cols: frame.cols,
+        rows: frame.rows,
+        levels: frame.segments.map(|segment| {
+            let level = match segment.filter_level {
+                Some(value) if frame.segmentation.is_absolute => value,
+                Some(value) => h.filter_level + value,
+                None => h.filter_level,
+            };
+            levels(level.clamp(0, 63), h.filter_level, deltas)
+        }),
+        limits: std::array::from_fn(|level| Limits::new(level as i32, h.sharpness, depth)),
+        max: (1 << depth) - 1,
+    };
+    let shift = (frame.format.shift_x, frame.format.shift_y);
+    let [y, u, v] = &mut picture.planes;
+    let jobs = vec![(y, (0, 0)), (u, shift), (v, shift)];
+    crate::threads::run_all(jobs, threads, |(plane, shift)| filter.filter_plane(plane, shift));
+}
+
+fn levels(level: i32, frame_level: i32, deltas: &FilterDeltas) -> [[u8; 2]; 4] {
+    if !deltas.is_enabled {
+        return [[level as u8; 2]; 4];
+    }
+    let factor = 1 << (frame_level >> 5);
+    std::array::from_fn(|reference| {
+        let level = level + deltas.by_reference[reference] * factor;
+        deltas.by_mode.map(|delta| {
+            // The mode has no influence on blocks with intra prediction.
+            let delta = if reference > 0 { delta * factor } else { 0 };
+            (level + delta).clamp(0, 63) as u8
+        })
+    })
+}
+
+/// An edge that has to be filtered, with the strength of the block behind it
+#[derive(Clone, Copy)]
+struct Edge {
+    size: Size,
+    level: u8,
+}
+
+impl Filter<'_> {
+    fn filter_plane(&self, plane: &mut PicturePlane, shift: (u32, u32)) {
+        for row in (0..self.rows).step_by(8) {
+            for col in (0..self.cols).step_by(8) {
+                self.filter_superblock(plane, row, col, shift);
+            }
+        }
+    }
+
+    /// First all vertical edges, then all horizontal ones. The order of the superblocks is important, because the
+    /// first edge changes samples of the block before.
+    fn filter_superblock(&self, plane: &mut PicturePlane, row: usize, col: usize, shift: (u32, u32)) {
+        let rows = || (row..(row + 8).min(self.rows)).step_by(1 << shift.1);
+        let cols = || (col..(col + 8).min(self.cols)).step_by(1 << shift.0);
+        let stride = plane.stride;
+        let position = |row: usize, col: usize| (row * 8 >> shift.1) * stride + (col * 8 >> shift.0);
+        for row in rows() {
+            for col in cols() {
+                let (first, inner) = self.edges(row, col, shift, false);
+                let at = position(row, col);
+                for (edge, at) in [(first, at), (inner, at + 4)] {
+                    if let Some(edge) = edge {
+                        self.filter_vertical(&mut plane.data, at, stride, edge);
+                    }
+                }
+            }
+        }
+        for row in rows() {
+            for col in cols() {
+                let (first, inner) = self.edges(row, col, shift, true);
+                let at = position(row, col);
+                for (edge, at) in [(first, at), (inner, at + 4 * stride)] {
+                    if let Some(edge) = edge {
+                        self.filter_horizontal(&mut plane.data, at, stride, edge);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Returns the edge at the start and the one in the middle of 8x8 samples of a plane. `row` and `col` are the
+    /// position in the first plane in units of 8 samples.
+    fn edges(&self, row: usize, col: usize, shift: (u32, u32), is_horizontal: bool) -> (Option<Edge>, Option<Edge>) {
+        let block = &self.blocks[row * self.cols + col];
+        let has_motion = matches!(block.mode, NEAREST | NEAR | NEW);
+        let level = self.levels[block.segment as usize][block.references[0] as usize][has_motion as usize];
+        if level == 0 {
+            return (None, None);
+        }
+        let is_color = shift != (0, 0);
+        let tx = if is_color { block.uv_tx(shift.0, shift.1) } else { block.tx };
+        // Position and size in the direction of the filter
+        let (position, end, shift_here, sizes) = match is_horizontal {
+            true => (row, self.rows, shift.1, &HEIGHT_8),
+            false => (col, self.cols, shift.0, &WIDTH_8),
+        };
+        let block_size = (block.size as usize).max(if shift_here > 0 { BLOCK_16X16 } else { 0 });
+        let has_inner_edges = !block.is_inter() || !block.is_skipped;
+        // In units of 4 samples of this plane
+        let in_superblock = (position & 7) >> shift_here << 1;
+
+        let is_block_edge = position % sizes[block_size] == 0;
+        let is_tx_edge = in_superblock & ((1 << tx) - 1) == 0;
+        let first = (position > 0 && (is_block_edge || (is_tx_edge && has_inner_edges))).then(|| {
+            let size = match tx {
+                0 if in_superblock & 7 > 0 => Size::Four,
+                0 | 1 => Size::Eight,
+                // The wide filter would need samples outside of the frame.
+                _ if shift_here > 0 && position == end - 1 => Size::Eight,
+                _ => Size::Sixteen,
+            };
+            Edge { size, level }
+        });
+
+        // Half of the samples in the color planes can be outside of the frame.
+        let is_last_col = shift.0 > 0 && col == self.cols - 1;
+        let is_last_row = is_horizontal && shift.1 > 0 && row == self.rows - 1;
+        let has_middle = tx == 0 && has_inner_edges && !is_last_col && !is_last_row;
+        (first, has_middle.then_some(Edge { size: Size::Four, level }))
+    }
+
+    fn filter_vertical(&self, data: &mut [u16], at: usize, stride: usize, edge: Edge) {
+        let half = edge.size.reach();
+        let mut lines = [[0; 8]; 16];
+        let start = at - half;
+        for i in 0..8 {
+            let row = &data[start + i * stride..][..2 * half];
+            for (line, &sample) in lines[8 - half..].iter_mut().zip(row) {
+                line[i] = sample;
+            }
+        }
+        if !smooth(&mut lines, edge.size, &self.limits[edge.level as usize], self.max) {
+            return;
+        }
+        for i in 0..8 {
+            let row = &mut data[start + i * stride..][..2 * half];
+            for (line, sample) in lines[8 - half..].iter().zip(row) {
+                *sample = line[i];
+            }
+        }
+    }
+
+    fn filter_horizontal(&self, data: &mut [u16], at: usize, stride: usize, edge: Edge) {
+        let half = edge.size.reach();
+        let mut lines = [[0; 8]; 16];
+        let start = at - half * stride;
+        for (i, line) in lines[8 - half..8 + half].iter_mut().enumerate() {
+            line.copy_from_slice(&data[start + i * stride..][..8]);
+        }
+        if !smooth(&mut lines, edge.size, &self.limits[edge.level as usize], self.max) {
+            return;
+        }
+        for (i, line) in lines[8 - half..8 + half].iter().enumerate() {
+            data[start + i * stride..][..8].copy_from_slice(line);
+        }
+    }
+}
