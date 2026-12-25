@@ -61,18 +61,18 @@ impl SliceDecoder<'_> {
         let has_left = is_available(left, luma_y as isize);
         let has_top = is_available(luma_x as isize, top);
         let below = if has_left && is_available(left, ((y + size) << sy) as isize) { size.min(h - y - size) } else { 0 };
-        let right = if has_top && is_available(((x + size) << sx) as isize, top) { size.min(w - x - size) } else { 0 };
+        let right = if is_available(((x + size) << sx) as isize, top) { size.min(w - x - size) } else { 0 };
         let has_corner = is_available(left, top);
 
         // The usable part before the corner, the corner, and the one after it
         let lines = if has_left { size + below } else { 0 };
-        let columns = if has_top { size + right } else { 0 };
+        let columns = if has_top || right > 0 { size + right } else { 0 };
         if has_left {
             for (i, sample) in border[2 * size - lines..2 * size].iter_mut().rev().enumerate() {
                 *sample = plane[(y + i) * stride + x - 1];
             }
         }
-        if has_top || has_corner {
+        if columns > 0 || has_corner {
             // The line above a row of CTUs could already be filtered, therefore a copy of it is used.
             let line = if luma_y == self.ctb_y {
                 &self.work.lines[component][((luma_y >> self.sps.log2_ctb) - 1) * stride..][..stride]
@@ -86,14 +86,15 @@ impl SliceDecoder<'_> {
         }
 
         let count = 4 * size + 1;
-        if self.pps.constrained_intra {
+        // Only at the beginning of a slice the samples above right are usable without those above.
+        if self.pps.constrained_intra || (right > 0 && !has_top) {
             let mut usable = [false; 129];
-            let is_intra = |x: usize, y: usize| self.work.info[(y >> 2) * self.work.units + (x >> 2)] & INTRA != 0;
+            let is_intra = |x: usize, y: usize| !self.pps.constrained_intra || self.work.info[(y >> 2) * self.work.units + (x >> 2)] & INTRA != 0;
             for i in 0..lines {
                 usable[2 * size - 1 - i] = is_intra(luma_x - 1, (y + i) << sy);
             }
             usable[2 * size] = has_corner && is_intra(luma_x - 1, luma_y - 1);
-            for i in 0..columns {
+            for i in if has_top { 0 } else { size }..columns {
                 usable[2 * size + 1 + i] = is_intra((x + i) << sx, luma_y - 1);
             }
             let Some(first) = usable[..count].iter().position(|&usable| usable) else {
