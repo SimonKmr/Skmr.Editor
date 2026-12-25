@@ -16,6 +16,8 @@ namespace Skmr.Editor.UI.Components.Timeline
         private readonly TimelineScale scale;
 
         private ITimelineDrag? drag;
+        private TimelineHover? hover;
+        private bool isPressed;
         private StandardCursorType? cursorType;
         private Point mouse;
         private KeyModifiers modifiers;
@@ -24,15 +26,20 @@ namespace Skmr.Editor.UI.Components.Timeline
         {
             this.timeline = timeline;
             this.scale = scale;
+            HoverWindow = new HoverWindow(this);
             ClipToBounds = true;
             Focusable = true;
         }
+
+        /// <summary>Has to be added to a panel</summary>
+        public HoverWindow HoverWindow { get; }
 
         public void Update()
         {
             InvalidateMeasure();
             InvalidateVisual();
             // What is below the mouse can be something else now
+            UpdateHover();
             if (IsPointerOver && drag is null) UpdateCursor();
         }
 
@@ -59,6 +66,12 @@ namespace Skmr.Editor.UI.Components.Timeline
             var playhead = Math.Round(scale.ToX(timeline.Position)) + 0.5;
             context.DrawLine(new Pen(Palette.Accent), new Point(playhead, 0), new Point(playhead, Bounds.Height));
 
+            if (hover is not null)
+            {
+                var x = Math.Round(mouse.X) + 0.5;
+                context.DrawLine(new Pen(Palette.WithAlpha(180), 1, new DashStyle([3, 3], 0)), new Point(x, 0), new Point(x, Bounds.Height));
+                hover.Draw?.Invoke(context);
+            }
             drag?.Draw(context);
             if (drag?.ShownPosition is int position) DrawPosition(context, position);
         }
@@ -101,6 +114,8 @@ namespace Skmr.Editor.UI.Components.Timeline
             var (row, pointer) = Find(e);
             var properties = e.GetCurrentPoint(this).Properties;
             mouse = pointer.Point;
+            isPressed = true;
+            UpdateHover();
 
             if (properties.IsRightButtonPressed)
             {
@@ -121,12 +136,49 @@ namespace Skmr.Editor.UI.Components.Timeline
             var (_, pointer) = Find(e);
             (mouse, modifiers) = (pointer.Point, e.KeyModifiers);
 
+            // The release can happen in a menu
+            var properties = e.GetCurrentPoint(this).Properties;
+            isPressed = properties.IsLeftButtonPressed || properties.IsRightButtonPressed || properties.IsMiddleButtonPressed;
+            UpdateHover();
             if (drag is null)
             {
                 UpdateCursor();
                 return;
             }
             drag.Move(pointer);
+            InvalidateVisual();
+        }
+
+        protected override void OnPointerExited(PointerEventArgs e)
+        {
+            base.OnPointerExited(e);
+            UpdateHover();
+        }
+
+        protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+        {
+            base.OnDetachedFromVisualTree(e);
+            SetHover(null);
+        }
+
+        /// <summary>Asks again what is below the mouse.</summary>
+        public void UpdateHover()
+        {
+            if (!IsPointerOver || isPressed || drag is not null)
+            {
+                SetHover(null);
+                return;
+            }
+            var (row, pointer) = Find(mouse, modifiers);
+            SetHover(row?.Hover(pointer) ?? timeline.Hover(pointer));
+        }
+
+        private void SetHover(TimelineHover? value)
+        {
+            if (hover is null && value is null) return;
+            hover = value;
+            if (hover is null) HoverWindow.Hide();
+            else HoverWindow.Show(hover.Content, mouse.X);
             InvalidateVisual();
         }
 
@@ -143,6 +195,10 @@ namespace Skmr.Editor.UI.Components.Timeline
         {
             base.OnPointerReleased(e);
             End(x => x.Complete(e.KeyModifiers));
+            // The menu of the right button is open now
+            if (e.InitialPressMouseButton != MouseButton.Left) return;
+            isPressed = false;
+            UpdateHover();
         }
 
         protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
@@ -157,6 +213,7 @@ namespace Skmr.Editor.UI.Components.Timeline
             var (_, pointer) = Find(e);
             mouse = pointer.Point;
             drag = outside;
+            UpdateHover();
             drag?.Move(pointer);
             InvalidateVisual();
         }
@@ -188,6 +245,11 @@ namespace Skmr.Editor.UI.Components.Timeline
             {
                 scale.ScrollTo(scale.Start - delta * 60 / scale.PixelsPerFrame);
                 e.Handled = true;
+            }
+            // Other rows are below the mouse after this
+            else
+            {
+                SetHover(null);
             }
             base.OnPointerWheelChanged(e);
         }

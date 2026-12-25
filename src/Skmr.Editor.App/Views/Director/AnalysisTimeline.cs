@@ -132,6 +132,40 @@ namespace Skmr.Editor.App.Views.Director
 
         private bool IsInRange(TimelinePointer pointer) => Range is var (start, end) && pointer.Scale.ToFrame(pointer.Point.X) is var position && position >= start && position <= end;
 
+        private (CurveExplanation Explanation, Control Content)? explained;
+
+        public TimelineHover? Hover(TimelinePointer pointer)
+        {
+            var seconds = pointer.Scale.ToFrame(pointer.Point.X) / PositionsPerSecond;
+            if (shown is null || seconds < 0 || seconds >= shown.Length / (double)PositionsPerSecond) return null;
+
+            var y = pointer.Point.Y;
+            foreach (var row in Rows)
+            {
+                if (y >= row.Height)
+                {
+                    y -= row.Height;
+                    continue;
+                }
+                var name = row is GraphRow graph ? graph.Name : (row as SceneRow)?.Scene;
+                if (name is null || CurveExplanation.Create(shown, rules, name, seconds) is not { } explanation) return null;
+                // The window stays the same while the mouse is above the same picture
+                if (explained?.Explanation != explanation) explained = (explanation, new ExplanationView(explanation));
+                return new TimelineHover(explained.Value.Content, context => DrawPoints(context, pointer));
+            }
+            return null;
+        }
+
+        private void DrawPoints(DrawingContext context, TimelinePointer pointer)
+        {
+            double top = 0;
+            foreach (var row in Rows)
+            {
+                if (row is GraphRow graph) graph.DrawPoint(context, new Rect(0, top, 0, row.Height), pointer.Scale, pointer.Point.X);
+                top += row.Height;
+            }
+        }
+
         public ITimelineDrag? Press(TimelinePointer pointer)
         {
             if (!vm.CanChoosePart || Range is not var (start, end) || Clip is not { Element: Video video } clip || vm.GetPlace(clip) is not { Column: { } column } place) return null;

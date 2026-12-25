@@ -86,9 +86,18 @@ namespace Skmr.Editor.UI.Components.Timeline
         /// <returns>Receives the mouse until the button is released</returns>
         ITimelineDrag? Press(TimelinePointer pointer) => null;
 
+        /// <summary>The mouse is above it and no button is pressed. Also asked when the content below the mouse changed.</summary>
+        /// <returns>null if there is nothing to explain</returns>
+        TimelineHover? Hover(TimelinePointer pointer) => null;
+
         /// <summary>The right button was pressed.</summary>
         ContextMenu? CreateMenu(TimelinePointer pointer) => null;
     }
+
+    /// <summary>What is known about the time below the mouse, which is marked with a line</summary>
+    /// <param name="Content">Shown in a window next to the line, it does not react to the mouse</param>
+    /// <param name="Draw">Drawn above all rows</param>
+    public record TimelineHover(Control Content, Action<DrawingContext>? Draw = null);
 
     /// <param name="Point">Relative to the first row</param>
     /// <param name="RowPoint">Relative to the row in which the mouse was found</param>

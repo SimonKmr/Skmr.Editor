@@ -22,11 +22,15 @@ namespace Skmr.Editor.App.Views.Director
         public double Height => 30;
         public Control Header { get; }
 
+        /// <summary>Its name in the rules, null for the whole video</summary>
+        public string? Scene { get; }
+
         /// <param name="scenes">Empty for the whole video if nothing is known about it</param>
         public SceneRow(VideoViewModel video, string name, IReadOnlyList<RuleScene> scenes, bool isKnown = true)
         {
             (this.video, this.scenes) = (video, scenes);
-            if (!isKnown) hint = "Everything can be used, there are no rules for scenes";
+            if (isKnown) Scene = name;
+            else hint = "Everything can be used, there are no rules for scenes";
             Header = new TextBlock
             {
                 Text = name,
