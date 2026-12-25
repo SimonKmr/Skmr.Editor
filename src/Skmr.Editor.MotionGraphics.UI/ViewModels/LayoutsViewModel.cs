@@ -17,6 +17,9 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public const string Extension = "sklayout";
         private const int Version = 1;
 
+        // Of the timeline, there it needs no space for tabs
+        private const double FixedHeight = 334;
+
         private static readonly Dictionary<Area, Func<DockLayout>> defaults = new()
         {
             [Area.Files] = () => new(new DockSplit(false, Fixed(320, PanelIds.FileList), new DockGroup(PanelIds.File)), PanelIds.File),
@@ -30,10 +33,10 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 
         // Without tabs. They are not saved, but keep the sizes until the program ends
         private readonly DockLayout workspaces = new(new DockGroup(PanelIds.Workspaces));
-        private readonly DockLayout exportVideo = new(CreateEditor(Fixed(436, PanelIds.Export), null, PanelIds.Timeline), PanelIds.Timeline);
-        private readonly DockLayout exportGraphic = new(CreateEditor(Fixed(436, PanelIds.Export), null, PanelIds.Layers), PanelIds.Layers);
-        private readonly DockLayout video = new(CreateEditor(null, Fixed(340, PanelIds.Clip), PanelIds.Timeline), PanelIds.Timeline);
-        private readonly DockLayout graphic = new(CreateEditor(null, Fixed(270, PanelIds.Easing), PanelIds.Layers), PanelIds.Layers);
+        private readonly DockLayout exportVideo = new(CreateEditor(Fixed(436, PanelIds.Export), null, PanelIds.Timeline, FixedHeight), PanelIds.Timeline);
+        private readonly DockLayout exportGraphic = new(CreateEditor(Fixed(436, PanelIds.Export), null, PanelIds.Layers, FixedHeight), PanelIds.Layers);
+        private readonly DockLayout video = new(CreateEditor(null, Fixed(340, PanelIds.Clip), PanelIds.Timeline, FixedHeight), PanelIds.Timeline);
+        private readonly DockLayout graphic = new(CreateEditor(null, Fixed(270, PanelIds.Easing), PanelIds.Layers, FixedHeight), PanelIds.Layers);
 
         private readonly DocumentViewModel document;
         private readonly Dictionary<Area, DockLayout> layouts = [];
@@ -67,10 +70,10 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 
         private static DockGroup Fixed(double size, string panel) => new(panel) { Size = new(size) };
 
-        private static DockSplit CreateEditor(DockNode? left, DockNode? right, string timeline)
+        private static DockSplit CreateEditor(DockNode? left, DockNode? right, string timeline, double height = 362)
         {
             DockNode?[] upper = [left, new DockGroup(PanelIds.Preview), right];
-            return new DockSplit(true, new DockSplit(false, [.. upper.OfType<DockNode>()]), Fixed(334, timeline));
+            return new DockSplit(true, new DockSplit(false, [.. upper.OfType<DockNode>()]), Fixed(height, timeline));
         }
 
         public static bool HasTabs(Area? area) => area is not null && defaults.ContainsKey(area.Value);

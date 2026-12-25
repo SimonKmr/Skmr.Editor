@@ -12,9 +12,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
     {
         public MotionGraphicsControl(MainViewModel vm)
         {
-            Background = Palette.Border;
-            Content = new Grid
+            Background = Palette.Background;
+            Content = ElementControl.LimitWidth(new Grid
             {
+                Background = Palette.Border,
                 // The properties are the only part whose length changes, they scroll in the remaining space
                 RowDefinitions = new RowDefinitions("Auto,Auto,1,Auto,1,*"),
                 Children =
@@ -24,7 +25,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                     new ElementListControl(vm).Row(3),
                     new ElementControl(vm).Row(5),
                 },
-            };
+            });
         }
     }
 }

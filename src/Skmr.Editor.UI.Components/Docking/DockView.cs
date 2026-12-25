@@ -199,12 +199,16 @@ namespace Skmr.Editor.UI.Components.Docking
             available -= (split.Children.Count - 1) * (split.IsVertical ? RowGap : ColumnGap);
             // Then everything has to become smaller
             var scale = Math.Min(1, available / Math.Max(1, minimums.Sum()));
+            for (int i = 0; i < minimums.Length; i++) minimums[i] = Math.Max(0, minimums[i] * scale);
+
+            // What the parts with a fixed size want in addition to their minimum, and what is there for it
+            var wanted = split.Children.Select((x, i) => x.Size.IsShare ? 0 : Math.Max(0, x.Size.Value - minimums[i])).ToArray();
+            var room = Math.Max(0, available - minimums.Sum());
             for (int i = 0; i < definitions.Count; i++)
             {
-                var minimum = Math.Max(0, minimums[i] * scale);
-                var maximum = Math.Max(minimum, available - (minimums.Sum() - minimums[i]) * scale);
-                if (definitions[i] is RowDefinition row) (row.MinHeight, row.MaxHeight) = (minimum, maximum);
-                else if (definitions[i] is ColumnDefinition column) (column.MinWidth, column.MaxWidth) = (minimum, maximum);
+                var maximum = minimums[i] + (wanted.Sum() > room && wanted[i] > 0 ? wanted[i] * room / wanted.Sum() : room);
+                if (definitions[i] is RowDefinition row) (row.MinHeight, row.MaxHeight) = (minimums[i], maximum);
+                else if (definitions[i] is ColumnDefinition column) (column.MinWidth, column.MaxWidth) = (minimums[i], maximum);
             }
         }
 

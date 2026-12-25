@@ -29,9 +29,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
         public TakeList(SoundboothViewModel vm)
         {
             this.vm = vm;
-            var title = Palette.CreateTitle("Takes");
-            title.Margin = new(12, 12, 8, 6);
-            var number = new TextBlock { FontSize = 11, Foreground = Palette.DimText, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 6, 12, 0) };
+            var number = new TextBlock { FontSize = 11, Foreground = Palette.DimText, VerticalAlignment = VerticalAlignment.Center, Margin = new(12, 8, 12, 8) };
             Background = Palette.Background;
             // Otherwise the keys would still belong to the text box
             PointerPressed += (_, _) => TopLevel.GetTopLevel(this)?.FocusManager?.ClearFocus();
@@ -40,7 +38,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
                 RowDefinitions = new RowDefinitions("Auto,*"),
                 Children =
                 {
-                    new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { title.Col(0), number.Col(1) } }.Row(0),
+                    number.Row(0),
                     new ScrollViewer { HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = list }.Row(1),
                 },
             };

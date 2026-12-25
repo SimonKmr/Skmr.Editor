@@ -18,7 +18,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Explorer
         private readonly Section[] sections;
         private IExplorerItem? selected;
 
-        public string Title => "Explorer";
+        public string? Title => null;
         public IReadOnlyList<ExplorerCategory> Categories { get; } = [ExplorerCategories.Videos, ExplorerCategories.Audio, ExplorerCategories.Pictures, ExplorerCategories.MotionGraphics];
         public IReadOnlyList<IExplorerSection> Sections => sections;
         public string? Hint => vm.Explorer.Items.All(x => x.Kind == ExplorerKind.MotionGraphics) ? "Videos, sounds and pictures appear here after they were added in Files." : null;

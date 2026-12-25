@@ -15,7 +15,8 @@ namespace Skmr.Editor.UI.Components.Explorer
     /// <summary>What an <see cref="ExplorerView"/> shows</summary>
     public interface IExplorer
     {
-        string Title { get; }
+        /// <summary>null if the name is already visible, for example in a tab</summary>
+        string? Title { get; }
 
         /// <summary>In the order of their buttons</summary>
         IReadOnlyList<ExplorerCategory> Categories { get; }

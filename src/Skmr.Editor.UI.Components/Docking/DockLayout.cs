@@ -14,7 +14,7 @@ namespace Skmr.Editor.UI.Components.Docking
     {
         public static DockSize Share(double value = 1) => new(value, true);
 
-        public override string ToString() => Value.ToString("0.###", CultureInfo.InvariantCulture) + (IsShare ? "*" : "");
+        public override string ToString() => Value.ToString("0.####", CultureInfo.InvariantCulture) + (IsShare ? "*" : "");
 
         public static bool TryParse(string? text, out DockSize result)
         {
@@ -56,6 +56,7 @@ namespace Skmr.Editor.UI.Components.Docking
     public sealed class DockLayout
     {
         private const int MaximumDepth = 32;
+        private const double MinimumShare = 0.02, MinimumPixels = 40;
 
         public DockNode Root { get; private set; }
 
@@ -202,6 +203,9 @@ namespace Skmr.Editor.UI.Components.Docking
                 var largest = children.MaxBy(x => x.Size.Value)!;
                 largest.Size = DockSize.Share();
             }
+            // Halving them again and again would end with nothing
+            var unit = children.Where(x => x.Size.IsShare).Max(x => x.Size.Value);
+            foreach (var child in children) child.Size = child.Size.IsShare ? DockSize.Share(Math.Max(child.Size.Value / unit, MinimumShare)) : new(Math.Max(child.Size.Value, MinimumPixels));
             split.Children.Clear();
             split.Children.AddRange(children);
             return split;

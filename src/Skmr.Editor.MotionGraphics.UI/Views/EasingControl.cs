@@ -10,7 +10,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
     internal class EasingControl : UserControl
     {
         private readonly MainViewModel vm;
-        private readonly EasingEditor editor = new("Easing", isFade: false);
+        private readonly EasingEditor editor = new(null, isFade: false);
 
         public EasingControl(MainViewModel vm)
         {

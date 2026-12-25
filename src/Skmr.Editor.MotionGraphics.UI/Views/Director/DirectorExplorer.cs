@@ -21,7 +21,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Director
         private readonly Section graphics = new("Motion graphics");
         private IExplorerItem? selected;
 
-        public string Title => "Explorer";
+        public string? Title => null;
         public IReadOnlyList<ExplorerCategory> Categories { get; } =
             [ExplorerCategories.Videos, ExplorerCategories.Audio, ExplorerCategories.Pictures, ExplorerCategories.Recordings, ExplorerCategories.MotionGraphics];
         public IReadOnlyList<IExplorerSection> Sections { get; }

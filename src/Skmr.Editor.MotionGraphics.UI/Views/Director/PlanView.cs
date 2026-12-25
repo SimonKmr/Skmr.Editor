@@ -41,10 +41,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Director
         public PlanView(MainViewModel main)
         {
             (this.main, vm) = (main, main.Director);
-            var length = new TextBlock { FontSize = 12, Foreground = Palette.DimText, VerticalAlignment = VerticalAlignment.Center, Margin = new(12, 0) };
-            var title = Palette.CreateTitle("Plan");
-            title.Margin = new(16, 0, 0, 0);
-            title.VerticalAlignment = VerticalAlignment.Center;
+            var length = new TextBlock { FontSize = 12, Foreground = Palette.DimText, VerticalAlignment = VerticalAlignment.Center, Margin = new(16, 0, 12, 0) };
 
             var empty = new TextBlock
             {
@@ -89,13 +86,12 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Director
                     new Grid
                     {
                         Background = Palette.Background,
-                        ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto"),
+                        ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
                         Children =
                         {
-                            title.Col(0),
-                            length.Col(1),
-                            new ScriptBox(main) { MaxWidth = 300, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Center }.Col(2),
-                            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new(12, 0) }.With(list, cards).Col(3),
+                            length.Col(0),
+                            new ScriptBox(main) { MaxWidth = 300, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Center }.Col(1),
+                            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new(12, 0) }.With(list, cards).Col(2),
                         },
                     }.Row(0),
                     empty.Row(1),
