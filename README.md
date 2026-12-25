@@ -12,7 +12,7 @@ This will also be extendet for simple tasks to adjust the images like intrapolat
 
 The analyzer should be used to gain further information from the imagedata itself. Tasks are to alter images to detect certain parts of images. For this tasks EMGU CV is used.
 
-It is divided into the namespaces `Video` for pictures and videos, and `Audio` for the sound of videos and recordings, and `Text` for scripts, which are divided into headings, passages and files.
+It is divided into the namespaces `Video` for pictures and videos, `Audio` for the sound of videos and recordings, and `Text` for scripts, which are divided into headings, passages and files.
 
 The second part of the analyzer is machine learning. We inted to use Keras to create modles that are trained. This should help to categorize clips more effective into categories like games. Also it would allow us to detect certain objects inside a image.
 
