@@ -86,7 +86,7 @@ You can write down what is in a file, and use it later in all other areas:
 | Begin and end a segment at the playhead | `I` and `O` |
 | Draw a segment | Drag at an empty place in the row `Segments` |
 | Move or trim | Drag a marker, a segment or its ends. They snap to each other and to the playhead, not with `Shift` |
-| Edit the name, color and note | Click on it, in the timeline or in `Details` |
+| Edit the name, color and note | Click on it in `Details`, or double click in the timeline. `Enter` closes it again |
 | Delete | `Delete` or `X` while it is selected |
 
 They are saved next to the file as `<file>.notes.json`, the file itself is never changed. Every project that uses the file knows them, and the notes have to be moved together with it. `Undo` also works for them.

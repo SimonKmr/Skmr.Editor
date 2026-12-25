@@ -19,7 +19,7 @@ namespace Skmr.Editor.App.Views.Files
     /// <summary>Where new markers and segments are added</summary>
     internal record Playhead(Func<TimeSpan> GetTime, Func<TimeSpan> GetFileLength);
 
-    /// <summary>The markers and segments of the opened file. The selected one can be edited in the place of its row.</summary>
+    /// <summary>The markers and segments of the opened file. One of them can be edited in the place of its row, which is closed afterwards.</summary>
     internal class NoteList : StackPanel
     {
         private readonly NotesViewModel vm;
@@ -27,7 +27,7 @@ namespace Skmr.Editor.App.Views.Files
         private readonly Editor editor;
         private readonly TextBlock hint = new() { FontSize = 11, Foreground = Palette.DimText, Margin = new(12, 2, 8, 2), TextWrapping = TextWrapping.Wrap, Text = "A marker is a single moment, a segment is a part of the file. The keys are M for a marker, I and O for the beginning and the end of a segment." };
         private static readonly TimeSpan newLength = TimeSpan.FromSeconds(5);
-        private int selected = -1;
+        private int shown = -1;
         private bool isUpdating;
         private bool isOutdated;
 
@@ -95,8 +95,9 @@ namespace Skmr.Editor.App.Views.Files
         {
             var times = vm.Opened.Times;
             var index = vm.Selected is null ? -1 : times.ToList().FindIndex(x => ReferenceEquals(x, vm.Selected));
+            var edited = vm.IsEditing ? index : -1;
             // The text box keeps its focus if only values changed
-            if (rows.Count != times.Count || index != selected || Children.Count == 0)
+            if (rows.Count != times.Count || edited != shown || Children.Count == 0)
             {
                 Children.Clear();
                 while (rows.Count > times.Count) rows.RemoveAt(rows.Count - 1);
@@ -104,12 +105,12 @@ namespace Skmr.Editor.App.Views.Files
                 for (int i = 0; i < rows.Count; i++)
                 {
                     Children.Add(rows[i]);
-                    if (i == index) Children.Add(editor);
+                    if (i == edited) Children.Add(editor);
                 }
                 if (rows.Count == 0) Children.Add(hint);
-                selected = index;
+                shown = edited;
             }
-            for (int i = 0; i < rows.Count; i++) rows[i].Show(times[i], i == index);
+            for (int i = 0; i < rows.Count; i++) rows[i].Show(times[i], i == index, i == edited);
             editor.Update();
         }
 
@@ -133,14 +134,16 @@ namespace Skmr.Editor.App.Views.Files
                     TopLevel.GetTopLevel(this)?.FocusManager?.ClearFocus();
                     vm.Select(note);
                     vm.GoTo(note);
+                    vm.SetEditing(true);
                     e.Handled = true;
                 };
             }
 
-            public void Show(TimeNote value, bool isSelected)
+            public void Show(TimeNote value, bool isSelected, bool isEdited)
             {
                 note = value;
-                IsVisible = !isSelected;
+                IsVisible = !isEdited;
+                name.FontWeight = isSelected ? FontWeight.SemiBold : FontWeight.Normal;
                 color.Background = NoteColors.Get(value.Color);
                 // Markers are round
                 color.CornerRadius = new(value.IsSegment ? 2 : 5);
@@ -196,11 +199,12 @@ namespace Skmr.Editor.App.Views.Files
                 {
                     if (vm.Selected is { } note) vm.Delete(note);
                 });
-                delete.FontSize = 11;
+                var done = Palette.CreateButton("Done", "Closes it (Enter)", () => vm.SetEditing(false));
+                delete.FontSize = done.FontSize = 11;
                 Child = new StackPanel
                 {
                     Spacing = 6,
-                    Children = { new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { name.Col(0), time.Col(1) } }, suggestions, new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { palette.Col(0), delete.Col(1) } }, text },
+                    Children = { new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { name.Col(0), time.Col(1) } }, suggestions, new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), Children = { palette.Col(0), delete.Col(1), done.Col(2) } }, text },
                 };
 
                 // Before the box, which would add a line
@@ -222,6 +226,7 @@ namespace Skmr.Editor.App.Views.Files
                 if (!isCompleted) box.Text = original;
                 e.Handled = true;
                 TopLevel.GetTopLevel(this)?.FocusManager?.ClearFocus();
+                vm.SetEditing(false);
             }
 
             private void CompleteName()

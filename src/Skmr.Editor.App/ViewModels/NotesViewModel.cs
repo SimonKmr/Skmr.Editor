@@ -29,6 +29,7 @@ namespace Skmr.Editor.App.ViewModels
         // Of the opened file, before the edit that is not complete yet
         private FileNotes committed = FileNotes.Empty;
         private int loads;
+        private bool isEditing;
 
         /// <summary>null if notes can not be written to the opened file, for example because it is the script of the project</summary>
         public string? Path { get; private set; }
@@ -44,6 +45,9 @@ namespace Skmr.Editor.App.ViewModels
 
         /// <summary>One of the opened file, always the same object as in its list</summary>
         public TimeNote? Selected { get; private set; }
+
+        /// <summary>The name, color and text of the selected one are shown to be changed</summary>
+        public bool IsEditing => isEditing && Selected is not null;
 
         /// <summary>Where the next segment begins, null if none was begun</summary>
         public TimeSpan? Begin { get; private set; }
@@ -201,10 +205,24 @@ namespace Skmr.Editor.App.ViewModels
             // It belongs to the previous one
             document.CompleteInput();
             Selected = note;
+            isEditing = false;
             SelectionChanged?.Invoke();
         }
 
-        public void EditName() => NameRequested?.Invoke();
+        /// <summary>Shows or hides everything about the selected one that can be changed.</summary>
+        public void SetEditing(bool isEditing)
+        {
+            if (IsEditing == isEditing) return;
+            document.CompleteInput();
+            this.isEditing = isEditing;
+            SelectionChanged?.Invoke();
+        }
+
+        public void EditName()
+        {
+            SetEditing(true);
+            NameRequested?.Invoke();
+        }
 
         public void GoTo(TimeNote note) => TimeRequested?.Invoke(note.Start);
 
@@ -234,6 +252,7 @@ namespace Skmr.Editor.App.ViewModels
             if (!CanEdit) return;
             document.CompleteInput();
             Selected = note;
+            isEditing = false;
             Set(Opened with { Times = Sort(Opened.Times.Append(note)) });
             Commit();
             Added?.Invoke();
