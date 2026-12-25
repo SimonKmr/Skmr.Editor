@@ -11,6 +11,8 @@ use super::syntax::{Count, Counter, ModeProbs};
 pub struct HeaderSettings {
     pub quantizer: u8,
     pub filter_level: u8,
+    /// How many partitions with coefficients there are, as power of two
+    pub partition_bits: u32,
     /// The frame replaces golden, whose old picture becomes altref.
     pub is_golden: bool,
     /// Only for keyframes, other frames use the ones of the keyframe
@@ -93,8 +95,7 @@ pub fn write_header(settings: &HeaderSettings, modes: &ModeProbs, old: &Probs, n
             writer.optional_signed(delta, 6);
         }
     }
-    // One partition with coefficients
-    writer.literal(0, 2);
+    writer.literal(settings.partition_bits, 2);
     writer.literal(settings.quantizer as u32, 7);
     for _ in 0..5 {
         writer.optional_signed(0, 4);

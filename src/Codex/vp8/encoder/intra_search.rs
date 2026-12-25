@@ -11,7 +11,7 @@ use crate::transform::add_block;
 
 use super::cost::Cost;
 use super::macroblock::{difference, finish, from, Candidate, Coder, FrameSettings, Part, Position};
-use super::metrics::{satd, sse};
+use super::metrics::{self, sad, satd, sse};
 use super::syntax::{write_b_mode, write_uv_mode, write_y_mode};
 use super::transform::forward;
 
@@ -46,7 +46,8 @@ impl IntraSearch {
         let mut pixels = [0; 256];
         let mut ranking = [DC, VERTICAL, HORIZONTAL, TRUE_MOTION].map(|mode| {
             predict(mode, &edges, &mut pixels, 16);
-            (frame.lambda.rough_cost(satd::<16>(source, stride, &pixels, 16), luma_mode_bits(frame, mode)), mode)
+            let metric = if frame.effort.is_quick { sad::<16> } else { satd::<16> };
+            (frame.lambda.rough_cost(metric(source, stride, &pixels, 16), luma_mode_bits(frame, mode)), mode)
         });
         ranking.sort();
         ranking
@@ -54,6 +55,7 @@ impl IntraSearch {
 
     /// Replaces `result` if there is a cheaper intra mode. `picture` contains the row of macroblocks,
     /// the brightness of the current one is overwritten.
+    /// `with_parts` allows modes for single blocks.
     pub fn search(
         &mut self,
         frame: &FrameSettings,
@@ -61,6 +63,7 @@ impl IntraSearch {
         coder: &mut Coder,
         picture: &mut Picture,
         result: &mut Candidate,
+        with_parts: bool,
     ) {
         let IntraSearch { trial, best } = self;
         best.modes = crate::modes::MacroblockModes::new(0);
@@ -105,7 +108,7 @@ impl IntraSearch {
             }
         }
         let limit = luma_cost.min(result.cost.saturating_sub(chroma_cost));
-        let parts = if frame.effort.has_parts { blocks(frame, position, picture, trial, limit) } else { None };
+        let parts = if with_parts { blocks(frame, position, picture, trial, limit) } else { None };
         if let Some(part) = parts {
             luma = part;
             std::mem::swap(trial, best);
@@ -143,7 +146,8 @@ fn rank_chroma(frame: &FrameSettings, position: &Position, picture: &Picture) ->
         let mut pixels = [0; 64];
         for (cost, mode) in &mut costs {
             predict(*mode, &edges, &mut pixels, 8);
-            *cost += frame.lambda.rough_cost(satd::<8>(source, stride, &pixels, 8), chroma_mode_bits(frame, *mode) / 2);
+            let metric = if frame.effort.is_quick { sad::<8> } else { satd::<8> };
+            *cost += frame.lambda.rough_cost(metric(source, stride, &pixels, 8), chroma_mode_bits(frame, *mode) / 2);
         }
     }
     costs.sort();
@@ -158,6 +162,7 @@ fn blocks(frame: &FrameSettings, position: &Position, picture: &mut Picture, tri
     let is_keyframe = frame.mode_probs.is_keyframe;
     let (mut above, mut left) = (position.above, position.left);
     let plane = &mut picture.planes[0];
+    let is_quick = frame.effort.is_quick;
     let mut part = Part { bits: luma_mode_bits(frame, BLOCKS), ..Part::default() };
     trial.modes.y_mode = BLOCKS;
     trial.levels.blocks[24] = [0; 16];
@@ -171,12 +176,25 @@ fn blocks(frame: &FrameSettings, position: &Position, picture: &mut Picture, tri
         } else {
             &B_MODE_COSTS.0
         };
-        let mut ranking: [(u64, u8, [u8; 16]); 10] = std::array::from_fn(|mode| {
-            let mut pixels = [0; 16];
-            predict_block(mode as u8, &edge, &mut pixels, 4);
-            (frame.lambda.rough_cost(satd::<4>(source, stride, &pixels, 4), mode_costs[mode]), mode as u8, pixels)
-        });
-        ranking.sort_unstable_by_key(|&(cost, mode, _)| (cost, mode));
+        let mut ranking = [(u64::MAX, 0, [0; 16]); 10];
+        if is_quick {
+            // All rows together, so that a difference is only one instruction
+            let source: [u8; 16] = std::array::from_fn(|i| source[i / 4 * stride + i % 4]);
+            for (mode, &bits) in mode_costs.iter().enumerate() {
+                let mut pixels = [0; 16];
+                predict_block(mode as u8, &edge, &mut pixels, 4);
+                let cost = frame.lambda.rough_cost(metrics::difference(&source, &pixels), bits);
+                if cost < ranking[0].0 {
+                    ranking[0] = (cost, mode as u8, pixels);
+                }
+            }
+        } else {
+            for (mode, (cost, number, pixels)) in ranking.iter_mut().enumerate() {
+                predict_block(mode as u8, &edge, pixels, 4);
+                (*cost, *number) = (frame.lambda.rough_cost(satd::<4>(source, stride, pixels, 4), mode_costs[mode]), mode as u8);
+            }
+            ranking.sort_unstable_by_key(|&(cost, mode, _)| (cost, mode));
+        }
 
         let (above, left) = (&mut above.0[i % 4], &mut left.0[i / 4]);
         let mut best_cost = u64::MAX;

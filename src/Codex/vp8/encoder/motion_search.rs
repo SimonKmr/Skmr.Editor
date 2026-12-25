@@ -1,6 +1,6 @@
 //! Finds motion vectors.
 
-use crate::inter::{area, Interpolation, ROWS};
+use crate::inter::{area, Interpolation};
 use crate::modes::Mv;
 use crate::picture::{Pixels, PixelsMut};
 
@@ -54,20 +54,30 @@ impl<const N: usize> Target<'_, N> {
     fn whole_pixels(&self, mv: Mv) -> u32 {
         let difference = |&(dx, dy): &(usize, usize)| {
             let (x, y) = (self.x + dx, self.y + dy);
-            let mut copy = [0; ROWS * ROWS];
-            let (pixels, stride) = area(self.reference, x as i32 + (mv.x >> 2), y as i32 + (mv.y >> 2), N, &mut copy);
-            sad::<N>(&self.source.data[y * self.source.width + x..], self.source.width, pixels, stride)
+            let source = &self.source.data[y * self.source.width + x..];
+            area(self.reference, x as i32 + (mv.x >> 2), y as i32 + (mv.y >> 2), N, |pixels, stride| {
+                sad::<N>(source, self.source.width, pixels, stride)
+            })
         };
         self.squares.iter().map(difference).sum()
     }
 
     pub fn satd(&self, mv: Mv) -> u32 {
+        self.predicted(mv, satd::<N>)
+    }
+
+    pub fn sad(&self, mv: Mv) -> u32 {
+        self.predicted(mv, sad::<N>)
+    }
+
+    #[inline(always)]
+    fn predicted(&self, mv: Mv, metric: fn(&[u8], usize, &[u8], usize) -> u32) -> u32 {
         let difference = |&(dx, dy): &(usize, usize)| {
             let (x, y) = (self.x + dx, self.y + dy);
             let mut pixels = [0; 256];
             let target = PixelsMut { data: &mut pixels, stride: 16 };
             SIX_TAP.block::<N>(self.reference, target, x, y, Mv { y: mv.y * 2, x: mv.x * 2 });
-            satd::<N>(&self.source.data[y * self.source.width + x..], self.source.width, &pixels, 16)
+            metric(&self.source.data[y * self.source.width + x..], self.source.width, &pixels, 16)
         };
         self.squares.iter().map(difference).sum()
     }
@@ -129,4 +139,45 @@ impl<const N: usize> Target<'_, N> {
         }
         Some(best)
     }
+
+    /// The same as `search` with much less attempts
+    pub fn quick_search(&self, starts: impl IntoIterator<Item = Mv>) -> Option<(Mv, u64)> {
+        let mut best = (Mv::ZERO, u64::MAX);
+        let mut before = None;
+        for start in starts {
+            let mv = Mv { y: (start.y + 2) & !3, x: (start.x + 2) & !3 };
+            if before.replace(mv) != Some(mv) {
+                best = nearer(best, (mv, self.with_mv(mv, || self.whole_pixels(mv))));
+            }
+        }
+        for (step, rounds) in [(16, 4), (8, 2), (4, 3)] {
+            best = self.walk(best, step, rounds, |mv| self.whole_pixels(mv));
+        }
+        if best.1 == u64::MAX {
+            return None;
+        }
+        for step in [2, 1] {
+            best = self.walk(best, step, 1, |mv| self.sad(mv));
+        }
+        Some(best)
+    }
+
+    /// Goes to the best neighbor in some distance until there is no better one.
+    fn walk(&self, mut best: (Mv, u64), step: i32, rounds: usize, difference: impl Fn(Mv) -> u32) -> (Mv, u64) {
+        for _ in 0..rounds {
+            let center = best.0;
+            for (y, x) in &DIRECTIONS[..4] {
+                let mv = center.plus(Mv { y: y * step, x: x * step });
+                best = nearer(best, (mv, self.with_mv(mv, || difference(mv))));
+            }
+            if best.0 == center {
+                break;
+            }
+        }
+        best
+    }
+}
+
+fn nearer(best: (Mv, u64), other: (Mv, u64)) -> (Mv, u64) {
+    if other.1 < best.1 { other } else { best }
 }

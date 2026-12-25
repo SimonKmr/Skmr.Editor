@@ -206,7 +206,7 @@ pub extern "C" fn codex_encoder_create(
         rate: codex_vp8::Rate::Average(bitrate),
         frame_rate,
         keyframe_interval,
-        speed: codex_vp8::Speed::Fast,
+        speed: codex_vp8::Speed::Realtime,
         threads: threads as usize,
     };
     match catch_unwind(|| codex_vp8::Vp8Encoder::new(settings)) {

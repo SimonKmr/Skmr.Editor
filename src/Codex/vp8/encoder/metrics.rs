@@ -1,14 +1,27 @@
 //! How different two blocks are.
 
+#[inline(always)]
+pub fn difference<const N: usize>(a: &[u8; N], b: &[u8; N]) -> u32 {
+    a.iter().zip(b).map(|(a, b)| a.abs_diff(*b) as u32).sum()
+}
+
 /// Sum of the absolute differences of a square of N pixels
 #[inline]
 pub fn sad<const N: usize>(a: &[u8], a_stride: usize, b: &[u8], b_stride: usize) -> u32 {
-    let mut sum = 0;
-    for (a, b) in a.chunks(a_stride).zip(b.chunks(b_stride)).take(N) {
-        let (a, b): (&[u8; N], &[u8; N]) = (a.first_chunk().expect("N pixels"), b.first_chunk().expect("N pixels"));
-        sum += a.iter().zip(b).map(|(a, b)| a.abs_diff(*b) as u32).sum::<u32>();
+    // Faster than `chunks`, which divides by the stride
+    if N < 16 {
+        // Only for 16 pixels and more one instruction is used
+        let gather = |pixels: &[u8], stride: usize| {
+            let mut block = [0; 64];
+            for y in 0..N {
+                block[y * N..][..N].copy_from_slice(&pixels[y * stride..][..N]);
+            }
+            block
+        };
+        return difference(&gather(a, a_stride), &gather(b, b_stride));
     }
-    sum
+    let row = |pixels: &[u8], start: usize| -> [u8; N] { *pixels[start..].first_chunk().expect("N pixels") };
+    (0..N).map(|y| difference(&row(a, y * a_stride), &row(b, y * b_stride))).sum()
 }
 
 /// Sum of the absolute values after a Hadamard transform of all blocks of 4x4.

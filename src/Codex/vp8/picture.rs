@@ -22,7 +22,7 @@ impl PixelsMut<'_> {
 }
 
 impl Pixels {
-    fn new(width: usize, height: usize) -> Self {
+    pub fn new(width: usize, height: usize) -> Self {
         Pixels { width, height, data: vec![0; width * height] }
     }
 

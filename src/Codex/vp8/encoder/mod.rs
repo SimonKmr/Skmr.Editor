@@ -10,6 +10,7 @@ mod macroblock;
 mod metrics;
 mod motion_search;
 mod quantize;
+mod quick_search;
 mod rate;
 mod rows;
 mod syntax;
@@ -56,6 +57,8 @@ pub enum Speed {
     Best,
     Good,
     Fast,
+    /// For recording and encoding at the same time
+    Realtime,
 }
 
 /// How many modes are really tried after a rough estimate.
@@ -76,6 +79,8 @@ pub(crate) struct Effort {
     accepted_error: f64,
     /// In frames that are predicted from others, intra modes are only tried if their rough cost is less than this many times the other one
     intra_limit: f64,
+    /// Whether there is only a short search for motion
+    is_quick: bool,
     /// Distance in pixels with which the search for motion starts
     search_step: i32,
     /// The same for golden and altref, which start with the result for the last frame
@@ -95,6 +100,7 @@ impl Speed {
                 inter_modes: 6,
                 accepted_error: 0.0,
                 intra_limit: 4.0,
+                is_quick: false,
                 search_step: 32,
                 other_search_step: 32,
             },
@@ -108,6 +114,7 @@ impl Speed {
                 inter_modes: 3,
                 accepted_error: 0.007,
                 intra_limit: 2.0,
+                is_quick: false,
                 search_step: 16,
                 other_search_step: 2,
             },
@@ -121,8 +128,23 @@ impl Speed {
                 inter_modes: 1,
                 accepted_error: 0.012,
                 intra_limit: 1.2,
+                is_quick: false,
                 search_step: 8,
                 other_search_step: 1,
+            },
+            Speed::Realtime => Effort {
+                key_passes: 1,
+                chroma_modes: 1,
+                luma_modes: 1,
+                block_modes: 1,
+                has_parts: true,
+                references: 1,
+                inter_modes: 1,
+                accepted_error: 0.0,
+                intra_limit: 1.0,
+                is_quick: true,
+                search_step: 0,
+                other_search_step: 0,
             },
         }
     }
@@ -152,12 +174,13 @@ impl Vp8Encoder {
         let stream = if is_new { self.stream.insert(Stream::new(size.0, size.1)) } else { self.stream.as_mut().expect("checked above") };
         stream.set_source(frame);
 
+        let effort = self.settings.speed.effort();
         let mut kind = match () {
             _ if is_new || self.since_key >= self.settings.keyframe_interval => Kind::Key,
-            _ if self.since_golden >= GOLDEN_INTERVAL => Kind::Golden,
+            // Better golden frames would take longer than others
+            _ if self.since_golden >= GOLDEN_INTERVAL && !effort.is_quick => Kind::Golden,
             _ => Kind::Normal,
         };
-        let effort = self.settings.speed.effort();
         let threads = match self.settings.threads {
             0 => std::thread::available_parallelism().map_or(1, |count| count.get()),
             threads => threads,
@@ -269,7 +292,7 @@ mod tests {
 
     #[test]
     fn decoder_gets_the_same_pictures() {
-        for speed in [Speed::Best, Speed::Good, Speed::Fast] {
+        for speed in [Speed::Best, Speed::Good, Speed::Fast, Speed::Realtime] {
             for quality in [0, 20, 60, 127] {
                 check(Settings { rate: Rate::Quality(quality), speed, ..Settings::default() }, 97, 66, 6);
             }
@@ -278,6 +301,20 @@ mod tests {
             check(Settings { keyframe_interval: 5, ..Settings::default() }, width, height, 0);
         }
         check(Settings { rate: Rate::Average(100_000), ..Settings::default() }, 97, 66, 3);
+        // High enough for several partitions
+        let recording = Settings { rate: Rate::Average(500_000), speed: Speed::Realtime, ..Settings::default() };
+        for (width, height, noise) in [(1, 1, 0), (3, 70, 9), (70, 290, 9), (40, 260, 255)] {
+            check(recording, width, height, noise);
+        }
+    }
+
+    #[test]
+    fn partitions_do_not_depend_on_threads() {
+        let [one, two, many] = [1, 2, 9].map(|threads| {
+            let mut encoder = Vp8Encoder::new(Settings { speed: Speed::Realtime, threads, ..Settings::default() });
+            (0..4).map(|time| encoder.encode(&frame(120, 300, time, 9)).unwrap()).collect::<Vec<_>>()
+        });
+        assert!(one == two && one == many);
     }
 
     /// Many modes can need more bytes than a frame has space for, but only in pictures that are too large for a test.

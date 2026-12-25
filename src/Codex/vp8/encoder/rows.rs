@@ -1,7 +1,7 @@
 //! Chooses modes and coefficients of a whole picture, with several rows of macroblocks at the same time.
 //!
 //! Every macroblock depends on the ones on the left and above of it. Therefore each row gets what it needs from the row
-//! above through a channel, and can start as soon as two macroblocks are finished there. The result does not depend on
+//! above through a channel, and can start as soon as a few macroblocks are finished there. The result does not depend on
 //! the number of threads.
 
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -11,9 +11,10 @@ use crate::picture::Picture;
 use crate::reconstruct::RowAbove;
 use crate::tokens::Context;
 
-use super::inter_search::InterSearch;
+use super::inter_search::{modes_of, InterSearch};
 use super::intra_search::IntraSearch;
 use super::macroblock::{Candidate, Coder, FrameSettings, Levels, Position};
+use super::quick_search::{activity, quick_choice};
 
 /// How a macroblock is stored
 pub struct Macroblock {
@@ -28,6 +29,9 @@ struct Finished {
     /// The lowest pixels of Y, U and V
     pixels: ([u8; 16], [[u8; 8]; 2]),
 }
+
+/// How many macroblocks are given to the row below together, because waking up another thread takes time
+const GROUP: usize = 4;
 
 struct Row {
     picture: Picture,
@@ -62,7 +66,7 @@ pub fn decide(frame: &FrameSettings, size: &Size, before: &[Macroblock], threads
         let below = (row + 1 < size.rows).then_some(sender);
         jobs[row % threads].push((row, above.replace(receiver), below));
     }
-    let work = |jobs: Vec<(usize, Option<Receiver<Finished>>, Option<Sender<Finished>>)>| {
+    let work = |jobs: Vec<(usize, Option<Receiver<Vec<Finished>>>, Option<Sender<Vec<Finished>>>)>| {
         let mut worker = Worker::new();
         let code = |(row, above, below)| (row, worker.row(frame, size, before, row, above, below));
         jobs.into_iter().map(code).collect::<Vec<(usize, Row)>>()
@@ -111,8 +115,8 @@ impl Worker {
         size: &Size,
         before: &[Macroblock],
         row: usize,
-        above: Option<Receiver<Finished>>,
-        below: Option<Sender<Finished>>,
+        above: Option<Receiver<Vec<Finished>>>,
+        below: Option<Sender<Vec<Finished>>>,
     ) -> Row {
         let Worker { coder, intra, inter, best } = self;
         let columns = size.columns;
@@ -126,30 +130,48 @@ impl Worker {
             row_above.start_row();
         }
         let mut received = 0;
+        let mut group = Vec::with_capacity(GROUP);
         for column in 0..columns {
             // 4x4 blocks also use pixels above and on the right
             while let (Some(above), true) = (&above, received < (column + 2).min(columns)) {
                 let Ok(finished) = above.recv() else { break };
-                surroundings.set_above(received, finished.neighbor);
-                contexts[received] = finished.context;
-                row_above.set(received, &finished.pixels.0, &finished.pixels.1);
-                received += 1;
+                for finished in finished {
+                    surroundings.set_above(received, finished.neighbor);
+                    contexts[received] = finished.context;
+                    row_above.set(received, &finished.pixels.0, &finished.pixels.1);
+                    received += 1;
+                }
             }
             let position =
                 Position { column, row, surroundings: &surroundings, above: contexts[column], left, row_above: &row_above };
             best.cost = u64::MAX;
             let mut with_intra = true;
+            let mut with_parts = frame.effort.has_parts;
             if !frame.references.is_empty() {
                 let vectors = vectors_before(before, size, column, row);
-                let estimate = inter.search(frame, &position, coder, best, &vectors);
-                let intra_estimate = intra.estimate(frame, &position, &result.picture);
+                let (estimate, intra_estimate) = if frame.effort.is_quick {
+                    let (activity, roughness) = activity(frame, column, row);
+                    // In noise the pixels next to a block do not predict more than the average of the macroblock
+                    let has_details = roughness < activity;
+                    with_parts &= has_details;
+                    let activity = frame.lambda.rough_cost(activity, 0);
+                    let choice = quick_choice(frame, &position, &vectors, activity, has_details);
+                    let is_new = choice.cost > activity;
+                    if !is_new || has_details || choice.cost <= intra.estimate(frame, &position, &result.picture) {
+                        inter.attempt(frame, &position, coder, best, choice.reference, modes_of(frame, choice));
+                    }
+                    (choice.cost, activity)
+                } else {
+                    let estimate = inter.search(frame, &position, coder, best, &vectors);
+                    (estimate, intra.estimate(frame, &position, &result.picture))
+                };
                 result.best_sum += estimate.min(intra_estimate);
                 result.intra_sum += intra_estimate;
                 let limit = (estimate as f64 * frame.effort.intra_limit) as u64;
                 with_intra = intra_estimate < if best.modes.is_skipped { estimate } else { limit };
             }
             if with_intra {
-                intra.search(frame, &position, coder, &mut result.picture, best);
+                intra.search(frame, &position, coder, &mut result.picture, best, with_parts);
             }
 
             best.levels.update_contexts(&mut contexts[column], &mut left, best.modes.has_y2());
@@ -157,13 +179,15 @@ impl Worker {
             surroundings.remember(column, &best.modes);
             if let Some(below) = &below {
                 let [y, u, v] = &best.picture.planes;
-                let finished = Finished {
+                group.push(Finished {
                     neighbor: surroundings.above(column).clone(),
                     context: contexts[column],
                     pixels: (last_row(&y.data), [last_row(&u.data), last_row(&v.data)]),
-                };
-                // Can only fail if the other thread does not exist any more
-                let _ = below.send(finished);
+                });
+                if group.len() == GROUP || column + 1 == columns {
+                    // Can only fail if the other thread does not exist any more
+                    let _ = below.send(std::mem::replace(&mut group, Vec::with_capacity(GROUP)));
+                }
             }
             result.macroblocks.push(Macroblock { modes: best.modes.clone(), levels: best.levels.clone() });
         }

@@ -62,6 +62,16 @@ pub struct Counter {
     pub uv_mode: [Count; 3],
 }
 
+impl Counter {
+    /// Adds the coefficients of another one.
+    pub fn add_coeffs(&mut self, other: &Counter) {
+        let counts = other.coeffs.as_flattened().as_flattened().as_flattened();
+        for (to, from) in self.coeffs.as_flattened_mut().as_flattened_mut().as_flattened_mut().iter_mut().zip(counts) {
+            *to = [to[0] + from[0], to[1] + from[1]];
+        }
+    }
+}
+
 impl Sink for Counter {
     #[inline(always)]
     fn put(&mut self, place: Place, bit: bool) {

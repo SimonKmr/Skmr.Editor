@@ -8,9 +8,9 @@ use crate::tokens::{BlockFactors, Coefficients, Context, Factors};
 
 use super::cost::{bit_cost, Cost, MvCosts, TokenCosts};
 use super::metrics::sse;
-use super::quantize::{BlockSettings, Lambda};
+use super::quantize::{BlockSettings, Lambda, QuickFactors, Rounded};
 use super::syntax::{write_modes, ModeProbs};
-use super::transform::{forward, forward_walsh};
+use super::transform::{forward_walsh, Blocks};
 use super::Effort;
 
 /// What stays the same for a whole frame
@@ -24,15 +24,19 @@ pub struct FrameSettings<'a> {
     pub mvs: MvCosts,
     pub factors: Factors,
     pub lambda: Lambda,
+    /// By kind of block, only for `Effort::is_quick`
+    pub quick: Option<[QuickFactors; 4]>,
     /// Below this cost a macroblock without coefficients is accepted immediately.
     pub good_enough: u64,
+    /// Below this rough cost the predicted vectors are not improved, only for `Effort::is_quick`.
+    pub quiet: u64,
     pub effort: Effort,
 }
 
 impl FrameSettings<'_> {
     pub fn block(&self, factors: BlockFactors, kind: usize) -> BlockSettings<'_> {
         let scale = if kind == 1 { 4 } else { 2 };
-        BlockSettings { factors, costs: &self.tokens[kind], first: (kind == 0) as usize, scale, lambda: self.lambda }
+        BlockSettings { factors, costs: &self.tokens[kind], first: (kind == 0) as usize, scale, lambda: self.lambda, quick: self.quick.as_ref().map(|quick| &quick[kind]) }
     }
 }
 
@@ -144,23 +148,23 @@ impl Coder {
         let empty_error = sse::<16>(source, stride, &pixels.data, 16);
 
         self.coefficients.clear();
-        let mut transformed: [[i16; 16]; 16] = std::array::from_fn(|i| {
-            let (x, y) = (i % 4 * 4, i / 4 * 4);
-            forward(&difference(&source[y * stride + x..], stride, &pixels.data[y * 16 + x..], 16))
-        });
+        let mut transformed = Blocks::new();
+        transformed.load::<16>(source, stride, &pixels.data, 0);
+        transformed.forward();
         let (mut above, mut left) = (position.above, position.left);
         let mut bits = 0;
         let mut kind = 3;
         if modes.has_y2() {
             kind = 0;
-            let input = forward_walsh(&std::array::from_fn(|i| std::mem::take(&mut transformed[i][0])));
+            let input = forward_walsh(&std::mem::take(&mut transformed.0[0]));
             let context = (above.0[8] + left.0[8]) as usize;
             bits += self.block(&frame.block(frame.factors.y2, 1), &input, context, levels, 24);
         }
         let settings = frame.block(frame.factors.y, kind);
-        for (i, input) in transformed.iter().enumerate() {
+        let rounded = settings.quick.map(|factors| factors.round(&transformed.0, settings.first));
+        for i in 0..16 {
             let (above, left) = (&mut above.0[i % 4], &mut left.0[i / 4]);
-            bits += self.block(&settings, input, (*above + *left) as usize, levels, i);
+            bits += self.one_of(&settings, &transformed, rounded.as_ref(), i, (*above + *left) as usize, levels, i);
             *above = (levels.ends[i] > 0) as u8;
             *left = *above;
         }
@@ -174,17 +178,22 @@ impl Coder {
         let settings = frame.block(frame.factors.uv, 2);
         let mut part = Part::default();
         let (mut above, mut left) = (position.above, position.left);
+        let mut transformed = Blocks::new();
         for plane in [1, 2] {
             let pixels = &picture.planes[plane];
             prediction.planes[plane].data.copy_from_slice(&pixels.data);
             let (source, stride) = from(&frame.source.planes[plane], position.column * 8, position.row * 8);
             part.empty_error += sse::<8>(source, stride, &pixels.data, 8);
+            transformed.load::<8>(source, stride, &pixels.data, plane * 4 - 4);
+        }
+        transformed.forward();
+        let rounded = settings.quick.map(|factors| factors.round(&transformed.0, 0));
+        for plane in [1, 2] {
             for i in 0..4 {
-                let (x, y) = (i % 2 * 4, i / 2 * 4);
-                let input = forward(&difference(&source[y * stride + x..], stride, &pixels.data[y * 8 + x..], 8));
                 let (above, left) = (&mut above.0[plane * 2 + 2 + i % 2], &mut left.0[plane * 2 + 2 + i / 2]);
                 let index = 12 + plane * 4 + i;
-                part.bits += self.block(&settings, &input, (*above + *left) as usize, levels, index);
+                let context = (*above + *left) as usize;
+                part.bits += self.one_of(&settings, &transformed, rounded.as_ref(), index - 16, context, levels, index);
                 *above = (levels.ends[index] > 0) as u8;
                 *left = *above;
             }
@@ -196,6 +205,35 @@ impl Coder {
             part.error += sse::<8>(source, stride, &picture.planes[plane].data, 8);
         }
         part
+    }
+
+    /// The same as `block` for one of several blocks, which are maybe already rounded
+    #[allow(clippy::too_many_arguments)]
+    fn one_of(
+        &mut self,
+        settings: &BlockSettings,
+        transformed: &Blocks,
+        rounded: Option<&Rounded<16>>,
+        lane: usize,
+        context: usize,
+        levels: &mut Levels,
+        index: usize,
+    ) -> u32 {
+        let Some(rounded) = rounded else {
+            return self.block(settings, &transformed.get(lane), context, levels, index);
+        };
+        if levels.ends[index] > 0 {
+            levels.blocks[index] = [0; 16];
+        }
+        let (mut end, mut bits) = (0, settings.costs[settings.first][context].end as u32);
+        if rounded.any[lane] != 0 {
+            let [found, restored] = [&rounded.levels, &rounded.output].map(|all| all.map(|lanes| lanes[lane]));
+            let to = (&mut levels.blocks[index], &mut self.coefficients.blocks[index]);
+            (end, bits) = settings.choose(&transformed.get(lane), &found, &restored, context, to.0, to.1);
+        }
+        levels.ends[index] = end;
+        self.coefficients.ends[index] = end;
+        bits
     }
 
     /// Returns the bits.
