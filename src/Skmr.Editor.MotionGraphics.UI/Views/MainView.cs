@@ -254,8 +254,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             {
                 Key.Space => vm.Playback.TogglePlaying,
                 Key.S when vm.Compositions.IsVideo => vm.Clips.Split,
-                Key.Left when isAlt => () => vm.Keyframes.Nudge(-step),
-                Key.Right when isAlt => () => vm.Keyframes.Nudge(step),
+                Key.Left when isAlt => () => Nudge(-step),
+                Key.Right when isAlt => () => Nudge(step),
                 Key.Left or Key.PageUp => () => vm.Playback.GoTo(vm.Playback.CurrentFrame - step),
                 Key.Right or Key.PageDown => () => vm.Playback.GoTo(vm.Playback.CurrentFrame + step),
                 Key.Home => () => vm.Playback.GoTo(0),
@@ -266,6 +266,16 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 Key.Delete or Key.Back => Delete,
                 _ => null,
             };
+        }
+
+        private void Nudge(int offset)
+        {
+            if (!vm.Compositions.IsVideo) vm.Keyframes.Nudge(offset);
+            else if (vm.Clips.Selected is { } clip)
+            {
+                vm.Clips.Move(clip, clip.Track!, clip.Start + offset);
+                vm.Clips.CompleteEdit();
+            }
         }
 
         private void Duplicate()

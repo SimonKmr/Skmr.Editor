@@ -16,7 +16,8 @@ The menu at the left side switches between the areas of the editor. A click on t
 | Workspaces | The kind of video the project is made for. It is saved with the project and can be changed at any time, in `Video essay` every project has a script | `Ctrl` + `0` |
 | Files | Everything the video is made of: videos, sounds, pictures and scripts. Replaces preview and timeline while it is open | `Ctrl` + `1` |
 | Motion Graphics | Which composition is edited, its size, frame rate and length, adding elements, and everything about the selected layer | `Ctrl` + `2` |
-| Export | Saves the composition as a video, editing remains possible meanwhile | `Ctrl` + `3` |
+| Nonlinear Editor | Puts videos, sounds, pictures and motion graphics together to the video | `Ctrl` + `3` |
+| Export | Saves the video of the Nonlinear Editor as a file, editing remains possible meanwhile | `Ctrl` + `4` |
 
 A new area needs an entry in `Area` and in the list in `MainView`. Each part of the editor has its own view model, `MainViewModel` only connects them.
 
@@ -75,11 +76,34 @@ The timeline shows every track of the analysis as a curve, with the name that it
 ## Compositions
 ![Template](Images/Template.png)
 
-The list at the top of the area Motion Graphics switches between the video and the motion graphics of the project. `+` creates a new one, `…` renames, duplicates or deletes the current one. Size and frame rate are the same for the whole project, each composition has its own length.
+The list at the top of the area Motion Graphics switches between the motion graphics of the project. `+` creates a new one, `…` renames, duplicates or deletes the current one. Size and frame rate are the same for the whole project, each motion graphic has its own length.
 
 `Template for` makes a motion graphic the template for all headings of a level or all pictures of the script. A kind of block has only one template, choosing another one replaces it.
 
+`Add motion graphic` uses a motion graphic inside of the opened one, as a layer that begins at the playhead. It has its own `Text` and `Picture`, position, scale and opacity. Changes of the original apply everywhere it is used, `Edit` opens it.
+
 The other areas always mean the video. Afterwards the area Motion Graphics continues with the same composition.
+
+## Nonlinear Editor
+![Nonlinear Editor](Images/NonlinearEditor.png)
+
+The explorer at the left side shows everything that is already in the project, new files are added in the area Files. Drag something to a track, or double click to add it at the playhead. `Add from script` adds the motion graphics of all headings and pictures in the script one after the other, beginning at the playhead.
+
+Clips on upper tracks cover the ones below, clips on the same track never overlap. The video ends with its last clip. Everything about the selected clip is at the right side.
+
+| Action | Input |
+|---|---|
+| Move a clip, also to another track | Drag it, `Alt` + arrow keys for single frames |
+| Trim a clip | Drag its ends |
+| Snap to other clips and the playhead | `Snap` below the timeline, `Shift` does the opposite while dragging |
+| Split at the playhead | `S`, without a selection all clips there are split |
+| Duplicate, delete | `Ctrl` + `D`, `Delete` |
+| Edit a motion graphic | Double click on its clip, or `Edit in Motion Graphics` |
+| Hide or mute a track | The symbol next to its name |
+| Rename, move or delete a track | Double click on its name, right click |
+| Add a track | `+ Track`, or drop something below the last one |
+
+Projects from older versions have their elements directly in the video. They become a motion graphic when the project is opened, with one clip that shows it.
 
 ## Fonts
 `Font` of a text lists all installed fonts. `FontFile` is only needed for fonts that are not installed, it replaces the other font settings. The font folder of Windows can not be used there, because the file dialog shows no files in it.
@@ -94,9 +118,9 @@ The sound of a video has to be AAC, only the first audio track is used. `Volume`
 The preview loads videos in the background and shows the previous picture until the new one is ready. The export waits for every frame.
 
 ## Timeline
-`TimelineView` from [Skmr.Editor.UI.Components](../Skmr.Editor.UI.Components/README.md) contains ruler, playhead, zoom and scrolling and is shared by all areas. What it shows is an `ITimeline` with rows of the type `ITimelineRow`: `LayerRow` and `KeyframeRow` for the composition, `GraphRow` for the analysis. A new kind of row can be used in every timeline.
+`TimelineView` from [Skmr.Editor.UI.Components](../Skmr.Editor.UI.Components/README.md) contains ruler, playhead, zoom and scrolling and is shared by all areas. What it shows is an `ITimeline` with rows of the type `ITimelineRow`: `LayerRow` and `KeyframeRow` for motion graphics, `TrackRow` for the clips of the video, `GraphRow` for the analysis. A new kind of row can be used in every timeline.
 
-In the composition:
+In motion graphics:
 
 | Action | Input |
 |---|---|
