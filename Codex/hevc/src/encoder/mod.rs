@@ -1,5 +1,6 @@
 //! Encodes H.265 with the profiles Main and Main 10.
 
+mod adaptive;
 mod bits;
 mod cabac;
 mod coeffs;
@@ -69,13 +70,15 @@ pub struct Settings {
     /// packets are not in the order in which the pictures are shown. Useful are 0, 1, 3 and 7.
     pub b_frames: u32,
     pub speed: Speed,
+    /// Lower QP in flat areas, where errors are easy to see, and a higher one in areas with a lot of texture. The PSNR is a bit lower.
+    pub adaptive_qp: bool,
     /// 0 for as many as the computer has. The result is always the same.
     pub threads: usize,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { rate: Rate::Quality(28), frame_rate: 30.0, keyframe_interval: 250, b_frames: 3, speed: Speed::Good, threads: 0 }
+        Settings { rate: Rate::Quality(28), frame_rate: 30.0, keyframe_interval: 250, b_frames: 7, speed: Speed::Good, adaptive_qp: false, threads: 0 }
     }
 }
 
@@ -85,13 +88,6 @@ impl Settings {
     }
 }
 
-/// TEMPORARY
-pub(crate) fn knob(name: &str, default: f64) -> f64 {
-    static MAP: std::sync::OnceLock<std::collections::HashMap<String, f64>> = std::sync::OnceLock::new();
-    let map = MAP.get_or_init(|| std::env::var("KNOBS").unwrap_or_default().split(',').filter_map(|part| part.split_once('=')).map(|(a, b)| (a.to_string(), b.parse().unwrap())).collect());
-    map.get(name).copied().unwrap_or(default)
-}
-
 /// How many possibilities are tried
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Effort {
@@ -99,6 +95,8 @@ pub(crate) struct Effort {
     intra_modes: usize,
     /// Intra prediction with blocks of 4x4
     small_intra: bool,
+    /// Intra prediction is not tried in a picture with motion if its rough error is larger by this factor.
+    intra_limit: f32,
     /// Merge candidates that are really coded
     merges: usize,
     /// Do not search for motion if a merge candidate has no coefficients.
@@ -114,24 +112,11 @@ pub(crate) struct Effort {
 
 impl Speed {
     fn effort(self) -> Effort {
-        let mut effort = self.effort_();
-        effort.intra_modes = knob("im", effort.intra_modes as f64) as usize;
-        effort.small_intra = knob("si", effort.small_intra as u8 as f64) != 0.0;
-        effort.merges = knob("mg", effort.merges as f64) as usize;
-        effort.early_skip = knob("es", effort.early_skip as u8 as f64) != 0.0;
-        effort.split_transform = knob("st", effort.split_transform as u8 as f64) != 0.0;
-        effort.range = knob("range", effort.range as f64) as isize;
-        effort.steps = knob("steps", effort.steps as f64) as usize;
-        effort.references = knob("refs", effort.references as f64) as usize;
-        effort.sao = knob("sao", effort.sao as u8 as f64) != 0.0;
-        effort
-    }
-
-    fn effort_(self) -> Effort {
         match self {
             Speed::Best => Effort {
                 intra_modes: 5,
                 small_intra: true,
+                intra_limit: f32::MAX,
                 merges: 3,
                 early_skip: false,
                 split_transform: true,
@@ -143,6 +128,7 @@ impl Speed {
             Speed::Good => Effort {
                 intra_modes: 3,
                 small_intra: true,
+                intra_limit: 1.5,
                 merges: 2,
                 early_skip: true,
                 split_transform: true,
@@ -154,6 +140,7 @@ impl Speed {
             Speed::Fast => Effort {
                 intra_modes: 1,
                 small_intra: false,
+                intra_limit: 1.2,
                 merges: 1,
                 early_skip: true,
                 split_transform: false,
@@ -169,7 +156,10 @@ impl Speed {
 /// A picture that is not coded yet
 struct Input {
     original: Original,
+    small: Arc<Small>,
     costs: Costs,
+    /// Changes of QP inside of the picture
+    offsets: Option<Vec<f32>>,
     /// It has nothing to do with the picture before.
     is_new_scene: bool,
     timestamp: i64,
@@ -177,12 +167,15 @@ struct Input {
 
 struct Stream {
     format: Format,
+    rate: RateControl,
     /// VPS, SPS and PPS with start codes
     parameter_sets: Vec<u8>,
     encoder: PictureEncoder,
     waiting: VecDeque<Input>,
     /// The last picture that was passed to the encoder
-    newest: Option<(Small, Costs)>,
+    newest: Option<(Arc<Small>, Costs)>,
+    /// The last picture of the group before
+    anchor: Option<Arc<Small>>,
     /// Number of the last coded picture of a group since the keyframe, none before the first one
     last: Option<i32>,
     anchors: Vec<i32>,
@@ -200,12 +193,11 @@ struct Stream {
 pub struct HevcEncoder {
     settings: Settings,
     stream: Option<Stream>,
-    rate: RateControl,
 }
 
 impl HevcEncoder {
     pub fn new(settings: Settings) -> Self {
-        HevcEncoder { settings, stream: None, rate: RateControl::new(&settings) }
+        HevcEncoder { settings, stream: None }
     }
 
     fn start(&self, frame: &Frame) -> Result<Stream> {
@@ -219,7 +211,7 @@ impl HevcEncoder {
             color: frame.color,
             buffered,
             reordered,
-            has_qp_delta: false,
+            has_qp_delta: settings.adaptive_qp,
             bit_rate: if let Rate::Average(bits) = settings.rate { bits as f64 } else { 0.0 },
             frame_rate: settings.frame_rate(),
         };
@@ -233,11 +225,13 @@ impl HevcEncoder {
         let params = Arc::new(Params::new(Arc::new(Sps::parse(&sps)?), Arc::new(Pps::parse(&pps)?))?);
         let threads = if settings.threads > 0 { settings.threads } else { std::thread::available_parallelism().map_or(1, |count| count.get()) };
         Ok(Stream {
+            rate: RateControl::new(settings, frame.width * frame.height),
             format,
             parameter_sets,
             encoder: PictureEncoder::new(params, threads.min(64)),
             waiting: VecDeque::new(),
             newest: None,
+            anchor: None,
             last: None,
             anchors: Vec::new(),
             stored: Vec::new(),
@@ -260,16 +254,17 @@ impl HevcEncoder {
                 None => true,
             };
             let Some(first) = stream.waiting.front() else { break };
-            let pixels = stream.format.width * stream.format.height;
+            let samples = (stream.format.width * stream.format.height) as f64;
             if is_key((0, first)) {
                 let input = stream.waiting.pop_front().ok_or(Error::Invalid("no picture"))?;
-                let qp = self.rate.next(input.costs.intra / 4.0, pixels);
+                let qp = stream.rate.keyframe(input.costs.intra / samples);
                 let entry = gop::Entry { poc: 0, layer: 0, is_reference: true, before: vec![], after: vec![], kept: vec![] };
                 let packet = stream.picture(&input, &entry, qp - 3.0, &self.settings)?;
-                self.rate.add(packet.data.len() as f64 * 8.0, qp);
+                stream.rate.add(packet.data.len() as f64 * 8.0, qp, true);
                 packets.push(packet);
                 stream.last = Some(0);
                 stream.anchors = vec![0];
+                stream.anchor = Some(input.small);
                 continue;
             }
             let found = stream.waiting.iter().enumerate().take(group).position(is_key);
@@ -277,18 +272,24 @@ impl HevcEncoder {
             if found.is_none() && count < group && !is_end {
                 break;
             }
+            // With a lot of motion the pictures between two others have to be nearer to them.
+            let mut count = count;
+            while count > 1 && stream.waiting[count - 1].small.compare(stream.anchor.as_deref()).novelty() > 0.7 {
+                count = count.next_power_of_two() / 2;
+            }
             let inputs: Vec<Input> = stream.waiting.drain(..count).collect();
             let complexity = inputs.iter().map(|input| input.costs.inter).sum::<f64>() / count as f64;
-            let qp = self.rate.next(complexity, pixels);
+            let qp = stream.rate.next(complexity / samples);
             let start = last.unwrap_or(0);
             for entry in gop::plan(start, count, &stream.anchors, self.settings.speed.effort().references) {
                 let input = &inputs[(entry.poc - start - 1) as usize];
-                let packet = stream.picture(input, &entry, qp + entry.layer as f64, &self.settings)?;
-                self.rate.add(packet.data.len() as f64 * 8.0, qp);
+                let packet = stream.picture(input, &entry, qp + [0.0, 2.5, 4.0, 5.5][entry.layer.min(3)], &self.settings)?;
+                stream.rate.add(packet.data.len() as f64 * 8.0, qp, false);
                 packets.push(packet);
             }
             let end = start + count as i32;
             stream.last = Some(end);
+            stream.anchor = inputs.last().map(|input| input.small.clone());
             stream.anchors.push(end);
             let stored = &stream.stored;
             stream.anchors.retain(|&poc| stored.iter().any(|reference| reference.picture.poc == poc));
@@ -348,7 +349,7 @@ impl Stream {
             poc,
             header,
             references: references.ok_or(Error::Invalid("a reference is missing"))?,
-            qps: None,
+            qps: input.offsets.as_ref().map(|offsets| offsets.iter().map(|offset| (qp as f32 + offset).round().clamp(0.0, 51.0) as i8).collect()),
             price_factor: 0.57,
             effort: settings.speed.effort(),
         };
@@ -384,7 +385,7 @@ fn prepare(frame: &Frame) -> Result<Original> {
     if !matches!(frame.bit_depth, 8 | 10) {
         return Err(Error::Unsupported("only 8 and 10 bits can be encoded"));
     }
-    if frame.width == 0 || frame.height == 0 || (frame.width | frame.height) % 2 != 0 {
+    if frame.width == 0 || frame.height == 0 || !(frame.width | frame.height).is_multiple_of(2) {
         return Err(Error::Unsupported("width and height have to be even"));
     }
     let max = (1 << frame.bit_depth) - 1;
@@ -423,11 +424,12 @@ impl Encoder for HevcEncoder {
             self.stream = Some(self.start(frame)?);
         }
         if let Some(stream) = &mut self.stream {
-            let small = Small::new(&original);
-            let costs = small.compare(stream.newest.as_ref().map(|newest| &newest.0));
+            let small = Arc::new(Small::new(&original));
+            let costs = small.compare(stream.newest.as_ref().map(|newest| &*newest.0));
             let is_new_scene = stream.newest.as_ref().is_some_and(|newest| costs.is_new_scene(&newest.1));
-            stream.newest = Some((small, costs));
-            stream.waiting.push_back(Input { original, costs, is_new_scene, timestamp: frame.timestamp });
+            stream.newest = Some((small.clone(), costs));
+            let offsets = self.settings.adaptive_qp.then(|| adaptive::offsets(&original, frame.bit_depth as u32));
+            stream.waiting.push_back(Input { original, small, costs, offsets, is_new_scene, timestamp: frame.timestamp });
         }
         packets.extend(self.code(false)?);
         Ok(packets)

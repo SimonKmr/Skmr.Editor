@@ -325,6 +325,7 @@ impl Quantizer {
         total
     }
 
+    #[allow(clippy::too_many_arguments)]
     /// Calculates the difference from the levels and adds it to the samples. `values` is only used as memory.
     pub fn restore(&self, levels: &[i16], shape: Shape, is_dst: bool, values: &mut [i16; 1024], middle: &mut Middle, plane: &mut [u16], stride: usize) {
         let log2 = shape.log2;

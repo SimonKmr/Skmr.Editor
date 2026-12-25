@@ -1,5 +1,8 @@
 //! Parameter sets and headers of slices.
 
+// The numbers are written in groups that belong to different fields.
+#![allow(clippy::unusual_byte_groupings)]
+
 use super::bits::BitWriter;
 use crate::slice::{Header, SliceType};
 use codex_common::Color;

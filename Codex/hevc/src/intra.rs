@@ -1,5 +1,6 @@
 //! Prediction from the samples around a block.
 
+use crate::simd::wide;
 use crate::ctu::SliceDecoder;
 use crate::work::INTRA;
 
@@ -185,6 +186,29 @@ pub fn dc(out: &mut [u16], stride: usize, border: &Border, log2: u32, has_edge: 
     }
 }
 
+wide! {
+    /// Exchanges the lines and columns of a block.
+    pub fn turn(out: &mut [u16], stride: usize, block: &[u16], size: usize) {
+        for y in (0..size).step_by(4) {
+            for x in (0..size).step_by(4) {
+                let lines: [[u16; 4]; 4] = std::array::from_fn(|i| std::array::from_fn(|k| block[(x + i) * size + y + k]));
+                for i in 0..4 {
+                    out[(y + i) * stride + x..][..4].copy_from_slice(&[lines[0][i], lines[1][i], lines[2][i], lines[3][i]]);
+                }
+            }
+        }
+    }
+}
+
+wide! {
+    /// Weighted average of neighbours. The samples have at most 10 bits, so the sums fit.
+    pub fn mix(to: &mut [u16], from: &[u16], part: u16) {
+        for (to, pair) in to.iter_mut().zip(from.windows(2)) {
+            *to = ((32 - part) * pair[0] + part * pair[1] + 16) >> 5;
+        }
+    }
+}
+
 pub fn angular(out: &mut [u16], stride: usize, border: &Border, size: usize, mode: usize, has_edge: bool, bit_depth: u32) {
     let angle = ANGLES[mode - 2];
     let is_vertical = mode >= 18;
@@ -213,6 +237,8 @@ pub fn angular(out: &mut [u16], stride: usize, border: &Border, size: usize, mod
         let part = (position & 31) as u32;
         if part == 0 {
             to.copy_from_slice(&from[..size]);
+        } else if bit_depth <= 10 {
+            mix(to, from, part as u16);
         } else {
             for (to, pair) in to.iter_mut().zip(from.windows(2)) {
                 *to = (((32 - part) * pair[0] as u32 + part * pair[1] as u32 + 16) >> 5) as u16;
@@ -231,10 +257,6 @@ pub fn angular(out: &mut [u16], stride: usize, border: &Border, size: usize, mod
             to[..size].copy_from_slice(from);
         }
     } else {
-        for (y, to) in out.chunks_mut(stride).take(size).enumerate() {
-            for (x, sample) in to[..size].iter_mut().enumerate() {
-                *sample = block[x * size + y];
-            }
-        }
+        turn(out, stride, &block, size);
     }
 }

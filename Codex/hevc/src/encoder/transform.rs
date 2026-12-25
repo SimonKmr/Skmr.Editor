@@ -6,7 +6,7 @@ use crate::transform::MATRIX;
 const fn factor(line: usize, column: usize) -> i16 {
     if column < 16 {
         MATRIX[line][column]
-    } else if line % 2 == 0 {
+    } else if line.is_multiple_of(2) {
         MATRIX[line][31 - column]
     } else {
         -MATRIX[line][31 - column]
@@ -230,9 +230,10 @@ mod tests {
 
     #[test]
     fn is_the_same_without_avx2() {
-        for log2 in 3..=5 {
+        // Small and large values are calculated in different ways.
+        for (log2, largest) in (3..=5).flat_map(|log2| [(log2, 8191), (log2, 32767)]) {
             let size = 1usize << log2;
-            let input: [i16; 1024] = std::array::from_fn(|i| (i as i32 * 7919 % 65535 - 32767) as i16);
+            let input: [i16; 1024] = std::array::from_fn(|i| (i as i32 * 7919 % (2 * largest + 1) - largest) as i16);
             let mut out = [0; 1024];
             let shift = log2 as u32 + 6;
             pass(&input, &mut out, size, &MATRICES[log2 - 2], shift);

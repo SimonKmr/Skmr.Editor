@@ -5,6 +5,7 @@ use super::decide::{Original, Prices};
 use super::headers::CTB;
 use super::syntax;
 use crate::contexts::Contexts;
+use crate::simd::wide;
 use crate::slice::Header;
 use crate::work::{Sao, Work};
 
@@ -61,6 +62,26 @@ impl Stats {
     }
 }
 
+wide! {
+    /// Number and sum of the differences for the four kinds of edges in a line
+    pub fn sum_edges(own: &[u16], before: &[u16], after: &[u16], differences: &[i16], sums: &mut [[i32; 2]; 4]) {
+        let mut counts = [0i16; 4];
+        let mut totals = [0i32; 4];
+        for ((&own, &difference), (&before, &after)) in own.iter().zip(differences).zip(before.iter().zip(after)) {
+            let compare = |other: u16| (own > other) as i16 - (own < other) as i16;
+            let kind = compare(before) + compare(after);
+            for (i, value) in [-2, -1, 1, 2].into_iter().enumerate() {
+                let mask = -((kind == value) as i16);
+                counts[i] -= mask;
+                totals[i] += (difference & mask) as i32;
+            }
+        }
+        for i in 0..4 {
+            sums[i] = [counts[i] as i32, totals[i]];
+        }
+    }
+}
+
 /// Collects the differences of a component of a CTU.
 fn collect(work: &Work, original: &Original, component: usize, x: usize, y: usize, bit_depth: u32) -> Stats {
     let shift = (component > 0) as usize;
@@ -92,16 +113,12 @@ fn collect(work: &Work, original: &Original, component: usize, x: usize, y: usiz
             let own = &coded[base..y * w + end];
             let before = &coded[base.wrapping_sub(distance)..][..own.len()];
             let after = &coded[base.wrapping_add(distance)..][..own.len()];
-            let mut kinds = [0u8; CTB];
-            for (kind, (&own, (&before, &after))) in kinds.iter_mut().zip(own.iter().zip(before.iter().zip(after))) {
-                let compare = |other: u16| (own > other) as i8 - (own < other) as i8;
-                *kind = (compare(before) + compare(after) + 2) as u8;
-            }
-            let sums = &mut stats.edges[class];
-            for (&kind, &difference) in kinds[..own.len()].iter().zip(&differences[start - left..]) {
-                let sum = &mut sums[kind as usize % 5];
-                sum.count += 1;
-                sum.difference += difference as i32;
+            let mut sums = [[0; 2]; 4];
+            sum_edges(own, before, after, &differences[start - left..][..own.len()], &mut sums);
+            for (i, sum) in sums.into_iter().enumerate() {
+                let place = &mut stats.edges[class][[0, 1, 3, 4][i]];
+                place.count += sum[0];
+                place.difference += sum[1];
             }
         }
     }

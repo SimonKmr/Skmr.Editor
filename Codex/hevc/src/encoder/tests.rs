@@ -12,10 +12,10 @@ fn picture(width: usize, height: usize, bit_depth: u8, time: usize) -> Frame {
         for (i, value) in plane.data.iter_mut().enumerate() {
             let (x, y) = (i % w, i / w);
             let wave = |value: usize| (value as f64 / (9.0 + kind as f64)).sin();
-            let noise = (i * 7919 + time * 104729) * 2654435761 >> 20 & 7;
+            let noise = (((i * 7919 + time * 104729) * 2654435761) >> 20) & 7;
             let sample = if y < h / 3 {
                 0.5 + 0.3 * wave(x + 3 * time) * wave(y * 2 + time)
-            } else if (x + 40 - time) % 40 < 20 {
+            } else if (x + 400 - time) % 40 < 20 {
                 0.2 + 0.01 * (y % 16) as f64
             } else {
                 0.8 - 0.4 * wave(x * x / 50 + time)
@@ -115,6 +115,22 @@ fn ten_bits() {
     for quality in [0, 25, 45] {
         check(settings(quality), 200, 120, 10, 6);
     }
+}
+
+#[test]
+fn different_qps_in_a_picture() {
+    for (quality, bit_depth) in [(3, 8), (26, 10), (49, 8)] {
+        check(Settings { adaptive_qp: true, ..settings(quality) }, 210, 130, bit_depth, 6);
+    }
+}
+
+#[test]
+fn average_rate() {
+    let mut encoder = HevcEncoder::new(Settings { rate: Rate::Average(300_000), b_frames: 3, keyframe_interval: 40, ..settings(0) });
+    let mut packets: Vec<Packet> = (0..120).flat_map(|time| encoder.encode(&picture(128, 96, 8, time)).unwrap()).collect();
+    packets.extend(encoder.flush().unwrap());
+    let bits = packets.iter().map(|packet| packet.data.len() * 8).sum::<usize>() / 4;
+    assert!((255_000..345_000).contains(&bits), "{bits}");
 }
 
 #[test]

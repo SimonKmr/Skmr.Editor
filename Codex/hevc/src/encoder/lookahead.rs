@@ -24,14 +24,14 @@ pub struct Costs {
 
 impl Costs {
     /// How much the picture before does not help, from 0 to 1
-    fn novelty(&self) -> f64 {
+    pub fn novelty(&self) -> f64 {
         if self.intra > 0.0 { self.inter / self.intra } else { 0.0 }
     }
 
     /// Whether the picture has nothing to do with the one before. With a lot of noise or motion this is normal, therefore the
     /// costs of the picture before are compared too.
     pub fn is_new_scene(&self, before: &Costs) -> bool {
-        let old = if before.inter < before.intra { before.novelty() } else { 0.75 };
+        let old = if before.inter < before.intra { before.novelty() } else { 1.0 };
         self.novelty() > 0.6 && self.novelty() > 1.3 * old
     }
 }

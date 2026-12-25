@@ -268,6 +268,7 @@ pub fn interpolate(reference: &Reference, component: usize, place: Place, mv: Mv
 }
 
 /// Predicts a component of a block. `references` has the same order as `Job::references`.
+#[allow(clippy::too_many_arguments)]
 pub fn predict(references: &[Arc<Reference>], component: usize, place: Place, motion: &Motion, bit_depth: u32, buffers: &mut Buffers, out: &mut [u16], stride: usize) {
     let size = if component == 0 { place.size } else { place.size / 2 };
     let mut count = 0;

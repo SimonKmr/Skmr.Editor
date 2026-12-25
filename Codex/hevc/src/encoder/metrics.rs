@@ -13,7 +13,7 @@ impl<'a> Source<'a> {
     }
 
     #[inline(always)]
-    fn line(&self, y: usize, w: usize) -> &'a [u16] {
+    pub fn line(&self, y: usize, w: usize) -> &'a [u16] {
         &self.data[y * self.stride..][..w]
     }
 

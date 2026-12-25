@@ -1,5 +1,7 @@
 //! What is needed to store the video in MP4 or MOV.
 
+#![allow(clippy::unusual_byte_groupings)]
+
 use crate::bits::unescape;
 use crate::nal::{self, Format};
 use crate::sps::Sps;

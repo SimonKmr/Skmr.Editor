@@ -58,17 +58,6 @@ fn code(mode: u8, likely: [u8; 3]) -> u8 {
 }
 
 impl Coder<'_> {
-    /// A rough test before the intra prediction is tried in a picture with motion.
-    pub fn is_intra_useful(&mut self, best: &Candidate) -> bool {
-        if best.cost == f64::MAX {
-            return true;
-        }
-        if !best.cu.has_coeffs() {
-            return false;
-        }
-        true
-    }
-
     /// Collects the samples around a block. The position is in luma samples, `y` relative to the row.
     fn borders(&self, component: usize, x: usize, y: usize, log2: usize, is_smooth: bool) -> Borders {
         let size = 1usize << log2;
@@ -138,10 +127,7 @@ impl Coder<'_> {
             other.cu = Cu { log2: log2 as u8, kind: Kind::Intra, is_split, ..Cu::default() };
             let mut cost = 0.0;
             let part = place.size >> is_split as usize;
-            let limit = if self.task.is_inter() && !is_split { best.error * super::knob("il", 1000.0) as f32 } else { f32::MAX };
-            if is_split && self.task.is_inter() && (super::knob("isi", 1.0) == 0.0 || best.cu.kind != Kind::Intra && super::knob("isi", 1.0) == 0.5) {
-                break;
-            }
+            let limit = if self.task.is_inter() && !is_split { best.error * self.task.effort.intra_limit } else { f32::MAX };
             let mut is_hopeless = false;
             for i in 0..if is_split { 4 } else { 1 } {
                 let Some(part_cost) = self.intra_luma(place, i, part, other, limit) else {
@@ -197,6 +183,10 @@ impl Coder<'_> {
         };
         for mode in [0, 1].into_iter().chain(likely).chain((2..=34).step_by(4)) {
             test(&mut ranking, mode);
+        }
+        if ranking.modes()[0].0 > 1.2 * limit {
+            self.scratch.samples = samples;
+            return None;
         }
         for step in [2, 1] {
             if let Some(mode) = ranking.modes().iter().map(|entry| entry.1).find(|&mode| mode > 1) {

@@ -18,6 +18,9 @@ use crate::transform::Middle;
 use crate::work::{Motion, CODED, INTRA, LEFT_TU, SKIPPED, TOP_TU};
 use std::sync::Arc;
 
+/// A block that costs less than this number of bits is not divided further.
+const ENOUGH_BITS: f64 = 60.0;
+
 /// What bits cost with a QP
 #[derive(Clone, Copy)]
 pub struct Prices {
@@ -229,8 +232,8 @@ impl<'a> Coder<'a> {
         if self.task.is_inter() {
             self.inter(place, skip_context, &mut best, &mut other, &mut third);
         }
-        let is_skipped = best.cost < f64::MAX && (best.cu.kind == Kind::Skip || (super::knob("cbf", 0.0) > 0.0 && best.cu.coded[0] == 0));
-        if log2 < LOG2_CTB && !is_skipped && self.is_intra_useful(&best) {
+        let is_skipped = best.cost < f64::MAX && best.cu.kind == Kind::Skip;
+        if log2 < LOG2_CTB && (best.cost == f64::MAX || best.cu.has_coeffs()) {
             self.intra(place, skip_context, &mut best, &mut other);
         }
         best.cu.qp = qp as i8;
@@ -238,7 +241,8 @@ impl<'a> Coder<'a> {
 
         let mut cost = best.cost;
         let mut is_divided = false;
-        if log2 > LOG2_CB && !is_skipped {
+        let is_cheap = self.task.is_inter() && best.cost < ENOUGH_BITS * self.prices.bit * BIT as f64;
+        if log2 > LOG2_CB && !is_skipped && !is_cheap {
             let mut sum = flag(self, true);
             let prices = self.prices;
             for (x, y) in children {
@@ -387,19 +391,6 @@ impl<'a> Coder<'a> {
             transform::dct(values, &mut self.scratch.middle, shape.log2, bit_depth);
         }
         match quantizer.quantize(&self.contexts, values, levels, shape, &mut self.scratch.prices) {
-            Some(cost_) if super::knob("dbg", 0.0) > 0.0 => {
-                let mut samples: Vec<u16> = (0..size).flat_map(|y| prediction.data[y * prediction.stride..][..size].to_vec()).collect();
-                let levels = &levels[..size * size];
-                quantizer.restore(levels, shape, is_dst, &mut self.scratch.values, &mut self.scratch.middle, &mut samples, size);
-                let real = sse(original, Source::new(&samples, size), size, size) as f64;
-                let mut estimate = Estimate::new(&self.contexts);
-                coeffs::write(&mut estimate, levels, shape.log2, shape.is_chroma, shape.order);
-                let cost = real + estimate.bits as f64 * self.prices.bit;
-                if super::knob("dbg", 0.0) == 1.0 {
-                    eprintln!("{} {} {:.2} {:.2} {:.2}", shape.log2, shape.is_chroma, cost_ / quantizer.square, cost / quantizer.square, estimate.bits as f64 / 1024.0);
-                }
-                (cost, true)
-            }
             Some(cost) => (cost, true),
             None => (error, false),
         }

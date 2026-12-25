@@ -114,7 +114,7 @@ impl Coder<'_> {
         options.sort_by(|a, b| a.0.total_cmp(&b.0));
         if let Some((cost, cu)) = options.first() {
             let is_merged = merges.iter().any(|entry| entry.2 == cu.motion);
-            if !is_merged && *cost < merges[0].0 * super::knob("am", 1.1) as f32 {
+            if !is_merged && *cost < merges[0].0 * 1.1 {
                 prediction.error = self.rough_error(place, &cu.motion);
                 self.try_motion(place, *cu, skip_context, best, other, prediction);
             }
@@ -154,10 +154,18 @@ impl Coder<'_> {
 
     /// Codes a block with a motion, and also without coefficients if it is merged.
     fn try_motion(&mut self, place: Place, cu: Cu, skip_context: usize, best: &mut Candidate, other: &mut Candidate, prediction: &mut Candidate) {
-        for i in 0..3 {
-            self.predict(place, i, &cu.motion, &mut prediction.planes[i]);
+        // Chroma is only looked at if luma alone is not too expensive already.
+        self.predict(place, 0, &cu.motion, &mut prediction.planes[0]);
+        let mut errors = [self.error(place, 0, &prediction.planes[0]), 0.0, 0.0];
+        other.cu = Cu { is_split: place.size == 64, ..cu };
+        let mut costs = [self.inter_residual(place, 0, prediction, other), 0.0, 0.0];
+        if costs[0].min(errors[0]) >= best.cost {
+            return;
         }
-        let errors = [0, 1, 2].map(|i| self.error(place, i, &prediction.planes[i]));
+        for i in 1..3 {
+            self.predict(place, i, &cu.motion, &mut prediction.planes[i]);
+            errors[i] = self.error(place, i, &prediction.planes[i]);
+        }
         if cu.merge.is_some() {
             let skip = Cu { kind: Kind::Skip, ..cu };
             let cost = errors.iter().sum::<f64>() + self.flags(&skip, skip_context) as f64 * self.prices.bit;
@@ -170,18 +178,26 @@ impl Coder<'_> {
             }
         }
         for is_split in [false, true] {
-            if is_split && (place.size == 64 || !self.task.effort.split_transform || other.cu.coded[0] == 0) {
-                break;
+            if is_split {
+                if place.size == 64 || !self.task.effort.split_transform || other.cu.coded[0] == 0 {
+                    break;
+                }
+                other.cu = Cu { is_split, ..cu };
+                costs[0] = self.inter_residual(place, 0, prediction, other);
             }
-            other.cu = Cu { is_split: is_split || place.size == 64, ..cu };
-            let cost: f64 = (0..3).map(|i| self.inter_residual(place, i, prediction, other)).sum();
+            if costs[0] >= best.cost {
+                continue;
+            }
+            for i in 1..3 {
+                costs[i] = self.inter_residual(place, i, prediction, other);
+            }
             if cu.merge.is_some() && !other.cu.has_coeffs() {
                 break;
             }
             if !other.cu.has_coeffs() {
                 other.cu.is_split = false;
             }
-            other.cost = cost + self.flags(&other.cu, skip_context) as f64 * self.prices.bit;
+            other.cost = costs.iter().sum::<f64>() + self.flags(&other.cu, skip_context) as f64 * self.prices.bit;
             if other.cost < best.cost {
                 best.cu = other.cu;
                 best.cost = other.cost;
