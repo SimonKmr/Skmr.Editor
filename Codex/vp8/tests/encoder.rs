@@ -107,3 +107,10 @@ fn impossible_pictures_are_errors() {
     assert!(matches!(encoder.encode(&short), Err(Error::Invalid(_))));
     assert!(encoder.encode(&good).unwrap()[0].is_keyframe);
 }
+
+#[test]
+fn threads_do_not_change_the_result() {
+    let frames: Vec<Frame> = (0..5).map(|time| frame(time, 0)).collect();
+    let [one, three] = [1, 3].map(|threads| encode(Settings { threads, ..Settings::default() }, &frames));
+    assert_eq!(one, three);
+}
