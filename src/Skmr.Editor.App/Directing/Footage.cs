@@ -1,5 +1,4 @@
-﻿using Skmr.Editor.Director;
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -17,12 +16,6 @@ namespace Skmr.Editor.App.Directing
     {
         // Shorter parts would only be a flash
         public const double MinimumLength = 1;
-
-        /// <param name="scenes">Parts without anything that does not belong to them, see <see cref="RuleScene"/></param>
-        /// <returns>Without overlaps, and only what is long enough</returns>
-        public static IReadOnlyList<Shot> FindShots(IEnumerable<RuleScene> scenes)
-            => [.. TimeRange.Merge(scenes.Where(x => x.IsInFilm).Select(x => new TimeRange(TimeSpan.FromSeconds(x.Shot.Start), TimeSpan.FromSeconds(x.Shot.End))).OrderBy(x => x.Start))
-                .Select(x => new Shot(x.Start.TotalSeconds, x.End.TotalSeconds)).Where(x => x.Length >= MinimumLength)];
     }
 
     /// <summary>What a rule found in a video</summary>
@@ -57,6 +50,21 @@ namespace Skmr.Editor.App.Directing
                 var index = (last + i) % videos.Count;
                 if (i > videos.Count) positions[index] = 0;
                 if (Find(videos[index], positions[index], length) is not Shot shot) continue;
+                positions[index] = shot.End;
+                last = index;
+                return (videos[index].Path, shot);
+            }
+            return null;
+        }
+
+        /// <summary>For a gap that needs all of it, otherwise something behind the end of a part would be visible.</summary>
+        /// <returns>null if no part is long enough</returns>
+        public (string Path, Shot Shot)? NextWhole(double length)
+        {
+            for (int i = 1; i <= 2 * videos.Count; i++)
+            {
+                var index = (last + i) % videos.Count;
+                if (Find(videos[index], i > videos.Count ? 0 : positions[index], length) is not Shot shot || shot.Length < length - 0.001) continue;
                 positions[index] = shot.End;
                 last = index;
                 return (videos[index].Path, shot);

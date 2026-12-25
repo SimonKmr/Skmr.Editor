@@ -20,15 +20,8 @@ namespace Skmr.Editor.Director.Rules
             return values;
         }
 
-        // A picture is valid until the next one. The interval alone is not enough, at 23.976 fps for example the pictures
-        // are slightly further apart. Where pictures are missing, a gap stays.
+        // It stays visible until the next one. The distance can be long, for example in a recording of a screen on which nothing changes.
         private static TimeRange GetRange(VideoAnalysis analysis, int index)
-        {
-            var start = analysis.Frames[index].Time;
-            var isLast = index + 1 == analysis.Frames.Count;
-            var end = isLast ? analysis.Duration : analysis.Frames[index + 1].Time;
-            var maximum = start + analysis.Interval * (isLast ? 1 : 2);
-            return new TimeRange(start, end < maximum ? end : maximum);
-        }
+            => new(analysis.Frames[index].Time, index + 1 < analysis.Frames.Count ? analysis.Frames[index + 1].Time : TimeSpan.FromTicks(Math.Max(analysis.Duration.Ticks, analysis.Frames[index].Time.Ticks)));
     }
 }

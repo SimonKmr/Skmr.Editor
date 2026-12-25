@@ -314,7 +314,7 @@ namespace Skmr.Editor.App.ViewModels
         public IReadOnlyList<Shot> GetShots(string path)
         {
             if (GetLength(path) is not double length) return [];
-            if (videos.Videos.FirstOrDefault(x => FilesViewModel.PathComparer.Equals(x.Path, path)) is not { } video || Rules.Get(video) is not { } rules) return [new(0, length)];
+            if (videos.Videos.FirstOrDefault(x => FilesViewModel.PathComparer.Equals(x.Path, path)) is not { } video || Rules.Get(video) is not { HasScenes: true } rules) return [new(0, length)];
             return [.. rules.Shots.Select(x => x with { End = Math.Min(x.End, length) }).Where(x => x.Length >= FootageVideo.MinimumLength)];
         }
 

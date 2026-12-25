@@ -46,8 +46,8 @@ namespace Skmr.Editor.App.ViewModels
         public string Source => Plan.Rules.Source;
         public bool IsPreset => RulePresets.Find(Source) is not null;
 
-        /// <summary>The text is different from its source</summary>
-        public bool IsChanged => Plan.Rules.Text != (RulePresets.Find(Source)?.Text ?? ReadSource());
+        /// <summary>The text is different from its source, as far as this can still be read</summary>
+        public bool IsChanged => (RulePresets.Find(Source)?.Text ?? ReadSource()) is { } original && original != Plan.Rules.Text;
 
         /// <summary><see cref="File"/>, the source or what was found changed</summary>
         public event Action? Changed;
@@ -120,10 +120,10 @@ namespace Skmr.Editor.App.ViewModels
             if (isValid) ResultsChanged?.Invoke();
         }
 
-        /// <returns>null if the video was not analyzed, or if there are no rules for scenes. Everything can be used then</returns>
+        /// <returns>null if the video was not analyzed, or if the rules never were without problems. Everything can be used then</returns>
         public VideoRules? Get(VideoViewModel video)
         {
-            if (video.Analysis is not { } analysis || Valid is null || Valid.Definitions.All(x => x.Kind != DefinitionKind.Scene)) return null;
+            if (video.Analysis is not { } analysis || Valid is null) return null;
             if (results.TryGetValue(video, out var known) && known.Analysis == analysis) return known;
             return results[video] = VideoRules.Create(Valid, analysis);
         }

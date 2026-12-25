@@ -111,7 +111,7 @@ namespace Skmr.Editor.App.Views.Director
             if (shown is not null)
             {
                 // The result comes first, so that it is visible without scrolling
-                if (rules is null) rows.Add(new SceneRow(shown, "Shots", [], isKnown: false));
+                if (rules is not { HasScenes: true }) rows.Add(new SceneRow(shown, "Shots", [], isKnown: false));
                 // In the order of the rules, also those that found nothing
                 else foreach (var name in vm.Rules.Valid!.Definitions.Where(x => x.Kind == DefinitionKind.Scene).Select(x => x.Name)) rows.Add(new SceneRow(shown, name, [.. rules.Scenes.Where(x => x.Name == name)]));
                 foreach (var curve in Curves.Where(IsCurveVisible))

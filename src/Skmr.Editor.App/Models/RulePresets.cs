@@ -42,13 +42,18 @@ namespace Skmr.Editor.App.Models
                     range = 0s..10s
                 }
 
-                track action = Track::Motion
+                var cut: f32 = 15 {
+                    label = "Movement of a cut"
+                    range = 5..40
+                }
+
+                track uncut = Track::Motion < cut
+
+                // Cuts also change the picture, but nothing happens in them
+                track action = Track::Motion * uncut
                     |> Filter::MovingAverage(smoothing)
                     |> Filter::AtLeast(lively)
                     |> Filter::MinDuration(1s)
-
-                // A cut in the middle would look like a mistake
-                track uncut = Track::Motion < 25
 
                 scene usable = action * uncut
 

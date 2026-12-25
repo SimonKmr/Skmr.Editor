@@ -22,7 +22,7 @@ namespace Skmr.Editor.Director.Rules
         /// <summary>What can be changed in a UI, in the order of the text</summary>
         public IReadOnlyList<Variable> Variables { get; }
 
-        /// <summary>All statements that could be read, in the order of the text</summary>
+        /// <summary>All statements in the order of the text, also with problems as long as they have a name</summary>
         public IReadOnlyList<Definition> Definitions { get; }
 
         public IReadOnlyList<Limit> Limits { get; }
@@ -48,20 +48,12 @@ namespace Skmr.Editor.Director.Rules
             Variables = binder.Variables;
             tracks = binder.Tracks;
             Limits = binder.Limits;
-            Definitions = statements.Select(CreateDefinition).ToArray();
+            Definitions = parser.Definitions;
             Problems = problems.OrderBy(x => x.Position).Select(x => x with { Length = GetLength(tokens, x.Position) }).ToArray();
         }
 
         private static int GetLength(IReadOnlyList<Token> tokens, Position position)
             => tokens.FirstOrDefault(x => x.Position == position && x.Kind is not (TokenKind.NewLine or TokenKind.End)) is { } token ? token.End - token.Start : 1;
-
-        private static Definition CreateDefinition(StatementSyntax syntax) => new(syntax switch
-        {
-            VariableSyntax => DefinitionKind.Variable,
-            TrackSyntax => DefinitionKind.Track,
-            SceneSyntax => DefinitionKind.Scene,
-            _ => DefinitionKind.Film,
-        }, syntax.Name.Text, syntax.FirstLine, syntax.LastLine);
 
         /// <param name="data">What the analyzer supplies, everything else is an unknown name</param>
         public static RuleFile Parse(string text, IReadOnlyList<DataInfo> data) => new(text, data);

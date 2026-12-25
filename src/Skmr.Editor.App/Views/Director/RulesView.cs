@@ -102,9 +102,8 @@ namespace Skmr.Editor.App.Views.Director
                 Palette.CreateButton("Scene", "Everything above 0 in a track can be used", () => Insert(RuleInsert.CreateScene(vm.File))));
             foreach (var button in insert.Children.OfType<Button>()) button.Background = Palette.Item;
 
-            var problem = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*"), MinHeight = 24, Children = { status.Col(0), fix.Col(1) } };
-            // The message can be longer than the panel
-            problem.SizeChanged += (_, _) => status.MaxWidth = Math.Max(40, problem.Bounds.Width - (fix.IsVisible ? fix.Bounds.Width + 12 : 0));
+            // The button is directly behind the message, which is cut off if there is not enough space
+            var problem = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), MinHeight = 24, HorizontalAlignment = HorizontalAlignment.Left, Children = { status.Col(0), fix.Col(1) } };
             var footer = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), RowDefinitions = new RowDefinitions("Auto,Auto"), RowSpacing = 4, ColumnSpacing = 12, Children = { problem, insert } };
             SizeChanged += (_, _) =>
             {
@@ -249,10 +248,14 @@ namespace Skmr.Editor.App.Views.Director
         /// <param name="create">Otherwise</param>
         private void Insert(string text, Func<RuleInsert> create)
         {
-            var caret = editor.Caret;
-            if (editor.Selection.IsEmpty && vm.File.Complete(caret.Line, caret.Column).Items.Any(x => x.Text == text))
+            var result = Complete(editor.Caret);
+            var word = editor.Document.GetText(result.Range);
+            // Behind the beginning of a word, but not instead of a complete one
+            var isPossible = editor.Selection.IsEmpty && result.Range.End == editor.Caret && word != text && result.Items.Any(x => x.Text == text);
+            if (isPossible)
             {
-                editor.Insert(text);
+                editor.Document.EndTyping();
+                editor.MoveTo(editor.Document.Replace(result.Range, text));
                 editor.Focus();
             }
             else Insert(create());
@@ -359,7 +362,8 @@ namespace Skmr.Editor.App.Views.Director
             static string GetText(int count) => count == 1 ? "1 scene" : $"{count} scenes";
             if (isOld) return CreateNote(line, vm.Valid is null ? "Not used because of the errors" : $"{GetText(all)}, from before the errors", Palette.DimText);
             var text = $"{GetText(Count(video))} in {video.Name}" + (analyzed.Length > 1 ? $", {all} in all videos" : "");
-            return CreateNote(line, text, all == 0 ? Palette.Snap : Palette.GraphicAccent);
+            // Also if all of them are too short
+            return CreateNote(line, text, all == 0 || analyzed.All(x => vm.Get(x) is not { Shots.Count: > 0 }) ? Palette.Snap : Palette.GraphicAccent);
         }
 
         private static TextNote CreateNote(int line, string text, IBrush brush)

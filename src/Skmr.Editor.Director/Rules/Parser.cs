@@ -13,6 +13,9 @@ namespace Skmr.Editor.Director.Rules
         /// <summary>All names that are defined, also in statements with an error</summary>
         public List<string> DefinedNames { get; } = [];
 
+        /// <summary>Like <see cref="DefinedNames"/>, but also the film</summary>
+        public List<Definition> Definitions { get; } = [];
+
         private Token Current => tokens[index];
         private Token Next() => tokens[index++];
 
@@ -33,18 +36,34 @@ namespace Skmr.Editor.Director.Rules
         public IReadOnlyList<StatementSyntax> ReadFile()
         {
             var statements = new List<StatementSyntax>();
-            while (SkipNewLines().Kind != TokenKind.End) Try(() => statements.Add(ReadStatement()));
+            while (SkipNewLines().Kind != TokenKind.End)
+            {
+                var first = Current;
+                int names = DefinedNames.Count;
+                Try(() => statements.Add(ReadStatement()));
+                AddDefinition(first, DefinedNames.Skip(names).FirstOrDefault());
+            }
             return statements;
         }
 
-        private StatementSyntax ReadStatement()
+        private void AddDefinition(Token first, string? name)
         {
-            int line = Current.Position.Line;
-            var statement = ReadStatementContent();
-            return statement with { FirstLine = line, LastLine = tokens[index - 1].Position.Line };
+            DefinitionKind? kind = first.Text switch
+            {
+                "var" => DefinitionKind.Variable,
+                "track" => DefinitionKind.Track,
+                "scene" => DefinitionKind.Scene,
+                "film" => DefinitionKind.Film,
+                _ => null,
+            };
+            if (kind == DefinitionKind.Film) name = first.Text;
+            if (first.Kind != TokenKind.Name || kind is null || name is null) return;
+            int last = index - 1;
+            while (tokens[last].Kind == TokenKind.NewLine) last--;
+            Definitions.Add(new Definition(kind.Value, name, first.Position.Line, tokens[last].Position.Line));
         }
 
-        private StatementSyntax ReadStatementContent()
+        private StatementSyntax ReadStatement()
         {
             if (Accept("var")) return ReadVariable();
             if (Accept("track")) return ReadTrack();
@@ -287,7 +306,7 @@ namespace Skmr.Editor.Director.Rules
                 "h" => 3600,
                 _ => throw new RuleException(token.Position, $"Unknown unit '{unit}', use ms, s, min or h"),
             };
-            return seconds <= TimeSpan.MaxValue.TotalSeconds / 1000 ? new LiteralSyntax(token.Position, new FixedExpression<TimeSpan>(TimeSpan.FromSeconds(seconds))) : throw TooLarge();
+            return seconds <= TimeSpan.MaxValue.TotalSeconds / 1000 ? new LiteralSyntax(token.Position, new FixedExpression<TimeSpan>(TimeSpan.FromTicks((long)Math.Round(seconds * TimeSpan.TicksPerSecond)))) : throw TooLarge();
         }
     }
 }

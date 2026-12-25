@@ -29,7 +29,7 @@ namespace Skmr.Editor.Director.Rules
             var current = lines[line];
             var start = GetNameStart(current, column);
             var end = column;
-            while (end < current.Length && Lexer.IsNamePart(current[end])) end++;
+            while (end < current.Length && (Lexer.IsNamePart(current[end]) || IsSeparator(current, end))) end += IsSeparator(current, end) ? 2 : 1;
 
             var typed = current[start..column];
             var before = string.Join('\n', lines[..line].Append(current[..start]));
@@ -40,6 +40,10 @@ namespace Skmr.Editor.Director.Rules
             if (end < current.Length && current[end] == '(') items = [.. items.Select(x => x with { Text = x.Text.Split('(')[0], Argument = null })];
             return new Completions(start, end, items);
         }
+
+        // The :: between two parts of a name
+        private static bool IsSeparator(string line, int index)
+            => index > 0 && index + 2 < line.Length && line[index] == ':' && line[index + 1] == ':' && Lexer.IsNamePart(line[index - 1]) && Lexer.IsNamePart(line[index + 2]);
 
         private static int GetNameStart(string line, int column)
         {

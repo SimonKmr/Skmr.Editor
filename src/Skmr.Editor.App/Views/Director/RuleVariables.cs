@@ -70,18 +70,23 @@ namespace Skmr.Editor.App.Views.Director
         private Control Create(Variable variable) => variable switch
         {
             Variable<bool> x => CreateCheckBox(x),
-            Variable<int> x => CreateNumber(x, x => ((Variable<int>)x).Value, x.Minimum, x.Maximum, x => $"{x}", x => $"{x}", true),
-            Variable<float> x => CreateNumber(x, x => ((Variable<float>)x).Value, x.Minimum, x.Maximum, Format, Format, false),
-            Variable<TimeSpan> x => CreateNumber(x, x => ((Variable<TimeSpan>)x).Value.TotalSeconds, x.Minimum?.TotalSeconds, x.Maximum?.TotalSeconds, x => FormatTime(x), x => FormatTime(x, " "), false),
+            Variable<int> x => CreateNumber(x, x => ((Variable<int>)x).Value, x.Minimum, x.Maximum, x => ((int)x).ToString(CultureInfo.InvariantCulture), -int.MaxValue, int.MaxValue),
+            Variable<float> x => CreateNumber(x, x => ((Variable<float>)x).Value, x.Minimum, x.Maximum, x => Write((float)x), -1e9, 1e9),
+            Variable<TimeSpan> x => CreateNumber(x, x => ((Variable<TimeSpan>)x).Value.TotalSeconds, x.Minimum?.TotalSeconds, x.Maximum?.TotalSeconds, WriteTime, -1e6, 1e6),
             _ => throw new NotSupportedException(variable.GetType().Name),
         };
 
-        private static string Format(double value) => value.ToString("0.###", CultureInfo.InvariantCulture);
+        // The shortest text for exactly this value, otherwise the end of a range could be outside of it. Without an exponent, which rules do not know
+        private static string Write(float value) => decimal.Parse(value.ToString("R", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture).ToString("0.############################", CultureInfo.InvariantCulture);
 
-        // As in a rule file
-        private static string FormatTime(double seconds, string space = "")
-            => Math.Abs(seconds) >= 60 && Math.Round(seconds / 60, 2) * 60 is var minutes && Math.Abs(minutes - seconds) < 0.0005
-                ? $"{Format(seconds / 60)}{space}min" : $"{Format(seconds)}{space}s";
+        private static string WriteTime(double seconds)
+        {
+            var exact = Math.Round(seconds * TimeSpan.TicksPerSecond) is var ticks ? (decimal)ticks / TimeSpan.TicksPerSecond : 0;
+            var minutes = exact / 60;
+            return Math.Abs(minutes) >= 1 && decimal.Round(minutes, 2) == minutes ? $"{WriteDecimal(minutes)}min" : $"{WriteDecimal(exact)}s";
+        }
+
+        private static string WriteDecimal(decimal value) => value.ToString("0.#######", CultureInfo.InvariantCulture);
 
         private static TextBlock CreateText(string text) => new() { Text = text, FontSize = 12, Foreground = Palette.DimText, VerticalAlignment = VerticalAlignment.Center };
 
@@ -97,8 +102,10 @@ namespace Skmr.Editor.App.Views.Director
         }
 
         /// <param name="write">For the text of the rules</param>
-        private Control CreateNumber(Variable variable, Func<Variable, double> get, double? minimum, double? maximum, Func<double, string> write, Func<double, string> show, bool isInteger)
+        /// <param name="lowest">What can be entered if there is no range</param>
+        private Control CreateNumber(Variable variable, Func<Variable, double> get, double? minimum, double? maximum, Func<double, string> write, double lowest, double highest)
         {
+            var isInteger = variable is Variable<int>;
             var current = double.NaN;
             void Set(double value)
             {
@@ -108,7 +115,7 @@ namespace Skmr.Editor.App.Views.Director
 
             if (minimum is not double start || maximum is not double end)
             {
-                var box = new NumberBox { IsInteger = isInteger, Step = isInteger ? 0.1 : 0.05, Width = 70 };
+                var box = new NumberBox { Minimum = lowest, Maximum = highest, IsInteger = isInteger, Step = isInteger ? 0.1 : 0.05, Width = 70 };
                 box.ValueChanged += x => Set(Math.Round(x, 3));
                 box.Completed += vm.Commit;
                 updates[variable.Name] = x => box.Value = current = get(x);
@@ -121,11 +128,12 @@ namespace Skmr.Editor.App.Views.Director
             text.Foreground = Palette.Text;
             var slider = new Slider { Minimum = start, Maximum = end, Focusable = false };
             var step = isInteger ? 1 : GetStep(end - start);
+            var digits = Math.Clamp((int)Math.Ceiling(-Math.Log10(step)), 0, 15);
             var isChanged = false;
             slider.PropertyChanged += (_, e) =>
             {
                 if (e.Property != RangeBase.ValueProperty || isUpdating) return;
-                var value = Math.Clamp(Math.Round(Math.Round(slider.Value / step) * step, 3), start, end);
+                var value = Math.Clamp(Math.Round(Math.Round(slider.Value / step) * step, digits), start, end);
                 if (value == current) return;
                 isChanged = true;
                 Set(value);
@@ -141,7 +149,8 @@ namespace Skmr.Editor.App.Views.Director
             updates[variable.Name] = x =>
             {
                 slider.Value = current = get(x);
-                text.Text = show(current);
+                // 2s in the rules, but 2 s for reading
+                text.Text = variable is Variable<TimeSpan> ? WriteTime(current).Replace("min", " min").Replace("s", " s") : write(current);
             };
             return new StackPanel().With(new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { CreateText(variable.Label).Col(0), text.Col(1) } }, slider);
         }
@@ -150,8 +159,8 @@ namespace Skmr.Editor.App.Views.Director
         private static double GetStep(double range)
         {
             var step = Math.Pow(10, Math.Floor(Math.Log10(range / 100)));
-            foreach (var factor in new[] { 5, 2 }) if (range / (step * factor) >= 100) return Math.Max(0.001, step * factor);
-            return Math.Max(0.001, step);
+            foreach (var factor in new[] { 5, 2 }) if (range / (step * factor) >= 100) return step * factor;
+            return step;
         }
     }
 }

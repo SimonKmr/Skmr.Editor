@@ -1,5 +1,6 @@
 ﻿using Skmr.Editor.App.ViewModels;
 using Skmr.Editor.Data.Analysis;
+using Skmr.Editor.Director;
 using Skmr.Editor.Director.Rules;
 using System;
 using System.Collections.Generic;
@@ -8,22 +9,31 @@ using System.Linq;
 namespace Skmr.Editor.App.Directing
 {
     /// <summary>What the rules found in a video</summary>
+    /// <param name="HasScenes">Otherwise nothing is chosen, and everything in the video can be used</param>
     /// <param name="Scenes">In the order of the rules and then of the video, they can overlap</param>
-    /// <param name="Shots">The parts that can fill gaps</param>
+    /// <param name="Shots">The parts that can fill gaps, without overlaps</param>
     /// <param name="Tracks">All tracks of the rules</param>
-    public record VideoRules(VideoAnalysis Analysis, IReadOnlyList<RuleScene> Scenes, IReadOnlyList<Shot> Shots, IReadOnlyList<AnalysisTrack> Tracks)
+    public record VideoRules(VideoAnalysis Analysis, bool HasScenes, IReadOnlyList<RuleScene> Scenes, IReadOnlyList<Shot> Shots, IReadOnlyList<AnalysisTrack> Tracks)
     {
         /// <param name="rules">Without problems</param>
         public static VideoRules Create(RuleFile rules, VideoAnalysis analysis)
         {
             var result = rules.Direct(analysis);
-            // The value of a picture describes the change since the one before it. After a cut the picture before the high value
-            // is therefore the last one that belongs to the scene, although it is visible until the cut.
-            var scenes = result.Scenes.Select(x => new RuleScene(x.Name,
-                new(x.Range.Start.TotalSeconds, (x.Range.End < analysis.Duration ? x.Range.End - analysis.Interval : x.Range.End).TotalSeconds), x.IsInFilm))
-                .Where(x => x.Shot.Length > 0).ToArray();
-            var tracks = result.Tracks.Select(x => new AnalysisTrack(new DataInfo(x.Name, DataKind.Measurement), x.Values)).ToArray();
-            return new VideoRules(analysis, scenes, FootageVideo.FindShots(scenes), tracks);
+            var times = analysis.Frames.Select(x => x.Time).ToArray();
+            var hasScenes = rules.Definitions.Any(x => x.Kind == DefinitionKind.Scene);
+            return new VideoRules(analysis, hasScenes,
+                [.. result.Scenes.Select(x => new RuleScene(x.Name, GetShot(x.Range), x.IsInFilm)).Where(x => x.Shot.Length > 0)],
+                [.. result.Clips.Select(GetShot).Where(x => x.Length >= FootageVideo.MinimumLength)],
+                [.. result.Tracks.Select(x => new AnalysisTrack(new DataInfo(x.Name, DataKind.Measurement), x.Values))]);
+
+            // The value of a picture describes the change since the one before it. A cut is therefore somewhere between the last
+            // picture of the scene and the next one, and only until this last picture it is certain that it is not visible.
+            Shot GetShot(TimeRange range)
+            {
+                var next = Array.BinarySearch(times, range.End);
+                if (next < 0) next = ~next;
+                return new Shot(range.Start.TotalSeconds, (next < times.Length ? times[next - 1] : range.End).TotalSeconds);
+            }
         }
     }
 }

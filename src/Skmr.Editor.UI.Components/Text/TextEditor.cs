@@ -132,6 +132,8 @@ namespace Skmr.Editor.UI.Components.Text
             {
                 caret = Document.Clamp(caret);
                 anchor = Document.Clamp(anchor);
+                // It belongs to the old text, writing shows it again
+                completions!.Hide();
                 InvalidateMeasure();
                 InvalidateVisual();
             };
@@ -318,7 +320,8 @@ namespace Skmr.Editor.UI.Components.Text
             }
             var result = Complete(caret);
             var typed = Document.GetText(new TextRange(result.Range.Start, caret));
-            var isComplete = isTyping && result.Items is [var only] && only.Text == Document.GetText(result.Range);
+            // Enter means a new line then, also if there are longer names
+            var isComplete = isTyping && result.Items.Any(x => x.Text == Document.GetText(result.Range));
             if (result.Items.Count == 0 || isComplete || isTyping && typed.Length == 0)
             {
                 completions.Hide();
@@ -652,9 +655,10 @@ namespace Skmr.Editor.UI.Components.Text
 
         private void DeleteNext(bool isBackwards, bool isWord)
         {
+            var isListShown = completions.Shown is not null;
             var range = !Selection.IsEmpty ? Selection : TextRange.Between(caret, isBackwards ? GetPrevious(caret, isWord) : GetNext(caret, isWord));
             Delete(range, isBackwards && !isWord && Selection.IsEmpty && range.Start.Line == range.End.Line);
-            if (completions.Shown is not null) ShowCompletions(true);
+            if (isListShown) ShowCompletions(true);
         }
 
         private TextPosition GetPosition(PointerEventArgs e) => lines.GetPosition(e.GetPosition(this) - GetOrigin());

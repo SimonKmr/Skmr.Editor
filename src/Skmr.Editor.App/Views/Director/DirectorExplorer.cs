@@ -160,7 +160,7 @@ namespace Skmr.Editor.App.Views.Director
             private string GetRulesState(VideoViewModel video)
             {
                 if (video.Analysis is null) return "no rules yet";
-                return Vm.Director.Rules.Get(video)?.Scenes.Count(x => x.IsInFilm) switch
+                return (Vm.Director.Rules.Get(video) is { HasScenes: true } rules ? rules.Shots.Count : (int?)null) switch
                 {
                     null => "everything",
                     1 => "1 scene",
