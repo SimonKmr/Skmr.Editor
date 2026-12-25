@@ -24,6 +24,8 @@ pub struct FrameSettings<'a> {
     pub mvs: MvCosts,
     pub factors: Factors,
     pub lambda: Lambda,
+    /// Below this cost a macroblock without coefficients is accepted immediately.
+    pub good_enough: u64,
     pub effort: Effort,
 }
 

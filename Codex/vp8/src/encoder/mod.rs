@@ -68,7 +68,8 @@ pub(crate) struct Effort {
     /// How many of last, golden and altref are used
     references: usize,
     inter_modes: usize,
-    has_split: bool,
+    /// Up to which squared error of a pixel, in squared steps of the quantizer, the first try without coefficients is taken
+    accepted_error: f64,
     /// Distance in pixels with which the search for motion starts
     search_step: i32,
     /// The same for golden and altref, which start with the result for the last frame
@@ -78,9 +79,36 @@ pub(crate) struct Effort {
 impl Speed {
     fn effort(self) -> Effort {
         match self {
-            Speed::Best => Effort { chroma_modes: 4, luma_modes: 4, block_modes: 10, references: 3, inter_modes: 6, has_split: true, search_step: 32, other_search_step: 32 },
-            Speed::Good => Effort { chroma_modes: 2, luma_modes: 2, block_modes: 3, references: 3, inter_modes: 3, has_split: true, search_step: 16, other_search_step: 2 },
-            Speed::Fast => Effort { chroma_modes: 1, luma_modes: 1, block_modes: 1, references: 2, inter_modes: 1, has_split: false, search_step: 8, other_search_step: 1 },
+            Speed::Best => Effort {
+                chroma_modes: 4,
+                luma_modes: 4,
+                block_modes: 10,
+                references: 3,
+                inter_modes: 6,
+                accepted_error: 0.0,
+                search_step: 32,
+                other_search_step: 32,
+            },
+            Speed::Good => Effort {
+                chroma_modes: 2,
+                luma_modes: 2,
+                block_modes: 3,
+                references: 3,
+                inter_modes: 3,
+                accepted_error: 0.007,
+                search_step: 16,
+                other_search_step: 2,
+            },
+            Speed::Fast => Effort {
+                chroma_modes: 1,
+                luma_modes: 1,
+                block_modes: 2,
+                references: 1,
+                inter_modes: 1,
+                accepted_error: 0.012,
+                search_step: 8,
+                other_search_step: 1,
+            },
         }
     }
 }

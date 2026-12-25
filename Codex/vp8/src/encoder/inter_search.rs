@@ -36,17 +36,20 @@ impl InterSearch {
         result: &mut Candidate,
         before: &[Mv],
     ) -> u64 {
+        // With the most likely vector often nothing remains, then a search would be a waste of time
+        if let Some(likely) = likely(frame, position) {
+            self.attempt(frame, position, coder, result, likely.reference, modes_of(frame, likely));
+            if result.modes.is_skipped && result.cost <= frame.good_enough {
+                return likely.cost;
+            }
+        }
         let options = whole(frame, position, before);
         let Some(best) = options.first().copied() else { return u64::MAX };
         let limit = best.cost + best.cost / 4;
         for option in options.iter().take(frame.effort.inter_modes).filter(|option| option.cost <= limit) {
-            let mut modes = MacroblockModes::new(0);
-            modes.reference = frame.references[option.reference].0;
-            modes.motion = if option.mv == Mv::ZERO { Motion::Zero } else { Motion::Whole };
-            modes.mvs = [option.mv; 16];
-            self.attempt(frame, position, coder, result, option.reference, modes);
+            self.attempt(frame, position, coder, result, option.reference, modes_of(frame, *option));
         }
-        if !result.modes.is_skipped && frame.effort.has_split {
+        if !result.modes.is_skipped {
             if let Some((cost, modes)) = split(frame, position, best) {
                 if cost < limit {
                     self.attempt(frame, position, coder, result, best.reference, modes);
@@ -82,6 +85,14 @@ impl InterSearch {
     }
 }
 
+fn modes_of(frame: &FrameSettings, choice: Choice) -> MacroblockModes {
+    let mut modes = MacroblockModes::new(0);
+    modes.reference = frame.references[choice.reference].0;
+    modes.motion = if choice.mv == Mv::ZERO { Motion::Zero } else { Motion::Whole };
+    modes.mvs = [choice.mv; 16];
+    modes
+}
+
 fn target<'a, const N: usize>(
     frame: &'a FrameSettings,
     position: &Position,
@@ -111,6 +122,20 @@ fn reference_bits(frame: &FrameSettings, reference: u8) -> u32 {
         bits += bit_cost(probs.golden, reference > 2);
     }
     bits
+}
+
+/// The best of the predicted vectors for the last frame
+fn likely(frame: &FrameSettings, position: &Position) -> Option<Choice> {
+    let &(number, reference) = frame.references.first()?;
+    let near = position.surroundings.candidates(position.column, position.row, number, &[false; 4]);
+    let target = target::<16>(frame, position, reference, near.best, &[(0, 0)]);
+    let cost = |mv| {
+        let bits = reference_bits(frame, number) + Cost::of(frame.probs, |cost| write_motion(cost, &near, mv));
+        Choice { cost: frame.lambda.rough_cost(target.satd(mv), bits), reference: 0, mv }
+    };
+    let other = if near.nearest == Mv::ZERO { near.near } else { near.nearest };
+    let zero = cost(Mv::ZERO);
+    if other == Mv::ZERO { Some(zero) } else { Some(cost(other)).filter(|other| other.cost < zero.cost).or(Some(zero)) }
 }
 
 /// Different vectors for the whole macroblock from all reference frames, the best one first

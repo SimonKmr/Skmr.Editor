@@ -130,6 +130,9 @@ impl Stream {
         }
         let (probs, mode_probs) = if is_keyframe { (&self.key_probs.0, self.key_probs.1) } else { (&self.probs, self.mode_probs) };
         let quantizers = Quantizers { y_ac: quantizer as i32, y_dc: 0, y2_dc: 0, y2_ac: 0, uv_dc: 0, uv_ac: 0 };
+        let factor = AC_QUANT[quantizer as usize] as i32;
+        let step = factor as f64 / 2.0;
+        let lambda = Lambda::new(factor, LAMBDA);
         let frame = FrameSettings {
             source: &self.source,
             references,
@@ -138,7 +141,8 @@ impl Stream {
             tokens: token_costs(probs),
             mvs: MvCosts::new(probs),
             factors: Factors::for_segments(&quantizers, &Segmentation::default())[0],
-            lambda: Lambda::new(AC_QUANT[quantizer as usize] as i32, LAMBDA),
+            lambda,
+            good_enough: lambda.cost((384.0 * step * step * effort.accepted_error) as u32, 0),
             effort,
         };
 
