@@ -7,6 +7,9 @@
 //! let frames = decoder.decode(&std::fs::read("video.h265").unwrap(), 0).unwrap();
 //! ```
 
+// In loops over several arrays an index is easier to read.
+#![allow(clippy::needless_range_loop)]
+
 mod bits;
 mod cabac;
 mod contexts;

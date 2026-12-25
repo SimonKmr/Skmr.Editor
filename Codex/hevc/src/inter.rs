@@ -42,6 +42,8 @@ impl SliceDecoder<'_> {
             let area = Area { component, x: (x >> sx) as isize, y: (y >> sy) as isize, w: w >> sx, h: h >> sy };
             let mut count = 0;
             let mut lists = [0; 2];
+            let stride = self.work.stride[component];
+            let out = &mut self.work.planes[component][(y >> sy) * stride + (x >> sx)..];
             for list in 0..2 {
                 if motion.is_used(list) {
                     let picture = &*job.references[motion.picture[list] as usize].picture;
@@ -52,28 +54,21 @@ impl SliceDecoder<'_> {
                 }
             }
 
-            let stride = self.work.stride[component];
-            let out = &mut self.work.planes[component][(y >> sy) * stride + (x >> sx)..];
             let [first, second] = &self.buffers.parts;
             let (w, h) = (area.w, area.h);
-            let Some(table) = &self.header.weights else {
-                if count == 2 {
-                    filter::average(out, stride, first, second, w, h, bit_depth);
-                } else {
-                    filter::store(out, stride, first, w, h, bit_depth);
+            let denom = self.header.weights.as_ref().map_or(0, |table| table.log2_denom[component]);
+            let weights = [0, 1].map(|i| match &self.header.weights {
+                Some(table) if i < count => {
+                    let entry: &Weights = &table.entries[lists[i]][motion.index[lists[i]] as usize];
+                    (entry.weight[component], entry.offset[component] << (bit_depth - 8))
                 }
-                continue;
-            };
-            let weights = |i: usize| -> (i32, i32) {
-                let list = lists[i];
-                let entry: &Weights = &table.entries[list][motion.index[list] as usize];
-                (entry.weight[component], entry.offset[component] << (bit_depth - 8))
-            };
-            let denom = table.log2_denom[component];
-            if count == 2 {
-                filter::weighted_average(out, stride, first, second, w, h, bit_depth, denom, weights(0), weights(1));
-            } else {
-                filter::weighted(out, stride, first, w, h, bit_depth, denom, weights(0));
+                _ => (1 << denom, 0),
+            });
+            match (count, weights == [(1 << denom, 0); 2]) {
+                (2, true) => filter::average(out, stride, first, second, w, h, bit_depth),
+                (2, false) => filter::weighted_average(out, stride, first, second, w, h, bit_depth, denom, weights[0], weights[1]),
+                (_, true) => filter::store(out, stride, first, w, h, bit_depth),
+                (_, false) => filter::weighted(out, stride, first, w, h, bit_depth, denom, weights[0]),
             }
         }
     }

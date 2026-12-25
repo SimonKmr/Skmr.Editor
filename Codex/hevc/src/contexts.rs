@@ -80,7 +80,7 @@ static INIT: [[u8; COUNT]; 3] = [
 ];
 
 /// Every state is the probability (0 to 62) times 2, plus the more probable value.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct Contexts(pub [u8; COUNT]);
 
 impl Contexts {

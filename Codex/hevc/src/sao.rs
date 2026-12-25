@@ -69,46 +69,52 @@ impl Work {
         let sides = [usable(-1, 0), usable(1, 0), usable(0, -1), usable(0, 1)];
         let corners = [usable(-1, -1), usable(1, -1), usable(-1, 1), usable(1, 1)];
         let (last_x, last_y) = (area.end_x - 1, area.end_y - 1);
-        let can_read = |x: isize, y: isize| {
-            let outer_x = if x < area.x as isize { 0 } else if x > last_x as isize { 1 } else { 2 };
-            let outer_y = if y < area.y as isize { 0 } else if y > last_y as isize { 1 } else { 2 };
-            match (outer_x, outer_y) {
-                (2, 2) => true,
-                (_, 2) => sides[outer_x],
-                (2, _) => sides[2 + outer_y],
-                _ => corners[outer_y * 2 + outer_x],
-            }
-        };
+        // From which column to which one all neighbours exist, in lines that are not at the upper or lower border
+        let start = area.x + (dx != 0 && !sides[0]) as usize;
+        let end = area.end_x - (dx != 0 && !sides[1]) as usize;
         let distance = dy * w as isize + dx;
         for y in area.y..area.end_y {
-            // The samples at the border are checked one by one, all between them in the same way.
+            let base = y * w;
+            let line = &mut out[(y - area.y) * w..][area.x..area.end_x];
+            let mut filter = |start: usize, end: usize| {
+                if start >= end {
+                    return;
+                }
+                let samples = &plane[base + start..base + end];
+                let before = &plane[((base + start) as isize + distance) as usize..][..samples.len()];
+                let after = &plane[((base + start) as isize - distance) as usize..][..samples.len()];
+                edge_line(&mut line[start - area.x..end - area.x], samples, before, after, offsets, max);
+            };
+            if dy == 0 || (y > area.y && y < last_y) {
+                filter(start, end);
+                continue;
+            }
+            // Here a different CTU can be needed for the first and last sample than for all between them.
+            let can_read = |x: isize, y: isize| {
+                let outer_x = if x < area.x as isize { 0 } else if x > last_x as isize { 1 } else { 2 };
+                let outer_y = if y < area.y as isize { 0 } else if y > last_y as isize { 1 } else { 2 };
+                match (outer_x, outer_y) {
+                    (2, 2) => true,
+                    (_, 2) => sides[outer_x],
+                    (2, _) => sides[2 + outer_y],
+                    _ => corners[outer_y * 2 + outer_x],
+                }
+            };
             let is_free = |x: usize| {
                 can_read(x as isize + dx, y as isize + dy) && can_read(x as isize - dx, y as isize - dy)
             };
-            let mut start = area.x;
-            let mut end = area.end_x;
-            let line = (y - area.y) * w;
-            let base = y * w;
-            if end - start > 2 {
-                let mut single = |x: usize| {
-                    if is_free(x) {
-                        let at = (base + x) as isize;
-                        let sample = plane[base + x];
-                        out[line + x] = apply(sample, plane[(at + distance) as usize], plane[(at - distance) as usize], offsets, max);
-                    }
-                };
-                single(start);
-                single(end - 1);
-                start += 1;
-                end -= 1;
+            if last_x - area.x < 2 {
+                (area.x..area.end_x).filter(|&x| is_free(x)).for_each(|x| filter(x, x + 1));
+            } else {
+                let is_inner_free = is_free(area.x + 1);
+                let start = if is_free(area.x) && is_inner_free { area.x } else { area.x + 1 };
+                let end = if is_free(last_x) && is_inner_free { area.end_x } else { last_x };
+                if is_inner_free {
+                    filter(start, end);
+                } else {
+                    [area.x, last_x].into_iter().filter(|&x| is_free(x)).for_each(|x| filter(x, x + 1));
+                }
             }
-            if !is_free(start) {
-                continue;
-            }
-            let samples = &plane[base + start..base + end];
-            let before = &plane[((base + start) as isize + distance) as usize..][..samples.len()];
-            let after = &plane[((base + start) as isize - distance) as usize..][..samples.len()];
-            edge_line(&mut out[line + start..line + end], samples, before, after, offsets, max);
         }
     }
 

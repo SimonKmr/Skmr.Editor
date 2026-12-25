@@ -109,7 +109,7 @@ fn columns<const HALF: usize, const LANES: usize>(coeffs: &Coeffs, middle: &mut 
         for y in 0..HALF {
             let mut sums = [[0i32; LANES]; 2];
             for (k, line) in coeffs.values.chunks_exact(size).take(coeffs.rows).enumerate() {
-                let factor = MATRIX[k * step & 31][y];
+                let factor = MATRIX[(k * step) & 31][y];
                 let line: &[i16; LANES] = line[x..x + LANES].try_into().unwrap();
                 let sum = &mut sums[k & 1];
                 for i in 0..LANES {
@@ -140,7 +140,7 @@ fn lines<const HALF: usize>(middle: &Middle, columns: usize, plane: &mut [u16], 
     for (line, out) in middle.chunks_exact(size).zip(plane.chunks_mut(stride)).take(size) {
         let (mut even, mut odd) = ([round; HALF], [0i32; HALF]);
         for (k, pair) in line[..columns.min(size)].chunks_exact(2).enumerate() {
-            let factors: [&[i16; HALF]; 2] = [0, 1].map(|i| MATRIX[(2 * k + i) * step & 31][..HALF].try_into().unwrap());
+            let factors: [&[i16; HALF]; 2] = [0, 1].map(|i| MATRIX[((2 * k + i) * step) & 31][..HALF].try_into().unwrap());
             for i in 0..HALF {
                 even[i] += factors[0][i] as i32 * pair[0] as i32;
             }

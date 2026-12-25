@@ -221,7 +221,7 @@ impl SliceDecoder<'_> {
             let coeffs = transform::Coeffs { values: &self.coeffs, log2, columns, rows };
             transform::dct(&coeffs, &mut self.middle, plane, stride, bit_depth);
             for line in self.coeffs.chunks_exact_mut(size).take(rows) {
-                line[..columns].fill(0);
+                line[..columns].chunks_exact_mut(4).for_each(|part| part.fill(0));
             }
         }
     }
