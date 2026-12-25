@@ -136,7 +136,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             if (passage.Entry?.Contents.TryGetValue(column.Id, out var content) == true) return content.Kind == PlanContentKind.Nothing ? [] : [content];
             isAutomatic = true;
             // The other columns are only for special things
-            if (Columns.First(x => x.Kind == column.Kind) != column) return [];
+            if (Columns.FirstOrDefault(x => x.Kind == column.Kind)?.Id != column.Id) return [];
             if (column.Kind == PlanColumnKind.Graphic)
             {
                 return [.. from item in passage.Items.OfType<GraphicItem>()
@@ -203,7 +203,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 
         public void RemoveColumn(PlanColumn column)
         {
-            if (!Plan.Columns.Remove(column)) return;
+            if (Plan.Columns.RemoveAll(x => x.Id == column.Id) == 0) return;
             foreach (var entry in Plan.Entries.ToArray())
             {
                 entry.Contents.Remove(column.Id);
@@ -214,16 +214,18 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 
         public void RenameColumn(PlanColumn column, string name)
         {
-            if (name.Trim() is not { Length: > 0 } trimmed || trimmed == column.Name || !Columns.Contains(column)) return;
-            column.Name = trimmed;
+            // Undo creates the columns again
+            if (name.Trim() is not { Length: > 0 } trimmed || Columns.FirstOrDefault(x => x.Id == column.Id) is not { } current || trimmed == current.Name) return;
+            current.Name = trimmed;
             Complete(true);
         }
 
         /// <summary>Columns at the left side cover the other ones.</summary>
         public void MoveColumn(PlanColumn column, int offset)
         {
-            var index = Plan.Columns.IndexOf(column);
+            var index = Plan.Columns.FindIndex(x => x.Id == column.Id);
             if (index < 0 || index + offset < 0 || index + offset >= Plan.Columns.Count) return;
+            column = Plan.Columns[index];
             Plan.Columns.RemoveAt(index);
             Plan.Columns.Insert(index + offset, column);
             Complete(true);
@@ -283,6 +285,24 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         /// <summary>The video that the selected clip shows, null if it is something else</summary>
         public VideoViewModel? SelectedVideo => selectedClip?.Element is Video video ? videos.Videos.FirstOrDefault(x => FilesViewModel.PathComparer.Equals(x.Path, video.VideoPath)) : null;
 
+        /// <summary>The clip shows the webcam of the take</summary>
+        public bool IsWebcam(Layer clip) => places.TryGetValue(clip, out var place) && place is { Column: not null, IsChosen: true } && place.Passage < Passages.Count
+            && GetContents(Passages[place.Passage], place.Column, out _) is [{ Kind: PlanContentKind.Webcam }];
+
+        /// <summary>
+        /// Another part of the video can be chosen for the selected clip. Not for the webcam, which has to fit to the voice,
+        /// and not for clips that only follow the first one of their passage.
+        /// </summary>
+        public bool CanChoosePart
+        {
+            get
+            {
+                if (SelectedVideo is null || !places.TryGetValue(selectedClip!, out var place) || place.Column is null || place.Passage >= Passages.Count) return false;
+                if (FindClips(place.Passage, place.Column).First() != selectedClip) return false;
+                return GetContents(Passages[place.Passage], place.Column, out _) is [] or [{ Kind: PlanContentKind.File }];
+            }
+        }
+
         #endregion
 
         #region Example
@@ -306,11 +326,15 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             double? GetKnownLength(string path) => lengths.TryGetValue(path, out var length) ? length : lengths[path] = GetLength(path);
             string[] Find(FileKind kind) => [.. files.ProjectFiles.Where(x => x.Kind == kind && IsUsed(x.Path)).Select(x => x.Path)];
             // The ones whose length is not known yet follow later
-            var footage = Find(FileKind.Video).Where(x => GetKnownLength(x) is > 0).Select(x => new FootageVideo(x, GetShots(x))).ToArray();
+            var footage = Find(FileKind.Video).Where(x => GetKnownLength(x) >= FootageVideo.MinimumLength).Select(x => new FootageVideo(x, GetShots(x))).ToArray();
             var music = Find(FileKind.Audio);
             foreach (var path in music) GetKnownLength(path);
-            return new(Passages, (passage, column) => GetContents(passage, Columns.First(x => x.Id == column.Id), out _), GetKnownLength, footage, music, IsUsed(PlanMaterial.Voice));
+            return new(Passages, GetExampleContents, GetKnownLength, footage, music, IsUsed(PlanMaterial.Voice));
         }
+
+        // Gaps must not be filled where the user wants to have nothing
+        private IReadOnlyList<PlanContent> GetExampleContents(PlanPassage passage, PlanColumn column)
+            => GetContents(passage, column, out var isAutomatic) is var contents && contents.Count == 0 && !isAutomatic ? [new(PlanContentKind.Nothing)] : contents;
 
         private void UpdateExample()
         {

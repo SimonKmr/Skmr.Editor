@@ -69,16 +69,17 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 
         internal static AnalysisTrack[] CreateTracks(VideoAnalysis analysis) => analysis.Data.Select(x => new AnalysisTrack(x, analysis.GetValues(x))).ToArray();
 
-        /// <returns>Index of the analyzed picture that is visible at the playhead, -1 if there is none</returns>
-        public int GetFrameIndex()
+        /// <returns>Index of the analyzed picture that is visible there, -1 if there is none</returns>
+        public int GetFrameIndex(int position)
         {
+            var time = TimeSpan.FromSeconds(position / (double)PositionsPerSecond);
             if (Analysis is null) return -1;
             var (low, high) = (0, Analysis.Frames.Count);
             while (low < high)
             {
                 var middle = (low + high) / 2;
                 // The first picture can be slightly late
-                if (Analysis.Frames[middle].Time <= Time + TimeSpan.FromMilliseconds(1)) low = middle + 1;
+                if (Analysis.Frames[middle].Time <= time + TimeSpan.FromMilliseconds(1)) low = middle + 1;
                 else high = middle;
             }
             return Math.Max(0, low - 1) is var index && index < Analysis.Frames.Count ? index : -1;

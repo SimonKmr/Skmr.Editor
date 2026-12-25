@@ -34,7 +34,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Director
         private readonly Border picture;
         private readonly Rectangle dashes = new() { Stroke = Palette.DimText, StrokeThickness = 1, StrokeDashArray = [4, 3], RadiusX = 3, RadiusY = 3, Opacity = 0.6 };
 
-        private bool IsSelected => vm.SelectedPassage?.Number == passage.Number && vm.SelectedColumn == column;
+        private bool IsSelected => vm.SelectedPassage?.Number == passage.Number && vm.SelectedColumn?.Id == column.Id;
 
         /// <param name="isCard">The text is below the picture</param>
         public PlanCell(MainViewModel main, PlanPassage passage, PlanColumn column, bool isCard)
@@ -141,16 +141,19 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Director
         {
             var flyout = new ChooserFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft };
             var isChosen = false;
+            var current = vm.GetContents(passage, column, out var isAutomatic) is [{ Kind: PlanContentKind.Graphic } graphic] ? graphic : null;
+            var box = new TextBox { Text = current?.Text, FontSize = 12, AcceptsReturn = true, MaxHeight = 80, Watermark = "Text of the motion graphic", Margin = new(8, 0, 8, 6) };
             var explorer = new ContentExplorer(main, passage, column, content =>
             {
                 isChosen = true;
                 flyout.Complete();
+                // The text belongs to the passage, not to the template
+                if (current is not null && content?.Kind == PlanContentKind.Graphic && (!isAutomatic || box.Text != current.Text)) content = content with { Text = box.Text ?? "" };
                 vm.SetContent(passage, column, content);
-            });
+            }, flyout.Complete);
             var content = new DockPanel { Width = 366, Height = 400 };
-            if (vm.GetContents(passage, column, out _) is [{ Kind: PlanContentKind.Graphic } graphic])
+            if (current is not null)
             {
-                var box = new TextBox { Text = graphic.Text, FontSize = 12, AcceptsReturn = true, MaxHeight = 80, Watermark = "Text of the motion graphic", Margin = new(8, 0, 8, 6) };
                 DockPanel.SetDock(box, Dock.Top);
                 content.Children.Add(box);
                 box.KeyDown += (_, e) =>
@@ -163,7 +166,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Director
                 flyout.Closed += (_, _) =>
                 {
                     // Something else could have been chosen
-                    if (!isChosen && box.Text != graphic.Text) vm.SetContent(passage, column, graphic with { Text = box.Text ?? "" });
+                    if (!isChosen && box.Text != current.Text) vm.SetContent(passage, column, current with { Text = box.Text ?? "" });
                 };
             }
             content.Children.Add(new ExplorerView(explorer, ExplorerLayout.Tiles));

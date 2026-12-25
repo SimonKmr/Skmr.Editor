@@ -17,6 +17,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Director
         private readonly MainViewModel vm;
         private readonly PlanContent? selected;
         private readonly Action<PlanContent?> choose;
+        private readonly Action close;
 
         public string Title => "Show during this passage";
         public IReadOnlyList<ExplorerCategory> Categories { get; } = [ExplorerCategories.MotionGraphics, ExplorerCategories.Videos, ExplorerCategories.Pictures];
@@ -30,8 +31,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Director
         public event Action? DetailsChanged;
 
         /// <param name="choose">Receives null for the content that comes from the script</param>
-        public ContentExplorer(MainViewModel vm, PlanPassage passage, PlanColumn column, Action<PlanContent?> choose)
+        /// <param name="close">Nothing else was chosen</param>
+        public ContentExplorer(MainViewModel vm, PlanPassage passage, PlanColumn column, Action<PlanContent?> choose, Action close)
         {
+            this.close = close;
             this.vm = vm;
             this.choose = choose;
             var director = vm.Director;
@@ -65,8 +68,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Director
 
         public void Select(IExplorerItem item) => choose(((ContentItem)item).Content);
 
-        // Nothing changes, but the list has to close
-        public void SelectAgain(IExplorerItem item) => choose(selected);
+        public void SelectAgain(IExplorerItem item) => close();
 
         private record Section(string Name, IReadOnlyList<IExplorerItem> Items) : IExplorerSection;
 

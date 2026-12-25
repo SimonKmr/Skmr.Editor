@@ -83,7 +83,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Director
                 source.IsVisible = selected is not null;
                 hint.IsVisible = selected is null;
                 analyze.IsVisible = selected is { Analysis: null, State: AnalysisState.None, Info: not null };
-                sourceDetails.Text = selected is null ? "" : $"of the selected clip: {Path.GetFileName(selected.Path)}{(selected.State == AnalysisState.None && selected.AnalysisError is null ? "" : ", " + VideoTexts.GetState(selected))}";
+                sourceDetails.Text = selected is null ? "" : $"of the selected clip: {Path.GetFileName(selected.Path)}{(selected.State == AnalysisState.None && selected.AnalysisError is null ? "" : ", " + VideoTexts.GetState(selected))}{(vm.CanChoosePart ? "" : vm.SelectedClip is { } clip && vm.IsWebcam(clip) ? ", which has to fit to the voice" : ", the first clip of a passage decides where it begins")}";
             }
             vm.ExampleChanged += () =>
             {

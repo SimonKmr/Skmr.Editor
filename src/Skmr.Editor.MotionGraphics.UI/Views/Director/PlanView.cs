@@ -23,6 +23,11 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Director
     /// <summary>The passages of the script, and what every column shows during them</summary>
     internal class PlanView : UserControl
     {
+        // With its number and the space at the right side
+        private const double MinimumSpeechWidth = 330;
+        private const double MinimumColumnWidth = 150;
+        private const double MinimumCardsWidth = 290;
+
         private readonly MainViewModel main;
         private readonly DirectorViewModel vm;
         private readonly Panel content = new();
@@ -49,6 +54,20 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Director
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new(16),
             };
+            var plan = new Grid
+            {
+                RowDefinitions = new RowDefinitions("Auto,*"),
+                Children =
+                {
+                    header.Row(0),
+                    new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = content }.Row(1),
+                },
+            };
+            // Otherwise the pictures of many columns would be cut off
+            var scroll = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = plan };
+            void Resize() => plan.Width = Math.Max(scroll.Bounds.Width, isCards ? MinimumCardsWidth : MinimumSpeechWidth + vm.Columns.Count * MinimumColumnWidth);
+            scroll.SizeChanged += (_, _) => Resize();
+
             Button list = null!, cards = null!;
             list = Palette.CreateButton("List", "One passage below the other", () => SetCards(false));
             cards = Palette.CreateButton("Cards", "The passages as large pictures", () => SetCards(true));
@@ -66,7 +85,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Director
             Background = Palette.Track;
             Content = new Grid
             {
-                RowDefinitions = new RowDefinitions("42,Auto,*"),
+                RowDefinitions = new RowDefinitions("42,*"),
                 Children =
                 {
                     new Grid
@@ -81,9 +100,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Director
                             new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new(12, 0) }.With(list, cards).Col(3),
                         },
                     }.Row(0),
-                    header.Row(1),
-                    empty.Row(2),
-                    new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = content }.Row(2),
+                    empty.Row(1),
+                    scroll.Row(1),
                 },
             };
 
@@ -103,6 +121,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Director
             void Update()
             {
                 empty.IsVisible = vm.Passages.Count == 0;
+                Resize();
                 header.IsVisible = !empty.IsVisible;
                 if (empty.IsVisible) length.Text = "";
                 // Otherwise the list below a cell would lose its place, for example while a slider is dragged
@@ -134,6 +153,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Director
 
         private ColumnDefinitions CreateColumns() => new("28,2*," + string.Concat(vm.Columns.Select(_ => "*,")) + "70");
 
+        // The cards do not have columns, therefore their names only stand next to each other
+        private ColumnDefinitions CreateHeaderColumns() => isCards ? new("0,Auto," + string.Concat(vm.Columns.Select(_ => "Auto,")) + "*") : CreateColumns();
+
         private void Create()
         {
             updates.Clear();
@@ -150,7 +172,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Director
 
         private Grid CreateHeader()
         {
-            var grid = new Grid { ColumnDefinitions = CreateColumns() };
+            var grid = new Grid { ColumnDefinitions = CreateHeaderColumns(), ColumnSpacing = isCards ? 8 : 0 };
             grid.Children.Add(new TextBlock { Text = isCards ? "Columns" : "Speech", FontSize = 12, Foreground = Palette.DimText, VerticalAlignment = VerticalAlignment.Center }.Col(1));
             for (int i = 0; i < vm.Columns.Count; i++) grid.Children.Add(CreateColumnButton(vm.Columns[i]).Col(i + 2));
 
@@ -214,7 +236,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Director
 
         private Border CreateRow(PlanPassage passage)
         {
-            var speech = new StackPanel { Spacing = 5, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 16, 0) }.With(
+            var speech = new StackPanel { Spacing = 5, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 16, 0), ClipToBounds = true }.With(
                 new TextBlock { Text = passage.Text, FontSize = 13, Foreground = Palette.Text, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis },
                 CreateSpeech(passage));
             var grid = new Grid

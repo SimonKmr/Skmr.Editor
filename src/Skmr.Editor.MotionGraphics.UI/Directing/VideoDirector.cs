@@ -9,7 +9,7 @@ using System.Linq;
 namespace Skmr.Editor.MotionGraphics.UI.Directing
 {
     /// <summary>Everything besides the project that is needed to create a video</summary>
-    /// <param name="GetContents">What a column shows during a passage, one after the other</param>
+    /// <param name="GetContents">What a column shows during a passage, one after the other. Gaps are filled if it is empty, but not with <see cref="PlanContentKind.Nothing"/>.</param>
     /// <param name="GetLength">Of a video or sound in seconds, null if it can not be used or is not known yet</param>
     /// <param name="Videos">Fill the gaps</param>
     /// <param name="Music">Paths of the sounds, they are played one after the other</param>
@@ -87,7 +87,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Directing
                 video.Tracks.Add(track);
                 for (int i = 0; i < input.Passages.Count; i++) AddContents(track, column, i);
                 // The other ones would hide what is below them
-                if (settings.FillsGaps && column == columns.LastOrDefault(x => x.Kind == PlanColumnKind.Picture)) FillGaps(track, column);
+                if (settings.FillsGaps && input.Passages.Count > 0 && column == columns.LastOrDefault(x => x.Kind == PlanColumnKind.Picture)) FillGaps(track, column);
             }
             AddVoice();
             AddMusic();
@@ -162,56 +162,83 @@ namespace Skmr.Editor.MotionGraphics.UI.Directing
             return clip;
         }
 
+        /// <summary>A part of a track that can not be filled</summary>
+        /// <param name="Clip">null if nothing has to be there</param>
+        private record Occupied(int Start, int End, Layer? Clip);
+
         private void FillGaps(VideoTrack track, PlanColumn column)
         {
             var footage = new Footage(input.Videos);
-            var clips = video.GetClips(track).OrderBy(x => x.Start).ToArray();
-            for (int i = 0; i <= clips.Length; i++)
+            var occupied = video.GetClips(track).Select(x => new Occupied(x.Start, x.End, x))
+                .Concat(input.Passages.Select((x, i) => (Contents: input.GetContents(x, column), Index: i))
+                    .Where(x => x.Contents is [{ Kind: PlanContentKind.Nothing }]).Select(x => new Occupied(borders[x.Index], borders[x.Index + 1], null)))
+                .OrderBy(x => x.Start).ToArray();
+            for (int i = 0; i <= occupied.Length; i++)
             {
-                var previous = i > 0 ? clips[i - 1] : null;
-                var next = i < clips.Length ? clips[i] : null;
-                if (previous?.Element is Video used) footage.Use(used.VideoPath, used.VideoStart + ToSeconds(previous.End - previous.Start));
+                var previous = i > 0 ? occupied[i - 1] : null;
+                var next = i < occupied.Length ? occupied[i] : null;
+                if (previous?.Clip?.Element is Video used) footage.Use(used.VideoPath, used.VideoStart + ToSeconds(previous.End - previous.Start));
                 FillGap(track, column, footage, previous, next);
             }
         }
 
-        private void FillGap(VideoTrack track, PlanColumn column, Footage footage, Layer? previous, Layer? next)
+        private void FillGap(VideoTrack track, PlanColumn column, Footage footage, Occupied? previous, Occupied? next)
         {
-            var start = previous?.End ?? 0;
+            // The clip can already be longer because of the gap before it
+            var start = previous?.Clip?.End ?? previous?.End ?? 0;
             var end = next?.Start ?? borders[^1];
             var minimum = ToFrames(FootageVideo.MinimumLength);
             if (end - start < minimum)
             {
-                CloseGap(previous, next, end - start);
-                return;
+                var missing = CloseGap(previous?.Clip, next?.Clip, end - start);
+                // Makes room for something that is long enough
+                if (missing <= 0 || previous?.Clip is not Layer clip || input.Videos.Count == 0) return;
+                end = clip.End + missing;
+                if (end - minimum - clip.Start < minimum) return;
+                start = clip.End = end - minimum;
             }
 
-            // The picture changes together with the passage, if both parts are long enough
-            var cuts = borders.Where(x => x - start >= minimum && end - x >= minimum).Append(end).ToArray();
-            foreach (var cut in cuts)
+            // The picture changes together with the passage, if all parts are long enough
+            foreach (var cut in borders.Append(end))
             {
+                if (cut != end && (cut - start < minimum || end - cut < minimum)) continue;
                 while (start < cut)
                 {
                     // All of them have the same length, otherwise the last one could be very short
-                    var count = (int)Math.Ceiling((cut - start) / (settings.LongestShot * project.Fps));
-                    var wanted = (int)Math.Ceiling((cut - start) / (double)count);
+                    var rest = cut - start;
+                    var count = Math.Clamp((int)Math.Ceiling(rest / (settings.LongestShot * project.Fps)), 1, Math.Max(1, rest / minimum));
+                    var wanted = (int)Math.Ceiling(rest / (double)count);
                     if (footage.Next(ToSeconds(wanted)) is not var (path, shot)) return;
+                    var source = input.GetLength(path) ?? shot.End;
+                    var sourceStart = shot.Start;
                     var length = Math.Clamp(ToFrames(shot.Length), 1, wanted);
+                    if (rest - length is > 0 and var missing && missing < minimum)
+                    {
+                        // Only the end of the part does not fit then, the next one would be a flash otherwise
+                        if (rest - minimum >= minimum) length = rest - minimum;
+                        else
+                        {
+                            length = rest;
+                            // Begins earlier if the file ends before
+                            sourceStart = Math.Clamp(source - ToSeconds(rest + 1), 0, sourceStart);
+                        }
+                    }
                     var passage = Math.Max(0, Array.FindLastIndex(borders, borders.Length - 2, x => x <= start));
-                    if (AddVideo(track, path, shot.Start, start, start + length, shot.End + 1, new(passage, column, false)) is not Layer clip) return;
+                    if (AddVideo(track, path, sourceStart, start, start + length, source, new(passage, column, false)) is not Layer clip) return;
                     start = clip.End;
                 }
             }
         }
 
-        // Nothing new for a moment, the clips beside it become longer if their files are
-        private void CloseGap(Layer? previous, Layer? next, int length)
+        /// <summary>Nothing new for a moment, the clips beside it become longer if their files are.</summary>
+        /// <returns>The length that is still empty</returns>
+        private int CloseGap(Layer? previous, Layer? next, int length)
         {
-            if (length <= 0) return;
+            if (length <= 0) return 0;
             if (previous?.Element is Image)
             {
                 previous.End += length;
-                return;
+                return 0;
             }
             if (previous?.Element is Video video && GetLength(video.VideoPath) is double source)
             {
@@ -219,12 +246,19 @@ namespace Skmr.Editor.MotionGraphics.UI.Directing
                 previous.End += added;
                 length -= added;
             }
+            if (next?.Element is Image)
+            {
+                next.Start -= length;
+                return 0;
+            }
             if (length > 0 && next?.Element is Video later)
             {
                 var added = Math.Min(length, (int)Math.Floor(later.VideoStart * project.Fps));
                 next.Start -= added;
                 later.VideoStart = Math.Max(0, later.VideoStart - (float)ToSeconds(added));
+                length -= added;
             }
+            return length;
         }
 
         private double? GetLength(string path) => input.Passages.FirstOrDefault(x => x.Take?.Video == path)?.Take!.Length ?? input.GetLength(path);

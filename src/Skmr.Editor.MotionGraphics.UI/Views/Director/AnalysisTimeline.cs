@@ -47,11 +47,11 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Director
             vm.ExampleChanged += () => Update(TimelineChange.Content);
             vm.Example.Changed += change =>
             {
-                if (change == Change.Frame && shown is not null) UpdatePosition(TimelineChange.Position);
+                if (change == Change.Frame && shown is not null) Changed?.Invoke(TimelineChange.Position);
             };
             main.Videos.VideoChanged += video =>
             {
-                if (video == shown) Update(TimelineChange.Content);
+                if (vm.IsActive && video == shown) Update(TimelineChange.Content);
             };
         }
 
@@ -66,19 +66,12 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Director
                 var rows = new List<ITimelineRow>();
                 if (video is not null)
                 {
-                    foreach (var track in tracks) rows.Add(new GraphRow(video, track));
+                    foreach (var track in tracks) rows.Add(new GraphRow(video, track, () => Position));
                     rows.Add(new ShotRow(vm, video));
                 }
                 Rows = rows;
                 change |= TimelineChange.Rows;
             }
-            UpdatePosition(change);
-        }
-
-        // The curves show their value there
-        private void UpdatePosition(TimelineChange change)
-        {
-            if (shown is not null) shown.Position = Position;
             Changed?.Invoke(change);
         }
 
@@ -86,13 +79,13 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Director
         public string Format(int position) => Clip is null ? "" : TimeSpan.FromSeconds(position / (double)PositionsPerSecond).ToString(@"hh\:mm\:ss\.f");
         public string FormatPart(int position) => $".{position}";
 
-        public StandardCursorType? GetCursor(TimelinePointer pointer) => IsInRange(pointer) ? StandardCursorType.SizeWestEast : null;
+        public StandardCursorType? GetCursor(TimelinePointer pointer) => vm.CanChoosePart && IsInRange(pointer) ? StandardCursorType.SizeWestEast : null;
 
         private bool IsInRange(TimelinePointer pointer) => Range is var (start, end) && pointer.Scale.ToFrame(pointer.Point.X) is var position && position >= start && position <= end;
 
         public ITimelineDrag? Press(TimelinePointer pointer)
         {
-            if (Range is not var (start, end) || Clip is not { Element: Video video } clip || vm.GetPlace(clip) is not { Column: { } column } place) return null;
+            if (!vm.CanChoosePart || Range is not var (start, end) || Clip is not { Element: Video video } clip || vm.GetPlace(clip) is not { Column: { } column } place) return null;
             var position = pointer.Scale.ToFrame(pointer.Point.X);
             // Somewhere else the part jumps there first
             var offset = IsInRange(pointer) ? position - start : (end - start) / 2;

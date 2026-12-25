@@ -11,7 +11,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Directing
         public double Length => End - Start;
     }
 
-    /// <summary>A video that can be used to fill gaps</summary>
+    /// <summary>A video that can be used to fill gaps, at least as long as <see cref="MinimumLength"/></summary>
     /// <param name="Shots">Its usable parts, in their order</param>
     public record FootageVideo(string Path, IReadOnlyList<Shot> Shots)
     {
@@ -89,7 +89,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Directing
         {
             // Whole ones are better, but a short one is better than nothing
             var shots = video.Shots.Where(x => x.End > position).Select(x => x with { Start = Math.Max(x.Start, position) }).ToArray();
-            var shot = shots.FirstOrDefault(x => x.Length >= length) ?? shots.Where(x => x.Length >= Math.Min(FootageVideo.MinimumLength, video.Shots.Max(y => y.Length))).MaxBy(x => x.Length);
+            var shot = shots.FirstOrDefault(x => x.Length >= length) ?? shots.Where(x => x.Length >= FootageVideo.MinimumLength).MaxBy(x => x.Length);
             return shot is null ? null : shot with { End = Math.Min(shot.End, shot.Start + length) };
         }
     }
