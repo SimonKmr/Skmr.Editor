@@ -40,7 +40,7 @@ const PPS: u8 = 8;
 type Unit<'a> = Vec<&'a [u8]>;
 
 fn read(name: &str) -> Vec<u8> {
-    std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/data/{name}.h264"))).unwrap()
+    std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../../tests/Codex/h264/data/{name}.h264"))).unwrap()
 }
 
 fn kind(nal: &[u8]) -> u8 {

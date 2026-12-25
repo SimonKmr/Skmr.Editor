@@ -25,7 +25,7 @@ const STREAMS: &[(&str, usize, u64)] = &[
 ];
 
 fn read(name: &str) -> Vec<u8> {
-    std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/data/{name}.h265"))).unwrap()
+    std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../../tests/Codex/hevc/data/{name}.h265"))).unwrap()
 }
 
 fn starts(stream: &[u8]) -> Vec<usize> {

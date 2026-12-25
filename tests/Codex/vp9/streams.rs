@@ -19,7 +19,7 @@ const STREAMS: &[(&str, usize, u64)] = &[
 ];
 
 fn load(name: &str) -> Vec<Vec<u8>> {
-    let path = format!("{}/tests/data/{name}.ivf", env!("CARGO_MANIFEST_DIR"));
+    let path = format!("{}/../../../tests/Codex/vp9/data/{name}.ivf", env!("CARGO_MANIFEST_DIR"));
     let data = std::fs::read(path).unwrap();
     let mut rest = &data[32..];
     let mut packets = Vec::new();

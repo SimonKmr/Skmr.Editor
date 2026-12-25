@@ -4,5 +4,12 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[lib]
+path = "lib.rs"
+
+[[test]]
+name = "streams"
+path = "../../../tests/Codex/vp9/streams.rs"
+
 [dependencies]
 codex-common = { path = "../common" }

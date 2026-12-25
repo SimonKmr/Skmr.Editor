@@ -14,7 +14,9 @@ Video codecs in Rust, without other libraries: H.264 (AVC), H.265 (HEVC), VP8 an
 cargo test --release
 ```
 
-The editor uses `src/Skmr.Editor.Engine/Dlls/codex.dll`. After a change it has to be created again, on Windows or on Linux with MinGW:
+Tests with whole videos are in `tests/Codex`, tests of internal functions are next to them in the source. Visual Studio shows the files with `Codex.csproj`, which does not build anything.
+
+The editor uses `Skmr.Editor.Engine/Dlls/codex.dll`. After a change it has to be created again, on Windows or on Linux with MinGW:
 
 ```
 cargo build --profile library -p codex-library --target x86_64-pc-windows-gnu

@@ -3,3 +3,6 @@ name = "codex-common"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+
+[lib]
+path = "lib.rs"
