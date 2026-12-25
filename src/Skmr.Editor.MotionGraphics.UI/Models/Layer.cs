@@ -12,12 +12,21 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
     /// </summary>
     public class Layer : IElement
     {
+        private const int PreparedFrames = 30;
+        private const int ReleasedFrames = 60;
+
         public string Type { get; }
         public string Name { get; set; }
         public IElement Element { get; }
         public IReadOnlyList<PropertyModel> Properties { get; }
 
         public bool IsVisible { get; set; } = true;
+
+        /// <summary>Only used in the video</summary>
+        public VideoTrack? Track { get; set; }
+
+        /// <summary>Neither the layer nor its track is hidden</summary>
+        public bool IsShown => IsVisible && Track?.IsVisible != false;
 
         /// <summary>First visible frame</summary>
         public int Start { get; set; }
@@ -45,7 +54,13 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
 
         public void DrawOn(int frame, SKCanvas canvas)
         {
-            if (IsVisible && frame >= Start && frame < End) Element.DrawOn(frame, canvas);
+            if (IsShown && frame >= Start && frame < End) Element.DrawOn(frame, canvas);
+            else if (Element is ITimedElement timed)
+            {
+                // Opened shortly before, so that there is no gap after the previous clip. The others would only take memory.
+                if (IsShown && frame < Start && frame >= Start - PreparedFrames) timed.Prepare(Start);
+                else if (!IsShown || frame < Start - ReleasedFrames || frame > End + ReleasedFrames) timed.Release();
+            }
         }
 
         private static IEnumerable<PropertyModel> CreateProperties(IElement element)

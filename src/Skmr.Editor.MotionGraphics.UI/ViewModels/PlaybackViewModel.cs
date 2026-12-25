@@ -53,7 +53,8 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             document.Restored += old =>
             {
                 // Otherwise the event for another composition follows
-                if ((old.Current == old.Main) == (document.Project.Current == document.Project.Main)) shown = document.Project.Current;
+                var isSame = old.Current == old.Main || document.Project.FindTemplate(old.Current.Name) is not null || old.Templates.Count == document.Project.Templates.Count;
+                if (isSame) shown = document.Project.Current;
             };
             document.CompositionOpened += () =>
             {

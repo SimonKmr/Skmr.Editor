@@ -5,7 +5,7 @@ using System.Linq;
 namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 {
     /// <summary>The parts of the editor that can be opened with the menu at the left side, or with Ctrl and their number</summary>
-    public enum Area { Workspaces, Files, MotionGraphics, Export }
+    public enum Area { Workspaces, Files, MotionGraphics, NonlinearEditor, Export }
 
     /// <summary>
     /// Connects the parts of the editor. Each of them has its own view model, this one only knows which area is open.
@@ -34,6 +34,9 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 
         public event Action? OpenAreaChanged;
 
+        // It stays the same while the area is closed
+        private bool showsGraphics = true;
+
         public MainViewModel()
         {
             Document = new();
@@ -53,8 +56,17 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             // Last, so that all others already know the restored project
             Document.Restored += old =>
             {
-                if (OpenArea is Area.MotionGraphics or null) Compositions.ShowRestored(old);
+                // Otherwise nothing would seem to happen
+                if (!IsCompositionVisible || OpenArea == Area.Export || Compositions.FindRestored(old) is not Composition changed || changed == Compositions.Current) return;
+                if (Compositions.IsVideo == (changed == Document.Project.Main)) Compositions.Open(changed);
+                else if (Compositions.IsVideo) EditTemplate(changed, null);
+                else Open(Area.NonlinearEditor);
             };
+            Document.Opened += () =>
+            {
+                if (showsGraphics) Compositions.OpenFirst();
+            };
+            Compositions.Continue();
         }
 
         public void Open(Area? area)
@@ -63,6 +75,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             OpenArea = area;
 
             // Only the area for motion graphics shows them, everywhere else the project means the video
+            if (area is not null) showsGraphics = area == Area.MotionGraphics;
             if (area == Area.MotionGraphics) Compositions.Continue();
             else if (area is not null) Compositions.Interrupt();
             if (!IsCompositionVisible && Playback.IsPlaying) Playback.TogglePlaying();
@@ -74,7 +87,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public void Toggle(Area area) => Open(OpenArea == area ? null : area);
 
         /// <summary>Edits a template. It is shown with the content of a block, but the changes apply to all blocks that use it.</summary>
-        public void EditTemplate(Composition template, TemplateContent content)
+        public void EditTemplate(Composition template, TemplateContent? content)
         {
             Compositions.Open(template, content);
             Open(Area.MotionGraphics);

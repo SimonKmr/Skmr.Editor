@@ -1,4 +1,5 @@
 ﻿using Skmr.Editor.MotionGraphics.Elements;
+using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 
@@ -16,6 +17,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         private readonly ConditionalWeakTable<Layer, FilledLayer> filled = [];
 
         private record FilledLayer(string Source, Layer Layer);
+
+        /// <summary>The layers that were created by <see cref="Fill"/></summary>
+        public IEnumerable<Layer> Copies => filled.Select(x => x.Value.Layer);
 
         public string Text { get; } = text;
 

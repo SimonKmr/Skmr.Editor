@@ -29,16 +29,13 @@ namespace Skmr.Editor.MotionGraphics.UI.Sound
         {
             foreach (var layer in layers)
             {
-                if (!layer.IsVisible) continue;
+                if (!layer.IsShown) continue;
                 var layerFirst = Math.Max(first, offset + layer.Start);
                 var layerEnd = Math.Min(end, offset + layer.End);
                 if (layerFirst >= layerEnd) continue;
 
-                if (layer.Element is Video { VideoPath.Length: > 0 } video)
-                {
-                    var volume = layer.AnimatedProperties.First(x => x.Name == nameof(Video.Volume));
-                    AddClip(result, project, layer, video.VideoPath, video.VideoStart, volume, offset, layerFirst, layerEnd);
-                }
+                if (layer.Element is Video { VideoPath.Length: > 0 } video) AddClip(result, project, layer, video.VideoPath, video.VideoStart, offset, layerFirst, layerEnd);
+                else if (layer.Element is Audio { AudioPath.Length: > 0 } audio) AddClip(result, project, layer, audio.AudioPath, audio.AudioStart, offset, layerFirst, layerEnd);
                 else if (layer.Element is Graphic graphic)
                 {
                     graphic.Context = graphic.Context with { Parents = parents };
@@ -49,8 +46,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Sound
             }
         }
 
-        private static void AddClip(List<AudioClip> result, Project project, Layer layer, string path, float sourceStart, AnimatedProperty volume, int offset, int first, int end)
+        private static void AddClip(List<AudioClip> result, Project project, Layer layer, string path, float sourceStart, int offset, int first, int end)
         {
+            var volume = layer.AnimatedProperties.First(x => x.Name == nameof(Video.Volume));
             var values = Enumerable.Range(first - offset, volume.IsAnimated ? end - first : 1)
                 .Select(x => (float)Math.Max(0, volume.GetValue(x)[0] / 100)).ToArray();
             if (values.All(x => x == 0)) return;

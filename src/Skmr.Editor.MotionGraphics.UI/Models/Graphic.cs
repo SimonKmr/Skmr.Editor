@@ -55,6 +55,29 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
             return source.Layers.Select(x => content.Fill(Project!, x, isCopy: true));
         }
 
+        public void Prepare(int frame)
+        {
+            var inner = frame - FirstFrame + SourceFrame;
+            foreach (var layer in GetPreparedLayers().Where(x => x.IsShown && inner >= x.Start && inner < x.End))
+            {
+                if (layer.Element is ITimedElement timed) timed.Prepare(inner);
+            }
+        }
+
+        // Only a sequence tells the layers how to open their files
+        private Layer[] GetPreparedLayers()
+        {
+            if (Source is not Composition source) return [];
+            var layers = GetLayers().ToArray();
+            Project!.CreateSequence(source, layers, Context);
+            return layers;
+        }
+
+        public void Release()
+        {
+            foreach (var timed in content.Copies.Select(x => x.Element).OfType<ITimedElement>()) timed.Release();
+        }
+
         public void DrawOn(int frame, SKCanvas canvas)
         {
             var opacity = Math.Clamp(Opacity.GetFrame(frame).value / 100, 0, 1);

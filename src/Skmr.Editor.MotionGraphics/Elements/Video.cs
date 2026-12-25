@@ -68,8 +68,7 @@ namespace Skmr.Editor.MotionGraphics.Elements
             var size = Resolution.GetFrame(frame);
             if (alpha == 0 || size.x <= 0 || size.y <= 0) return;
 
-            var time = TimeSpan.FromSeconds(VideoStart + (frame - FirstFrame) / Fps);
-            var image = GetSource()?.GetImage(time);
+            var image = GetImage(frame);
             if (image is null) return;
 
             var scale = Math.Min(size.x / image.Width, size.y / image.Height);
@@ -105,6 +104,12 @@ namespace Skmr.Editor.MotionGraphics.Elements
             };
             canvas.DrawImage(image, SKRect.Create(pos.x, pos.y, width, height), paint);
         }
+
+        private SKImage? GetImage(int frame) => GetSource()?.GetImage(TimeSpan.FromSeconds(VideoStart + (frame - FirstFrame) / Fps));
+
+        public void Prepare(int frame) => GetImage(frame);
+
+        public void Release() => CloseSource();
 
         private IVideoSource? GetSource()
         {

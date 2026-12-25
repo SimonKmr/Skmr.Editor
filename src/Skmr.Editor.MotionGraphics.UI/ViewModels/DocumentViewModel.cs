@@ -1,4 +1,5 @@
-﻿using Skmr.Editor.MotionGraphics.UI.Models;
+﻿using Skmr.Editor.MotionGraphics.Elements;
+using Skmr.Editor.MotionGraphics.UI.Models;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -50,7 +51,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public event Action? CompositionOpened;
 
         /// <summary>
-        /// The edited template was made again for another format. It has as many layers as before, the
+        /// The edited composition was adapted to another format. It has as many layers as before, the
         /// parameters are the old layers and the old length.
         /// </summary>
         public event Action<IReadOnlyList<Layer>, int>? LayersReplaced;
@@ -122,16 +123,29 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             var defaults = DefaultTemplates.Create(Project).Select(SaveContent).ToList();
             var unchanged = Project.Templates.Select(x => (Template: x, Index: defaults.IndexOf(SaveContent(x)))).Where(x => x.Index >= 0).ToArray();
 
+            var (oldWidth, oldHeight, oldFps) = (Project.Width, Project.Height, Project.Fps);
             Project.Width = Math.Clamp(width, 1, Project.MaximumSize);
             Project.Height = Math.Clamp(height, 1, Project.MaximumSize);
             Project.Fps = Math.Clamp(fps, 1, 1000);
-            Project.Length = Math.Clamp(length, 1, Project.MaximumLength);
 
-            // Layers that were visible until the end stay so
-            foreach (var layer in Project.Layers.Where(x => x.End == oldLength && x.Start < Project.Length)) layer.End = Project.Length;
+            // Everything stays at its time
+            Layer[]? oldLayers = null;
+            if (Project.Fps != oldFps)
+            {
+                foreach (var composition in Project.Compositions) composition.Retime(Project.Fps / (double)oldFps);
+                oldLayers = [.. Project.Layers];
+            }
+            if (isLengthChanged)
+            {
+                // Layers that were visible until the end stay so
+                var end = Project.Length;
+                Project.Length = Math.Clamp(length, 1, Project.MaximumLength);
+                foreach (var layer in Project.Layers.Where(x => x.End == end && x.Start < Project.Length)) layer.End = Project.Length;
+            }
+            FitClips(oldWidth, oldHeight);
+            Project.UpdateClips();
 
             // They fit to the new format, unless it is the length of the edited one that was changed
-            Layer[]? oldLayers = null;
             foreach (var (template, index) in unchanged)
             {
                 if (template == Project.Current && isLengthChanged) continue;
@@ -146,6 +160,19 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             Commit();
             if (oldLayers is not null) LayersReplaced?.Invoke(oldLayers, oldLength);
             Notify(Change.All);
+        }
+
+        // Clips that filled the picture or were in its center stay so
+        private void FitClips(int oldWidth, int oldHeight)
+        {
+            foreach (var clip in Project.Main.Layers.Where(x => x.Element is Video or Image))
+            {
+                foreach (var property in clip.AnimatedProperties.Where(x => x.Kind == ValueKind.Vector && !x.IsAnimated))
+                {
+                    if (property.Value.SequenceEqual([oldWidth, oldHeight])) property.SetValue(0, [Project.Width, Project.Height]);
+                    else if (property.Value.SequenceEqual([oldWidth / 2.0, oldHeight / 2.0])) property.SetValue(0, [Project.Width / 2.0, Project.Height / 2.0]);
+                }
+            }
         }
 
         /// <returns>Everything except of the name</returns>
@@ -200,9 +227,11 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             var template = old.Current == old.Main ? null : Project.FindTemplate(old.Current.Name);
             // Only its name was changed back
             if (template is null && old.Current != old.Main && old.Templates.Count == Project.Templates.Count) template = Project.Templates[old.Templates.IndexOf(old.Current)];
-            if (template is not null) Project.Open(template, old.Content);
+            var isRemoved = template is null && old.Current != old.Main;
+            if (isRemoved) Project.Open(Project.Templates[Math.Min(old.Templates.IndexOf(old.Current), Project.Templates.Count - 1)], null);
+            else if (template is not null) Project.Open(template, old.Content);
             Restored?.Invoke(old);
-            if (template is null && old.Current != old.Main) CompositionOpened?.Invoke();
+            if (isRemoved) CompositionOpened?.Invoke();
             Notify(Change.All);
         }
 

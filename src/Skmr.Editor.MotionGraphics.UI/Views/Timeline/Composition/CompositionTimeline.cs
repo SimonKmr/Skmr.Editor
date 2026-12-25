@@ -33,7 +33,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Composition
             vm.Document.Changed += OnChanged;
         }
 
-        private ITimelineRow[] CreateRows() => vm.Timeline.GetRows()
+        // The clips of the video have their own timeline
+        private ITimelineRow[] CreateRows() => vm.Compositions.IsVideo ? [] : vm.Timeline.GetRows()
             .Select(x => x.Property is null ? (ITimelineRow)new LayerRow(vm, order, x.Layer) : new KeyframeRow(vm, x.Layer, x.Property))
             .ToArray();
 
