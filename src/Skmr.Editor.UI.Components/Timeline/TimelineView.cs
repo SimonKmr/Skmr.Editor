@@ -61,15 +61,6 @@ namespace Skmr.Editor.UI.Components.Timeline
                 Margin = new(6, 0),
                 Focusable = false,
                 VerticalAlignment = VerticalAlignment.Center,
-                // The theme leaves much space around it, so that the lower part would be cut off in this narrow bar
-                Resources =
-                {
-                    ["SliderPreContentMargin"] = new GridLength(4),
-                    ["SliderPostContentMargin"] = new GridLength(4),
-                    ["SliderHorizontalHeight"] = 24.0,
-                    ["SliderHorizontalThumbWidth"] = 14.0,
-                    ["SliderHorizontalThumbHeight"] = 14.0,
-                },
             };
             ToolTip.SetTip(zoom, "Zoom (Alt + mouse wheel)");
             zoom.PropertyChanged += (_, e) =>

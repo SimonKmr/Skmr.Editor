@@ -57,8 +57,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Director
             create.Height = 32;
             create.VerticalContentAlignment = VerticalAlignment.Center;
             create.FontWeight = FontWeight.SemiBold;
-            create.Background = Palette.Accent;
-            create.Foreground = Palette.Track;
+            Palette.SetAccent(create);
             create.Margin = new(12, 8, 12, 12);
             updates.Add(() => create.IsEnabled = vm.CanCreateVideo);
 
@@ -105,14 +104,6 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Director
                 Minimum = minimum,
                 Maximum = maximum,
                 Focusable = false,
-                Resources =
-                {
-                    ["SliderPreContentMargin"] = new GridLength(2),
-                    ["SliderPostContentMargin"] = new GridLength(2),
-                    ["SliderHorizontalHeight"] = 20.0,
-                    ["SliderHorizontalThumbWidth"] = 14.0,
-                    ["SliderHorizontalThumbHeight"] = 14.0,
-                },
             };
             var isChanged = false;
             slider.PropertyChanged += (_, e) =>

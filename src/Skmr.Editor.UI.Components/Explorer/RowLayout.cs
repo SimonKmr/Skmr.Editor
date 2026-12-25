@@ -88,12 +88,6 @@ namespace Skmr.Editor.UI.Components.Explorer
             {
                 Background = Palette.Background,
                 ItemsSource = roots,
-                Resources =
-                {
-                    ["TreeViewItemBackgroundSelected"] = Palette.Selected,
-                    ["TreeViewItemBackgroundSelectedPointerOver"] = Palette.Selected,
-                    ["TreeViewItemBackgroundSelectedPressed"] = Palette.Selected,
-                },
                 ItemTemplate = new FuncTreeDataTemplate<Node>((node, _) => node is null ? new Panel() : CreateRow(node), node => node.Children),
             };
             // Long names are shortened instead

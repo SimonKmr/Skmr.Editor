@@ -30,13 +30,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
 
             void Update()
             {
-                Show(snap, vm.Clips.IsSnapping);
-                Show(cache, vm.RenderCache.IsEnabled);
-            }
-            static void Show(Button button, bool isOn)
-            {
-                button.Background = isOn ? Palette.Accent : Palette.Item;
-                button.Foreground = isOn ? Palette.Track : Palette.Text;
+                Palette.SetAccent(snap, vm.Clips.IsSnapping);
+                Palette.SetAccent(cache, vm.RenderCache.IsEnabled);
             }
             vm.Clips.IsSnappingChanged += Update;
             vm.RenderCache.Changed += Update;

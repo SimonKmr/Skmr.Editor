@@ -74,10 +74,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Director
             void SetCards(bool value)
             {
                 isCards = value;
-                list.Background = isCards ? Palette.Item : Palette.Accent;
-                list.Foreground = isCards ? Palette.Text : Palette.Track;
-                cards.Background = isCards ? Palette.Accent : Palette.Item;
-                cards.Foreground = isCards ? Palette.Track : Palette.Text;
+                Palette.SetAccent(list, !isCards);
+                Palette.SetAccent(cards, isCards);
                 shown = null;
                 Update();
             }

@@ -14,7 +14,16 @@ namespace Skmr.Editor.UI.Components
         public static IBrush Selected { get; } = Create(0x2C, 0x34, 0x4C);
         public static IBrush Text { get; } = Create(0xE0, 0xE0, 0xE0);
         public static IBrush DimText { get; } = Create(0x90, 0x90, 0x90);
+        /// <summary>What can be changed and what is switched on</summary>
         public static IBrush Accent { get; } = Create(0x78, 0x96, 0xF0);
+        /// <summary>The accent below the mouse</summary>
+        public static IBrush AccentHover { get; } = Create(0x93, 0xAB, 0xF3);
+        /// <summary>Text and symbols on the accent, light ones could not be read there</summary>
+        public static IBrush OnAccent { get; } = Create(0x05, 0x05, 0x05);
+        /// <summary>The empty part of a slider, and controls that are disabled</summary>
+        public static IBrush Groove { get; } = Create(0x40, 0x40, 0x40);
+        /// <summary>Menus, tool tips and everything else that is above the rest</summary>
+        public static IBrush Popup { get; } = Create(0x2B, 0x2B, 0x2B);
         public static IBrush Keyframe { get; } = Create(0xA0, 0xA0, 0xB0);
         public static IBrush Layer { get; } = Create(0x3C, 0x48, 0x70);
         /// <summary>A composition in another one</summary>
@@ -48,6 +57,13 @@ namespace Skmr.Editor.UI.Components
             Foreground = Text,
             Margin = new(8, 10, 8, 4),
         };
+
+        /// <summary>Makes it the most important button, or shows that something is switched on.</summary>
+        public static void SetAccent(Button button, bool isAccent = true)
+        {
+            button.Classes.Set("accent", isAccent);
+            button.Background = Item;
+        }
 
         public static ComboBox CreateComboBox() => new() { FontSize = 11, MinHeight = 0, Height = 22, Padding = new(6, 0), Width = 123 };
 

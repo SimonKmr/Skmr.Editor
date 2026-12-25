@@ -68,9 +68,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 title.Text = compositions.IsVideo ? "Video" : "Composition";
                 foreach (var (block, button) in kinds)
                 {
-                    var isUsed = compositions.IsUsedFor(block);
-                    button.Background = isUsed ? Palette.Accent : Palette.Item;
-                    button.Foreground = isUsed ? Palette.Track : Palette.Text;
+                    Palette.SetAccent(button, compositions.IsUsedFor(block));
                 }
             }
             document.Changed += change =>
