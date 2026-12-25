@@ -22,10 +22,13 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         /// <summary>Path of the file</summary>
         public string Picture { get; } = picture;
 
+        /// <param name="isCopy">
+        /// Elements that depend on the time are copied as well. They keep an opened file, which can only be at one place at once.
+        /// </param>
         /// <returns>The same layer if it does not contain placeholders</returns>
-        public Layer Fill(Project project, Layer layer)
+        public Layer Fill(Project project, Layer layer, bool isCopy = false)
         {
-            if (!layer.Properties.OfType<SettingProperty>().Any(HasPlaceholder)) return layer;
+            if (!(isCopy && layer.Element is ITimedElement) && !layer.Properties.OfType<SettingProperty>().Any(HasPlaceholder)) return layer;
 
             var json = Project.SaveLayer(layer);
             var source = json.ToString();
@@ -39,6 +42,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
             filled.AddOrUpdate(layer, new FilledLayer(source, result));
             return result;
         }
+
+        /// <summary>Whether the content can be seen in the composition</summary>
+        public static bool IsUsed(Composition composition, string placeholder)
+            => composition.Layers.SelectMany(x => x.Properties).OfType<SettingProperty>().Any(x => x.Value is string value && value.Contains(placeholder));
 
         private static bool HasPlaceholder(SettingProperty setting)
             => setting.Value is string value && (value.Contains(TextPlaceholder) || value.Contains(PicturePlaceholder));

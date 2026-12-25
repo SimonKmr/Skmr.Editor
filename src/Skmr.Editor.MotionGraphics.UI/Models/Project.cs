@@ -85,21 +85,50 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
 
         public Composition? FindTemplate(string name) => Templates.FirstOrDefault(x => x.Name == name);
 
-        public Layer CreateLayer(string type) => new(type, ElementFactory.Create(type, Width, Height)) { End = Length };
+        /// <summary>All of them, begins with the video</summary>
+        public IEnumerable<Composition> Compositions => Templates.Prepend(Main);
 
-        public Sequence CreateSequence() => CreateSequence(Current, Content);
+        /// <summary>The layers that show another composition, with the one that contains them</summary>
+        public IEnumerable<(Composition Parent, Layer Layer, Graphic Graphic)> Graphics
+            => from parent in Compositions from layer in parent.Layers where layer.Element is Graphic select (parent, layer, (Graphic)layer.Element);
 
-        public Sequence CreateSequence(Composition composition, TemplateContent? content)
+        /// <summary>Compositions can not contain themselves, also not through another one.</summary>
+        public bool CanContain(Composition parent, Composition child)
+        {
+            var reached = new HashSet<Composition>();
+            bool Contains(Composition composition) => composition == parent || reached.Add(composition)
+                && composition.Layers.Select(x => x.Element).OfType<Graphic>().Select(x => FindTemplate(x.Composition)).OfType<Composition>().Any(Contains);
+            return !Contains(child);
+        }
+
+        public Layer CreateLayer(string type)
+        {
+            var element = ElementFactory.Create(type, Width, Height);
+            if (element is Graphic graphic) graphic.Project = this;
+            return new Layer(type, element) { End = Length };
+        }
+
+        public Sequence CreateSequence(SequenceContext? context = null) => CreateSequence(Current, Content, context);
+
+        public Sequence CreateSequence(Composition composition, TemplateContent? content, SequenceContext? context = null)
+            => CreateSequence(composition, GetLayers(composition, content), context ?? SequenceContext.Default);
+
+        /// <summary>The layers of a composition with its content instead of the placeholders</summary>
+        public IEnumerable<Layer> GetLayers(Composition composition, TemplateContent? content) => composition.Layers.Select(x => content?.Fill(this, x) ?? x);
+
+        internal Sequence CreateSequence(Composition composition, IEnumerable<Layer> layers, SequenceContext context)
         {
             var sequence = new Sequence(Width, Height) { EndFrame = composition.Length };
-            foreach (var source in Enumerable.Reverse(composition.Layers))
+            var inner = context with { Parents = context.Parents.Push(composition) };
+            foreach (var layer in layers.Reverse())
             {
-                var layer = content?.Fill(this, source) ?? source;
+                if (layer.Element is ITimedElement timed) timed.FirstFrame = layer.Start;
                 if (layer.Element is Video video)
                 {
-                    video.FirstFrame = layer.Start;
                     video.Fps = Fps;
+                    video.OpenSource = context.OpenVideo;
                 }
+                if (layer.Element is Graphic graphic) graphic.Context = inner;
                 sequence.Add(layer);
             }
             return sequence;

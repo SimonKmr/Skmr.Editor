@@ -46,6 +46,20 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             return layer;
         }
 
+        /// <summary>Uses another composition at the playhead. It can be used any number of times.</summary>
+        public void AddGraphic(Composition composition, int frame)
+        {
+            var layer = document.Project.CreateLayer(nameof(Graphic));
+            var graphic = (Graphic)layer.Element;
+            layer.Name = graphic.Composition = composition.Name;
+            graphic.Text = composition.Name;
+            layer.Start = frame;
+            layer.End = Math.Max(frame + 1, Math.Min(frame + composition.Length, document.Project.Length));
+            // The properties are only needed for some of them
+            layer.IsExpanded = false;
+            AddAt(Selected is null ? 0 : document.Project.Layers.IndexOf(Selected), layer);
+        }
+
         public void Duplicate()
         {
             if (Selected is null) return;
@@ -194,12 +208,12 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             if (start is int s)
             {
                 s = Math.Clamp(s, Math.Min(0, layer.Start), layer.End - 1);
-                if (layer.Element is Video video)
+                if (layer.Element is ITimedElement timed)
                 {
-                    // There is nothing to show before the video begins
+                    // There is nothing to show before the video or the graphic begins
                     var fps = (float)document.Project.Fps;
-                    s = Math.Max(s, layer.Start - (int)Math.Round(video.VideoStart * fps));
-                    video.VideoStart = Math.Max(0, video.VideoStart + (s - layer.Start) / fps);
+                    s = Math.Max(s, layer.Start - (int)Math.Round(timed.SourceStart * fps));
+                    timed.SourceStart = Math.Max(0, timed.SourceStart + (s - layer.Start) / fps);
                 }
                 layer.Start = s;
             }

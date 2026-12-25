@@ -87,7 +87,14 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             Open(composition);
         }
 
-        /// <summary>The blocks of the script that use it do not become a graphic anymore.</summary>
+        /// <summary>The compositions that can be used in the current one</summary>
+        public IEnumerable<Composition> Insertable => Project.Templates.Where(x => Project.CanContain(Current, x));
+
+        /// <summary>The layers in which the graphic is used</summary>
+        public IEnumerable<(Composition Parent, Layer Layer, Graphic Graphic)> GetUses(Composition composition)
+            => Project.Graphics.Where(x => x.Graphic.Composition == composition.Name);
+
+        /// <summary>Also deletes the layers that show it. The blocks of the script that use it do not become a graphic anymore.</summary>
         public void Delete()
         {
             if (IsVideo) return;
@@ -96,6 +103,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             // Another one can get the same name later
             foreach (var block in BlockKinds.All.Where(IsUsedFor)) Project.BlockTemplates[block] = "";
             foreach (var (key, _) in Project.ItemTemplates.Where(x => x.Value == composition.Name).ToArray()) Project.ItemTemplates.Remove(key);
+            foreach (var (parent, layer, _) in GetUses(composition).ToArray()) parent.Layers.Remove(layer);
             Project.Open(Project.Main, null);
             Project.Templates.Remove(composition);
             document.Commit();
@@ -112,6 +120,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             name = Project.GetFreeName(name);
             foreach (var block in BlockKinds.All.Where(x => blocks.GetBlockTemplate(x) == old)) Project.BlockTemplates[block] = name;
             foreach (var (key, _) in Project.ItemTemplates.Where(x => x.Value == old).ToArray()) Project.ItemTemplates[key] = name;
+            foreach (var (_, _, graphic) in GetUses(composition).ToArray()) graphic.Composition = name;
             composition.Name = name;
             document.Commit();
             document.Notify(Change.Structure);
