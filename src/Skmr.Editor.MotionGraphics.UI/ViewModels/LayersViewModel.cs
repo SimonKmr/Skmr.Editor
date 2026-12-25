@@ -21,7 +21,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public LayersViewModel(DocumentViewModel document)
         {
             this.document = document;
-            document.CompositionOpened += () => Selected = document.Project.Layers.FirstOrDefault();
+            document.CompositionOpened += () => Selected = document.Project.Current == document.Project.Main ? null : document.Project.Layers.FirstOrDefault();
             document.LayersReplaced += (old, _) => Selected = document.Project.Layers.ElementAtOrDefault(old.ToList().IndexOf(Selected!));
             document.Restored += OnRestored;
         }
@@ -30,6 +30,11 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         private void OnRestored(Project old)
         {
             var layers = document.Project.Layers;
+            if (document.Project.Current == document.Project.Main)
+            {
+                Selected = FindClip(old, layers);
+                return;
+            }
             if (old.Layers.Count == layers.Count)
             {
                 for (int i = 0; i < layers.Count; i++) layers[i].IsExpanded = old.Layers[i].IsExpanded;
@@ -37,6 +42,19 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 
             var index = Selected is null ? -1 : old.Layers.IndexOf(Selected);
             Selected = layers.ElementAtOrDefault(Math.Min(index, layers.Count - 1));
+        }
+
+        // The clips are sorted by their time, therefore the changed one can be at another place
+        private Layer? FindClip(Project old, List<Layer> clips)
+        {
+            if (Selected is null) return null;
+            string[] before = old.Main.Layers.Select(Save).ToArray(), after = clips.Select(Save).ToArray();
+            var index = Array.IndexOf(after, Save(Selected));
+            if (index >= 0) return clips[index];
+            var changed = clips.Where((_, i) => !before.Contains(after[i])).ToArray();
+            return changed.Length == 1 ? changed[0] : null;
+
+            static string Save(Layer layer) => layer.Track!.Name + Project.SaveLayer(layer);
         }
 
         public Layer Add(string type)
@@ -192,13 +210,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             var first = layer.AnimatedProperties.SelectMany(x => x.Keyframes).Select(x => x.Frame).DefaultIfEmpty(int.MaxValue).Min();
             if (offset < 0 && first != int.MaxValue) offset = Math.Max(offset, -first);
 
-            layer.Start += offset;
-            layer.End += offset;
-            foreach (var property in layer.AnimatedProperties)
-            {
-                foreach (var keyframe in property.Keyframes) keyframe.Frame += offset;
-                property.Update();
-            }
+            layer.Shift(offset);
             document.Notify(Change.Values);
         }
 

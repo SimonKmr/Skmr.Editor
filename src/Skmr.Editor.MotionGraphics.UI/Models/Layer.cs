@@ -52,6 +52,18 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
             _ => Enumerable.Empty<AnimatedProperty>(),
         });
 
+        /// <summary>Moves the layer together with its keyframes.</summary>
+        public void Shift(int offset)
+        {
+            Start += offset;
+            End += offset;
+            foreach (var property in AnimatedProperties)
+            {
+                foreach (var keyframe in property.Keyframes) keyframe.Frame += offset;
+                property.Update();
+            }
+        }
+
         public void DrawOn(int frame, SKCanvas canvas)
         {
             if (IsShown && frame >= Start && frame < End) Element.DrawOn(frame, canvas);

@@ -6,6 +6,7 @@ using Avalonia.Markup.Declarative;
 using Avalonia.Platform.Storage;
 using Skmr.Editor.MotionGraphics.UI.Models;
 using Skmr.Editor.MotionGraphics.UI.ViewModels;
+using Skmr.Editor.MotionGraphics.UI.Views.Explorer;
 using Skmr.Editor.MotionGraphics.UI.Views.Files;
 using Skmr.Editor.UI.Components;
 using Skmr.Editor.UI.Components.Controls;
@@ -27,8 +28,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
         private readonly Button playButton;
         private readonly StackPanel transport = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
 
-        // Everything that changes the composition
+        // Everything that changes the composition, and what is only possible with motion graphics or with the video
         private readonly List<MenuItem> compositionItems = [];
+        private readonly List<MenuItem> graphicItems = [];
+        private readonly List<MenuItem> clipItems = [];
         private bool isClosing;
 
         private Window Window => (Window)TopLevel.GetTopLevel(this)!;
@@ -39,6 +42,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             playButton = Palette.CreateButton("▶", "Play or stop (Space)", vm.Playback.TogglePlaying);
 
             files = new FilesControl(vm);
+            var clipTimeline = new ClipTimelineControl(vm);
 
             // New areas only have to be added here and to the enum
             AreaItem[] areas =
@@ -46,30 +50,35 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 new(Area.Workspaces, "Workspaces", "M0,0 M20,20 M2,3 H18 V17 H2 Z M2,8 H18 M8,8 V17", new WorkspacesControl(vm.Workspaces), IsFullSize: true),
                 new(Area.Files, "Files", "M0,0 M20,20 M2,4 H8 L10,6 H18 V16 H2 Z M2,9 H18", files, IsFullSize: true),
                 new(Area.MotionGraphics, "Motion Graphics", "M0,0 M20,20 M2,2 H8 V8 H2 Z M2,12 H8 V18 H2 Z M12,2 H18 V8 H12 Z M15,12 V18 M12,15 H18", new MotionGraphicsControl(vm)),
+                new(Area.NonlinearEditor, "Nonlinear Editor", "M0,0 M20,20 M2,4 H11 V9 H2 Z M13,4 H18 V9 H13 Z M2,12 H7 V17 H2 Z M9,12 H18 V17 H9 Z", new ExplorerControl(vm, clipTimeline)),
                 new(Area.Export, "Export", "M0,0 M20,20 M10,13 V2 M6,6 L10,2 L14,6 M3,11 V18 H17 V11", new ExportControl(vm.Document, vm.Export)),
             ];
 
-            var areaPanel = new Panel { Width = 436, Background = Palette.Background, Margin = new(1, 0, 0, 0) };
+            var areaPanel = new Panel { Background = Palette.Background, Margin = new(1, 0, 0, 0) };
             areaPanel.Children.AddRange(areas.Where(x => !x.IsFullSize).Select(x => x.Content));
             var fullPanel = new Panel { Margin = new(1, 0, 0, 0) };
             fullPanel.Children.AddRange(areas.Where(x => x.IsFullSize).Select(x => x.Content));
 
-            var timeline = new TimelineControl(vm).Row(4).ColSpan(4);
+            var timeline = new TimelineControl(vm).Row(4).ColSpan(5);
+            clipTimeline.Row(4).ColSpan(5);
+            var clip = new ElementControl(vm, isClip: true) { Width = 300, Margin = new(1, 0, 0, 0) }.Row(2).Col(4);
             var preview = new PreviewControl(vm).Row(2).Col(3);
             var areaBar = new AreaBar(vm, areas).Row(2).Col(0);
             Background = Palette.Border;
             Content = new Grid
             {
-                ColumnDefinitions = new ColumnDefinitions("68,Auto,1,*"),
+                ColumnDefinitions = new ColumnDefinitions("68,Auto,1,*,Auto"),
                 RowDefinitions = new RowDefinitions("32,1,*,4,300"),
                 Children =
                 {
-                    CreateToolbar().Row(0).ColSpan(4),
+                    CreateToolbar().Row(0).ColSpan(5),
                     areaPanel.Row(2).Col(1),
                     preview,
-                    new GridSplitter { Background = Palette.Border, ResizeDirection = GridResizeDirection.Rows, Focusable = false }.Row(3).ColSpan(4),
+                    new GridSplitter { Background = Palette.Border, ResizeDirection = GridResizeDirection.Rows, Focusable = false }.Row(3).ColSpan(5),
                     timeline,
-                    fullPanel.Row(2).RowSpan(3).Col(1).ColSpan(3),
+                    clipTimeline,
+                    clip,
+                    fullPanel.Row(2).RowSpan(3).Col(1).ColSpan(4),
                     areaBar,
                 },
             };
@@ -82,14 +91,22 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
 
                 var isFullSize = !vm.IsCompositionVisible;
                 fullPanel.IsVisible = isFullSize;
-                timeline.IsVisible = preview.IsVisible = !isFullSize;
+                preview.IsVisible = !isFullSize;
+                timeline.IsVisible = !isFullSize && !vm.Compositions.IsVideo;
+                clipTimeline.IsVisible = !isFullSize && vm.Compositions.IsVideo;
+                clip.IsVisible = clipTimeline.IsVisible && vm.OpenArea != Area.Export;
+                vm.Explorer.IsActive = vm.OpenArea == Area.NonlinearEditor;
                 areaPanel.IsVisible = vm.OpenArea is not null && !isFullSize;
                 transport.IsVisible = !isFullSize;
                 foreach (var item in compositionItems) item.IsEnabled = !isFullSize;
+                foreach (var item in graphicItems) item.IsEnabled = timeline.IsVisible;
+                foreach (var item in clipItems) item.IsEnabled = clipTimeline.IsVisible;
                 areaBar.RowSpan(isFullSize ? 3 : 1);
             }
             vm.Document.InputCompleting += () => TopLevel.GetTopLevel(this)?.FocusManager?.ClearFocus();
             vm.OpenAreaChanged += UpdateArea;
+            // Undo can also change it
+            vm.Document.CompositionOpened += UpdateArea;
             UpdateArea();
 
             vm.Playback.IsPlayingChanged += () => playButton.Content = vm.Playback.IsPlaying ? "■" : "▶";
@@ -106,10 +123,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
         private Panel CreateToolbar()
         {
             var export = CreateItem("_Export video…", "Ctrl+M", () => vm.Open(Area.Export));
-            MenuItem CreateCompositionItem(string text, string gesture, Action action)
+            MenuItem CreateCompositionItem(string text, string gesture, Action action, List<MenuItem>? items = null)
             {
                 var item = CreateItem(text, gesture, action);
-                compositionItems.Add(item);
+                (items ?? compositionItems).Add(item);
                 return item;
             }
 
@@ -138,12 +155,13 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                             CreateItem("_Undo", "Ctrl+Z", vm.Document.Undo),
                             CreateItem("_Redo", "Ctrl+Y", vm.Document.Redo),
                             new Separator(),
-                            CreateCompositionItem("_Copy keyframes", "Ctrl+C", vm.Keyframes.Copy),
-                            CreateCompositionItem("_Paste keyframes", "Ctrl+V", vm.Keyframes.Paste),
-                            CreateCompositionItem("Select _all keyframes", "Ctrl+A", vm.Keyframes.SelectAll),
+                            CreateCompositionItem("_Copy keyframes", "Ctrl+C", vm.Keyframes.Copy, graphicItems),
+                            CreateCompositionItem("_Paste keyframes", "Ctrl+V", vm.Keyframes.Paste, graphicItems),
+                            CreateCompositionItem("Select _all keyframes", "Ctrl+A", vm.Keyframes.SelectAll, graphicItems),
                             CreateCompositionItem("_Easy ease", "F9", () => vm.Keyframes.SetEasing(Easing.EaseInOut)),
                             new Separator(),
-                            CreateCompositionItem("_Duplicate layer", "Ctrl+D", vm.Layers.Duplicate),
+                            CreateCompositionItem("_Split clip", "S", vm.Clips.Split, clipItems),
+                            CreateCompositionItem("_Duplicate", "Ctrl+D", Duplicate),
                             CreateCompositionItem("De_lete", "Delete", Delete),
                         },
                     },
@@ -221,10 +239,11 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
 
         private Action? GetEditCommand(Key key) => key switch
         {
+            Key.D => Duplicate,
+            _ when vm.Compositions.IsVideo => null,
             Key.C => vm.Keyframes.Copy,
             Key.V => vm.Keyframes.Paste,
             Key.A => vm.Keyframes.SelectAll,
-            Key.D => vm.Layers.Duplicate,
             _ => null,
         };
 
@@ -234,6 +253,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             return key switch
             {
                 Key.Space => vm.Playback.TogglePlaying,
+                Key.S when vm.Compositions.IsVideo => vm.Clips.Split,
                 Key.Left when isAlt => () => vm.Keyframes.Nudge(-step),
                 Key.Right when isAlt => () => vm.Keyframes.Nudge(step),
                 Key.Left or Key.PageUp => () => vm.Playback.GoTo(vm.Playback.CurrentFrame - step),
@@ -248,10 +268,17 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             };
         }
 
-        /// <summary>Selected keyframes come first, otherwise the layer is deleted.</summary>
+        private void Duplicate()
+        {
+            if (vm.Compositions.IsVideo) vm.Clips.Duplicate();
+            else vm.Layers.Duplicate();
+        }
+
+        /// <summary>Selected keyframes come first, otherwise the layer is deleted. The keyframes of clips can not be seen well enough for that.</summary>
         private void Delete()
         {
-            if (vm.Keyframes.Selected.Count > 0) vm.Keyframes.Delete();
+            if (vm.Compositions.IsVideo) vm.Clips.Delete();
+            else if (vm.Keyframes.Selected.Count > 0) vm.Keyframes.Delete();
             else vm.Layers.Delete();
         }
 

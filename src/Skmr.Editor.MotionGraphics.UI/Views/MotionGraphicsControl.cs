@@ -12,6 +12,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
     {
         public MotionGraphicsControl(MainViewModel vm)
         {
+            Width = 436;
             Background = Palette.Border;
             Content = new Grid
             {

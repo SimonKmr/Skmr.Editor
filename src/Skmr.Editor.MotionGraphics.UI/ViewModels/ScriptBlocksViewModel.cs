@@ -184,6 +184,10 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public TemplateContent? FindContent(Composition template)
             => CreateItems(null, Project.Script).OfType<GraphicItem>().FirstOrDefault(x => GetTemplate(x) == template)?.CreateContent();
 
+        /// <summary>All blocks of the script of the project that become a graphic</summary>
+        public IEnumerable<(Composition Template, TemplateContent Content)> GetGraphics()
+            => from item in CreateItems(null, Project.Script).OfType<GraphicItem>() let template = GetTemplate(item) where template is not null select (template, item.CreateContent());
+
         /// <param name="template">null for the one of its kind</param>
         public void SetTemplate(GraphicItem item, string? template)
         {

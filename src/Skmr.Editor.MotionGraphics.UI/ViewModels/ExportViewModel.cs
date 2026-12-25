@@ -32,6 +32,11 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             if (IsRunning) return;
 
             document.Commit();
+            if (document.Project.Main.Layers.Count == 0)
+            {
+                Report(0, "There is nothing to export yet, add clips in the Nonlinear Editor");
+                return;
+            }
             var project = Project.Load(document.Project.Save());
             var settings = new ExportSettings(path, Codec, Container);
             using var source = new CancellationTokenSource();

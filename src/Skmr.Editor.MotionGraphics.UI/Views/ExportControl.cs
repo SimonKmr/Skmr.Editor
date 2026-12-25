@@ -13,7 +13,7 @@ using System.IO;
 
 namespace Skmr.Editor.MotionGraphics.UI.Views
 {
-    /// <summary>Saves the composition as a video.</summary>
+    /// <summary>Saves the video of the nonlinear editor as a file.</summary>
     internal class ExportControl : UserControl
     {
         private readonly DocumentViewModel document;
@@ -37,6 +37,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             button.Background = Palette.Item;
             button.Margin = new(8, 0);
 
+            Width = 436;
             Content = new StackPanel
             {
                 Spacing = 4,

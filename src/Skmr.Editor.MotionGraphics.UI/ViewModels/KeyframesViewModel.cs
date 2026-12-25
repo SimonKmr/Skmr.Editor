@@ -95,8 +95,8 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         {
             if (original.Count == 0) return;
 
-            // All keep their distance, also at the borders
-            offset = Math.Clamp(offset, -original.Values.Min(), Math.Max(0, document.Project.Length - 1 - original.Values.Max()));
+            // Clips can have keyframes before the first frame. All keep their distance, also at the borders
+            offset = Math.Clamp(offset, Math.Min(0, -original.Values.Min()), Math.Max(0, document.Project.Length - 1 - original.Values.Max()));
             foreach (var (keyframe, frame) in original) keyframe.Frame = frame + offset;
             foreach (var property in GetSelectedProperties()) property.Update();
             document.Notify(Change.Values);

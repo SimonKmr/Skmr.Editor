@@ -24,6 +24,9 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public LayersViewModel Layers { get; }
         public TimelineViewModel Timeline { get; }
         public KeyframesViewModel Keyframes { get; }
+        public MediaViewModel Media { get; }
+        public ClipsViewModel Clips { get; }
+        public ExplorerViewModel Explorer { get; }
         public ExportViewModel Export { get; }
 
         /// <summary>null when the area is closed to have more space for the preview</summary>
@@ -51,6 +54,9 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             Layers = new(Document);
             Timeline = new(Document, Playback);
             Keyframes = new(Document, Playback, Layers, Timeline);
+            Media = new(Document);
+            Clips = new(Document, Layers, Playback, Media, Blocks);
+            Explorer = new(Document, Files, Media);
             Export = new(Document);
 
             // Last, so that all others already know the restored project
@@ -91,6 +97,12 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         {
             Compositions.Open(template, content);
             Open(Area.MotionGraphics);
+        }
+
+        /// <summary>Edits the composition of a graphic with the content that it has there.</summary>
+        public void EditGraphic(Graphic graphic)
+        {
+            if (Document.Project.FindTemplate(graphic.Composition) is Composition source) EditTemplate(source, new TemplateContent(graphic.Text, graphic.Picture));
         }
 
         /// <summary>Adds an element and shows its properties.</summary>

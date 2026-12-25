@@ -18,20 +18,25 @@ using System.Linq;
 
 namespace Skmr.Editor.MotionGraphics.UI.Views
 {
-    /// <summary>Shows all properties of the selected layer.</summary>
+    /// <summary>Shows all properties of the selected layer, or of the selected clip of the video.</summary>
     internal class ElementControl : UserControl
     {
         private readonly MainViewModel vm;
         private readonly StackPanel panel = new() { Margin = new(0, 0, 0, 8) };
         private readonly List<Action> refreshActions = [];
+        private readonly bool isClip;
+        private readonly CompositionControl? format;
         private Layer? shown;
 
         /// <summary>Free space at the right side</summary>
         public const double ScrollBarWidth = 16;
 
-        public ElementControl(MainViewModel vm)
+        /// <param name="isClip">For the video, otherwise for motion graphics</param>
+        public ElementControl(MainViewModel vm, bool isClip = false)
         {
             this.vm = vm;
+            this.isClip = isClip;
+            if (isClip) format = new CompositionControl(vm.Document, vm.Compositions);
             Background = Palette.Background;
             // The scroll bar becomes wider below the mouse, it would cover the buttons at the end of the rows
             panel.Margin = new(0, 0, ScrollBarWidth, 0);
@@ -39,6 +44,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
 
             vm.Document.Changed += change =>
             {
+                // Only one of both is visible
+                if (vm.Compositions.IsVideo != isClip) return;
                 if (change.HasFlag(Change.Structure) || shown != vm.Layers.Selected) Rebuild();
                 else foreach (var refresh in refreshActions) refresh();
             };
@@ -49,26 +56,72 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
         {
             panel.Children.Clear();
             refreshActions.Clear();
-            shown = vm.Layers.Selected;
+            shown = vm.Compositions.IsVideo == isClip ? vm.Layers.Selected : null;
 
             if (shown is null)
             {
-                panel.Children.Add(Palette.CreateTitle("No layer is selected"));
+                panel.Children.Add(Palette.CreateTitle(isClip ? "No clip is selected" : "No layer is selected"));
+                if (format is not null) panel.Children.Add(format);
                 return;
             }
 
-            panel.Children.Add(Palette.CreateTitle(shown.Name == shown.Type ? shown.Name : $"{shown.Name} ({shown.Type})"));
+            var title = Palette.CreateTitle(isClip ? GetClipTitle(shown) : shown.Name == shown.Type ? shown.Name : $"{shown.Name} ({shown.Type})");
+            title.TextTrimming = TextTrimming.CharacterEllipsis;
+            panel.Children.Add(title);
             foreach (var property in shown.Properties)
             {
                 switch (property)
                 {
                     case AnimatedProperty animated: AddAnimated(shown, animated); break;
                     case ListProperty list: AddList(shown, list); break;
+                    // Clips fill the picture, and their file is chosen in the explorer
+                    case SettingProperty { Name: "HorizontalAlignment" or "VerticalAlignment" or "VideoPath" or "ImagePath" or "AudioPath" } when isClip: break;
                     case SettingProperty { Name: nameof(Graphic.Text) } when !IsUsed(shown, TemplateContent.TextPlaceholder): break;
                     case SettingProperty { Name: nameof(Graphic.Picture) } when !IsUsed(shown, TemplateContent.PicturePlaceholder): break;
                     case SettingProperty setting: AddRow(setting.Name, CreateSetting(shown, setting)); break;
                 }
             }
+            if (isClip) AddTimes(shown);
+        }
+
+        private string GetClipTitle(Layer clip)
+        {
+            var title = vm.Clips.GetTitle(clip);
+            return clip.Element is Graphic graphic && graphic.Composition != title ? $"{title} ({graphic.Composition})" : title;
+        }
+
+        private void AddTimes(Layer clip)
+        {
+            var start = new TimeBox();
+            var duration = new TimeBox();
+            start.Completed += x =>
+            {
+                vm.Clips.Move(clip, clip.Track!, x);
+                vm.Clips.CompleteEdit();
+            };
+            duration.Completed += x =>
+            {
+                vm.Clips.Trim(clip, end: clip.Start + Math.Max(1, x));
+                vm.Clips.CompleteEdit();
+            };
+            ToolTip.SetTip(start, "Hours, minutes, seconds and frames");
+            ToolTip.SetTip(duration, "Hours, minutes, seconds and frames");
+            AddRow("Start", start);
+            AddRow("Duration", duration);
+            void Refresh()
+            {
+                start.Show(clip.Start, vm.Document.Project.Fps);
+                duration.Show(clip.End - clip.Start, vm.Document.Project.Fps);
+            }
+            refreshActions.Add(Refresh);
+            Refresh();
+
+            if (clip.Element is not Graphic graphic) return;
+            var edit = Palette.CreateButton("Edit in Motion Graphics", "Changes apply everywhere it is used", () => vm.EditGraphic(graphic));
+            edit.Background = Palette.Item;
+            edit.HorizontalAlignment = HorizontalAlignment.Left;
+            edit.Margin = new(24, 10, 0, 10);
+            panel.Children.Add(edit);
         }
 
         // A graphic only shows the content for which there is a place in its composition
@@ -138,7 +191,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
 
             if (type == typeof(float))
             {
-                var box = new NumberBox { Width = 60, Minimum = 0, Step = setting.Name is nameof(Video.VideoStart) or nameof(Graphic.GraphicStart) ? 0.05 : 1, Value = System.Convert.ToDouble(setting.Value) };
+                var box = new NumberBox { Width = 60, Minimum = 0, Step = setting.Name is nameof(Video.VideoStart) or nameof(Graphic.GraphicStart) or nameof(Audio.AudioStart) ? 0.05 : 1, Value = System.Convert.ToDouble(setting.Value) };
                 box.ValueChanged += x => Set((float)x);
                 box.Completed += vm.Document.Commit;
 
@@ -174,11 +227,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 // Another one can have other placeholders
                 vm.Document.Notify(Change.Structure);
             };
-            var edit = Palette.CreateButton("Edit", "Opens it, changes apply everywhere it is used", () =>
-            {
-                if (graphic.Source is Composition source) vm.EditTemplate(source, new TemplateContent(graphic.Text, graphic.Picture));
-            });
+            var edit = Palette.CreateButton("Edit", "Opens it, changes apply everywhere it is used", () => vm.EditGraphic(graphic));
             edit.Background = Palette.Item;
+            edit.IsVisible = !isClip;
             return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { edit, box } };
         }
 
@@ -210,7 +261,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 FontSize = 11,
                 MinHeight = 0,
                 Height = 22,
-                Width = isFile ? 190 : 230,
+                Width = (isFile ? 190 : 230) - (isClip ? 50 : 0),
                 Padding = new(5, 1),
                 VerticalContentAlignment = VerticalAlignment.Center,
             };

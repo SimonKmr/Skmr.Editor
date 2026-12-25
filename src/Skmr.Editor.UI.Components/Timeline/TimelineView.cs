@@ -1,5 +1,7 @@
-﻿using Avalonia.Controls;
+﻿using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Markup.Declarative;
 using Skmr.Editor.UI.Components.Controls;
@@ -20,6 +22,7 @@ namespace Skmr.Editor.UI.Components.Timeline
         private readonly Track track;
         private readonly Slider zoom;
         private readonly ScrollBar scrollBar;
+        private readonly ScrollViewer rows;
         private bool isUpdating;
 
         /// <param name="buttons">Shown below the headers</param>
@@ -71,7 +74,7 @@ namespace Skmr.Editor.UI.Components.Timeline
 
             var content = CreateGrid().With(header.Col(0), track.Col(1));
             if (timeline.Overlay is Control overlay) content.Children.Add(overlay.Col(0).ColSpan(2));
-            var rows = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = content };
+            rows = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = content };
             // The empty area below the rows also belongs to the track
             rows.SizeChanged += (_, e) => track.MinHeight = e.NewSize.Height;
             ruler.SizeChanged += (_, _) => UpdateScale();
@@ -87,7 +90,9 @@ namespace Skmr.Editor.UI.Components.Timeline
                 {
                     CreateGrid().With(time.Col(0), ruler.Col(1)).Row(0),
                     rows.Row(1),
-                    CreateGrid().With(bar.Col(0), scrollBar.Col(1)).Row(2),
+                    // Several buttons can need more space than the headers
+                    new Grid { ColumnDefinitions = new ColumnDefinitions { new ColumnDefinition(GridLength.Auto) { MinWidth = headerWidth }, new ColumnDefinition(GridLength.Star) } }
+                        .With(bar.Col(0), scrollBar.Col(1)).Row(2),
                 },
             };
 
@@ -96,9 +101,28 @@ namespace Skmr.Editor.UI.Components.Timeline
             OnChanged(TimelineChange.All);
         }
 
+        /// <summary>Shows something that is dragged from another control while the mouse is above the rows.</summary>
+        public void DragFromOutside(ITimelineDrag drag, PointerEventArgs e)
+        {
+            if (IsAboveRows(e)) track.MoveFromOutside(drag, e);
+            else track.MoveFromOutside(null, e);
+        }
+
+        /// <summary>Completes the drag if the mouse is above the rows, otherwise it is cancelled.</summary>
+        public void DropFromOutside(ITimelineDrag drag, PointerEventArgs e)
+        {
+            track.MoveFromOutside(null, e);
+            if (IsAboveRows(e)) drag.Complete(e.KeyModifiers);
+            else drag.Cancel();
+        }
+
+        public void CancelDragFromOutside() => track.CancelFromOutside();
+
+        private bool IsAboveRows(PointerEventArgs e) => IsEffectivelyVisible && new Rect(rows.Bounds.Size).Contains(e.GetPosition(rows)) && e.GetPosition(track).X >= 0;
+
         private Grid CreateGrid() => new() { ColumnDefinitions = new ColumnDefinitions($"{headerWidth},*") };
 
-        private void UpdateScale() => scale.Resize(ruler.Bounds.Width, timeline.Length);
+        private void UpdateScale() => scale.Resize(ruler.Bounds.Width, timeline.VisibleLength);
 
         private void OnChanged(TimelineChange change)
         {

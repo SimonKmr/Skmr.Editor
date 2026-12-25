@@ -21,14 +21,18 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
 
         public IEnumerable<Layer> GetClips(VideoTrack track) => Layers.Where(x => x.Track == track);
 
-        /// <summary>
-        /// Has to be called after the clips of the video were changed. The layers get the order of their tracks, and the video ends with its last clip.
-        /// </summary>
-        public void UpdateClips(int emptyLength)
+        /// <summary>Gives the layers the order of their tracks.</summary>
+        public void SortClips()
         {
             var sorted = Layers.OrderBy(x => Tracks.IndexOf(x.Track!)).ThenBy(x => x.Start).ToArray();
             Layers.Clear();
             Layers.AddRange(sorted);
+        }
+
+        /// <summary>Has to be called after the clips of the video were changed, it ends with the last one.</summary>
+        public void UpdateClips(int emptyLength)
+        {
+            SortClips();
             Length = Layers.Select(x => x.End).DefaultIfEmpty(emptyLength).Max();
         }
 
