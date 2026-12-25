@@ -179,12 +179,13 @@ impl SliceDecoder<'_> {
         if structure.is_field() {
             // Line of the pair of macroblocks in a frame
             let pair = if self.is_mbaff { self.y / 2 } else { self.y };
-            let parity = if self.is_mbaff { lower } else { source.structure().parity() };
             if reference.is_field_pair {
+                let parity = if self.is_mbaff { lower } else { source.structure().parity() };
                 return (field[parity].motion(pair * width + column, x, y).0, Conversion::None);
             }
+            // The parity of the reference does not matter here
             let upper = pair * 2 * width + column;
-            let (motion, is_field) = frame.motion(upper + parity * width, x, y);
+            let (motion, is_field) = frame.motion(upper + structure.parity() * width, x, y);
             if is_field {
                 return (motion, Conversion::None);
             }

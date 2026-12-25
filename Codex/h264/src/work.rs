@@ -134,7 +134,7 @@ pub struct Work {
     /// Macroblocks used something that does not exist
     pub is_missing: bool,
     /// Pictures that were used, one bit for each of `Job::references`
-    pub used: u32,
+    pub used: u64,
 }
 
 pub struct Coefficients(pub [[i32; 256]; 3]);
