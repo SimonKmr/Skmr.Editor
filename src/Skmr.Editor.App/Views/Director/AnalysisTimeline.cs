@@ -3,16 +3,16 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Skmr.Editor.MotionGraphics.Elements;
 using Skmr.Editor.App.Directing;
 using Skmr.Editor.App.Models;
-using Skmr.Editor.Director.Rules;
 using Skmr.Editor.App.ViewModels;
-using Skmr.Editor.App.Views.Files;
-using Skmr.Editor.App.Views.Timeline.Videos;
-using Skmr.Editor.UI.Components;
-using Skmr.Editor.UI.Components.Timeline;
 using Skmr.Editor.Data.Analysis;
+using Skmr.Editor.Director.Rules;
+using Skmr.Editor.Material.ViewModels;
+using Skmr.Editor.Material.Views.Timeline.Videos;
+using Skmr.Editor.MotionGraphics.Elements;
+using Skmr.Editor.UI.Components.Timeline;
+using Skmr.Editor.UI.Components;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -144,7 +144,7 @@ namespace Skmr.Editor.App.Views.Director
                 else foreach (var name in vm.Rules.Valid!.Definitions.Where(x => x.Kind == DefinitionKind.Scene).Select(x => x.Name)) rows.Add(new SceneRow(shown, name, [.. rules.Scenes.Where(x => x.Name == name)]));
                 foreach (var (curve, index) in VisibleCurves.Select((x, i) => (x, i)).ToArray())
                 {
-                    var limits = vm.Rules.Valid?.Limits.Where(x => x.Track == curve.Name).DistinctBy(x => x.Variable).ToArray();
+                    var limits = vm.Rules.Valid?.Limits.Where(x => x.Track == curve.Name).DistinctBy(x => x.Variable).Select(x => (x.Variable, x.Value)).ToArray();
                     var row = new GraphRow(shown, curve.Track, () => Position, curve.IsRule, limits) { Height = CurveHeight };
                     rowOrder.Attach(row.Header, () => index);
                     rows.Add(row);

@@ -2,7 +2,11 @@
 using Skmr.Editor.App.Models;
 using Skmr.Editor.App.ViewModels;
 using Skmr.Editor.App.Views.Explorer;
-using Skmr.Editor.App.Views.Files;
+using Skmr.Editor.Material.Files;
+using Skmr.Editor.Material.Sound;
+using Skmr.Editor.Material.ViewModels;
+using Skmr.Editor.Material.Views.Explorer;
+using Skmr.Editor.Material.Views.Files;
 using Skmr.Editor.UI.Components.Explorer;
 using System;
 using System.Collections.Generic;
@@ -23,7 +27,7 @@ namespace Skmr.Editor.App.Views.Director
 
         public string? Title => null;
         public IReadOnlyList<ExplorerCategory> Categories { get; } =
-            [ExplorerCategories.Videos, ExplorerCategories.Audio, ExplorerCategories.Pictures, ExplorerCategories.Recordings, ExplorerCategories.MotionGraphics];
+            [ExplorerCategories.Videos, ExplorerCategories.Audio, ExplorerCategories.Pictures, ProjectCategories.Recordings, ProjectCategories.MotionGraphics];
         public IReadOnlyList<IExplorerSection> Sections { get; }
         public string? Hint => videos.Items.Count + audio.Items.Count + pictures.Items.Count > 0 ? null : "Videos, music and pictures appear here after they were added in Files.";
 
@@ -125,7 +129,7 @@ namespace Skmr.Editor.App.Views.Director
 
         private record RecordingItem(string Name, string Material, MainViewModel Vm) : Item(Name, Material, Vm)
         {
-            public override ExplorerCategory Category => ExplorerCategories.Recordings;
+            public override ExplorerCategory Category => ProjectCategories.Recordings;
             private bool IsWebcam => Material == PlanMaterial.Webcam;
             protected override bool CanShow => IsWebcam;
             protected override PlanContent CreateContent(Directing.PlanPassage passage) => new(PlanContentKind.Webcam);
@@ -182,7 +186,7 @@ namespace Skmr.Editor.App.Views.Director
 
         private record GraphicItem(string Name, MainViewModel Vm) : Item(Name, PlanMaterial.GetGraphic(Name), Vm)
         {
-            public override ExplorerCategory Category => ExplorerCategories.MotionGraphics;
+            public override ExplorerCategory Category => ProjectCategories.MotionGraphics;
             protected override bool CanShow => true;
             protected override PlanContent CreateContent(Directing.PlanPassage passage) => Vm.Director.CreateGraphic(Name, passage);
 

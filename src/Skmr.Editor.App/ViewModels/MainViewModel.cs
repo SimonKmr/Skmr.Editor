@@ -1,7 +1,8 @@
-﻿using Skmr.Editor.App.Models;
-using Skmr.Editor.App.Cameras;
+﻿using Skmr.Editor.App.Cameras;
 using Skmr.Editor.App.Files;
+using Skmr.Editor.App.Models;
 using Skmr.Editor.App.Sound;
+using Skmr.Editor.Material.ViewModels;
 using Skmr.Editor.UI.Components.Docking;
 using System;
 using System.Linq;

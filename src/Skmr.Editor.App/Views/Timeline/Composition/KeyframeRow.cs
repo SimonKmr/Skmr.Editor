@@ -5,9 +5,9 @@ using Avalonia.Media;
 using Skmr.Editor.App.Models;
 using Skmr.Editor.App.ViewModels;
 using Skmr.Editor.App.Views.Element;
-using Skmr.Editor.UI.Components;
 using Skmr.Editor.UI.Components.Controls;
 using Skmr.Editor.UI.Components.Timeline;
+using Skmr.Editor.UI.Components;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -117,7 +117,7 @@ namespace Skmr.Editor.App.Views.Timeline.Composition
             if (keyframe is null)
             {
                 var frame = Math.Clamp(pointer.Position, 0, vm.Document.Project.Length - 1);
-                menu.Items.Insert(0, CompositionTimeline.CreateItem("Add keyframe here", property.GetKeyframe(frame) is null, () => vm.Keyframes.Toggle(property, frame)));
+                menu.Items.Insert(0, Palette.CreateMenuItem("Add keyframe here", property.GetKeyframe(frame) is null, () => vm.Keyframes.Toggle(property, frame)));
                 menu.Items.Insert(1, new Separator());
             }
             return menu;

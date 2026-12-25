@@ -1,5 +1,7 @@
 ﻿using Skmr.Editor.App.Models;
 using Skmr.Editor.App.ViewModels;
+using Skmr.Editor.Material.Files;
+using Skmr.Editor.Material.ViewModels;
 using System;
 using System.Collections.Generic;
 using System.Linq;

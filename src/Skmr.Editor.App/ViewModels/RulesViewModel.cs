@@ -4,6 +4,7 @@ using Skmr.Editor.App.Directing;
 using Skmr.Editor.App.Models;
 using Skmr.Editor.Data.Analysis;
 using Skmr.Editor.Director.Rules;
+using Skmr.Editor.Material.ViewModels;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -119,7 +120,7 @@ namespace Skmr.Editor.App.ViewModels
 
         /// <summary>The rules use the loudness, but it was not measured yet when the video was analyzed</summary>
         public bool IsOutdated(VideoViewModel video) => video.Analysis is { } analysis && !analysis.Data.Contains(loudness)
-            && File.Text.Split('\n').Any(x => x.Split("//")[0].Contains(RuleInsert.GetText(loudness), StringComparison.Ordinal));
+            && File.Text.Split('\n').Any(x => x.Split("//")[0].Contains(loudness.Expression, StringComparison.Ordinal));
 
         public bool CanAnalyze(VideoViewModel video) => video.State == AnalysisState.None && video.Info is not null && (video.Analysis is null || IsOutdated(video));
 

@@ -27,6 +27,10 @@ namespace Skmr.Editor.Data.Analysis
         /// <summary>The name in rule files, such as Track::Motion</summary>
         public string FullName => GetPrefix(Kind) + Name;
 
+        /// <summary>A number for every picture, as it is written in rule files</summary>
+        [JsonIgnore]
+        public string Expression => Kind == DataKind.Feature ? $"count({FullName})" : FullName;
+
         /// <summary>It comes from the user and not from the analyzer</summary>
         public bool IsNote => Kind is DataKind.Tag or DataKind.Marker or DataKind.Segment;
 

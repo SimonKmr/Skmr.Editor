@@ -3,10 +3,10 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Skmr.Editor.App.Directing;
-using Skmr.Editor.App.ViewModels;
-using Skmr.Editor.App.Views.Files;
-using Skmr.Editor.UI.Components;
+using Skmr.Editor.Material.ViewModels;
+using Skmr.Editor.Material.Views.Files;
 using Skmr.Editor.UI.Components.Timeline;
+using Skmr.Editor.UI.Components;
 using System.Collections.Generic;
 using System.Globalization;
 

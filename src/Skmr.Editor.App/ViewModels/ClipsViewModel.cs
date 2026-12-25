@@ -1,15 +1,16 @@
 ﻿using Avalonia.Media.Imaging;
-using Skmr.Editor.MotionGraphics.Elements;
-using Skmr.Editor.App.Files;
+using VideoElement = Skmr.Editor.MotionGraphics.Elements.Video;
 using Skmr.Editor.App.Models;
-using Skmr.Editor.App.Sound;
 using Skmr.Editor.Data.Notes;
+using Skmr.Editor.Material.Files;
+using Skmr.Editor.Material.Sound;
+using Skmr.Editor.Material.ViewModels;
+using Skmr.Editor.MotionGraphics.Elements;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using VideoElement = Skmr.Editor.MotionGraphics.Elements.Video;
 
 namespace Skmr.Editor.App.ViewModels
 {
@@ -395,7 +396,7 @@ namespace Skmr.Editor.App.ViewModels
         // The length of a file that was just added is not known yet
         private async void WhenOpened(Layer clip, Action insert)
         {
-            if (GetFile(clip) is { Opened.Task: { IsCompleted: false } opened })
+            if (GetFile(clip) is { Opened: { IsCompleted: false } opened })
             {
                 var project = Project;
                 await opened;

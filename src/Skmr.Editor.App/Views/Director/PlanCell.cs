@@ -6,13 +6,13 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Skmr.Editor.App.Directing;
-using Skmr.Editor.App.Files;
 using Skmr.Editor.App.Models;
 using Skmr.Editor.App.ViewModels;
 using Skmr.Editor.App.Views.Explorer;
-using Skmr.Editor.App.Views.Files;
-using Skmr.Editor.UI.Components;
+using Skmr.Editor.Material.Files;
+using Skmr.Editor.Material.Views.Files;
 using Skmr.Editor.UI.Components.Explorer;
+using Skmr.Editor.UI.Components;
 using System;
 using System.Linq;
 

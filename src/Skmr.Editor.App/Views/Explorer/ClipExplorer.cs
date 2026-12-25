@@ -1,9 +1,11 @@
 ﻿using Avalonia.Input;
 using Skmr.Editor.App.Models;
 using Skmr.Editor.App.ViewModels;
-using Skmr.Editor.App.Views.Files;
-using Skmr.Editor.App.Views.Timeline.Notes;
 using Skmr.Editor.Data.Notes;
+using Skmr.Editor.Material.Sound;
+using Skmr.Editor.Material.Views.Explorer;
+using Skmr.Editor.Material.Views.Files;
+using Skmr.Editor.Material.Views.Timeline.Notes;
 using Skmr.Editor.UI.Components.Explorer;
 using Skmr.Editor.UI.Components.Timeline;
 using System;
@@ -22,7 +24,7 @@ namespace Skmr.Editor.App.Views.Explorer
         private IExplorerItem? selected;
 
         public string? Title => null;
-        public IReadOnlyList<ExplorerCategory> Categories { get; } = [ExplorerCategories.Videos, ExplorerCategories.Audio, ExplorerCategories.Pictures, ExplorerCategories.MotionGraphics];
+        public IReadOnlyList<ExplorerCategory> Categories { get; } = [ExplorerCategories.Videos, ExplorerCategories.Audio, ExplorerCategories.Pictures, ProjectCategories.MotionGraphics];
         public IReadOnlyList<IExplorerSection> Sections => sections;
         public string? Hint => vm.Explorer.Items.All(x => x.Kind == ExplorerKind.MotionGraphics) ? "Videos, sounds and pictures appear here after they were added in Files." : null;
 
@@ -39,7 +41,7 @@ namespace Skmr.Editor.App.Views.Explorer
             this.timeline = timeline;
             sections =
             [
-                new(this, ExplorerKind.MotionGraphics, ExplorerCategories.MotionGraphics),
+                new(this, ExplorerKind.MotionGraphics, ProjectCategories.MotionGraphics),
                 new(this, ExplorerKind.Videos, ExplorerCategories.Videos),
                 new(this, ExplorerKind.Audio, ExplorerCategories.Audio),
                 new(this, ExplorerKind.Pictures, ExplorerCategories.Pictures),

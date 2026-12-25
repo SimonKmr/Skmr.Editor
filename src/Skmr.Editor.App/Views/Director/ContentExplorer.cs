@@ -1,12 +1,13 @@
 ﻿using Skmr.Editor.App.Directing;
-using Skmr.Editor.App.Files;
 using Skmr.Editor.App.Models;
 using Skmr.Editor.App.ViewModels;
 using Skmr.Editor.App.Views.Explorer;
-using Skmr.Editor.App.Views.Files;
-using Skmr.Editor.UI.Components.Explorer;
-using Skmr.Editor.App.Views.Timeline.Notes;
 using Skmr.Editor.Data.Notes;
+using Skmr.Editor.Material.Files;
+using Skmr.Editor.Material.Views.Explorer;
+using Skmr.Editor.Material.Views.Files;
+using Skmr.Editor.Material.Views.Timeline.Notes;
+using Skmr.Editor.UI.Components.Explorer;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -23,7 +24,7 @@ namespace Skmr.Editor.App.Views.Director
         private readonly Action close;
 
         public string Title => "Show during this passage";
-        public IReadOnlyList<ExplorerCategory> Categories { get; } = [ExplorerCategories.MotionGraphics, ExplorerCategories.Videos, ExplorerCategories.Pictures];
+        public IReadOnlyList<ExplorerCategory> Categories { get; } = [ProjectCategories.MotionGraphics, ExplorerCategories.Videos, ExplorerCategories.Pictures];
         public IReadOnlyList<IExplorerSection> Sections { get; }
         public IReadOnlyList<ExplorerCommand> Commands { get; }
         public string? Hint => null;
@@ -55,7 +56,7 @@ namespace Skmr.Editor.App.Views.Director
                     .Select(y => new ContentItem(y.Name, ExplorerCategories.Videos, DirectorViewModel.CreateSegment(x.Path, y), null, vm, y))
                     .Prepend(new(x.Name, ExplorerCategories.Get(kind), director.CreateFile(x.Path), null, vm)))]);
             var webcam = new Section("Webcam", passage.Take is { Video: string path } take ? [new ContentItem($"Take {take.Number}", ExplorerCategories.Videos, new(PlanContentKind.Webcam), path, vm)] : []);
-            var graphics = new Section("Motion graphics", [.. vm.Document.Project.Templates.Select(x => new ContentItem(x.Name, ExplorerCategories.MotionGraphics, director.CreateGraphic(x.Name, passage), null, vm))]);
+            var graphics = new Section("Motion graphics", [.. vm.Document.Project.Templates.Select(x => new ContentItem(x.Name, ProjectCategories.MotionGraphics, director.CreateGraphic(x.Name, passage), null, vm))]);
             var (videos, pictures) = (CreateFiles(FileKind.Video), CreateFiles(FileKind.Picture));
             Tags = vm.Notes.GetTags(vm.Files.CollectionFiles.Where(x => x.Kind is FileKind.Video or FileKind.Picture).Select(x => x.Path));
             // What fits to the column comes first

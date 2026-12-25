@@ -1,9 +1,10 @@
 ﻿using Avalonia.Media.Imaging;
 using SkiaSharp;
-using Skmr.Editor.App.Files;
 using Skmr.Editor.App.Models;
-using Skmr.Editor.App.Videos;
 using Skmr.Editor.Data.Notes;
+using Skmr.Editor.Material.Files;
+using Skmr.Editor.Material.Videos;
+using Skmr.Editor.Material.ViewModels;
 using System;
 using System.Collections.Generic;
 using System.Linq;

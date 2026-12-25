@@ -1,6 +1,8 @@
 ﻿using Skmr.Editor.Analyzer.Text;
 using Skmr.Editor.App.Files;
 using Skmr.Editor.App.Models;
+using Skmr.Editor.Material.Files;
+using Skmr.Editor.Material.ViewModels;
 using System;
 using System.Collections.Generic;
 using System.IO;

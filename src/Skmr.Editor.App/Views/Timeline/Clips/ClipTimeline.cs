@@ -5,8 +5,8 @@ using Avalonia.Media;
 using Skmr.Editor.App.Models;
 using Skmr.Editor.App.ViewModels;
 using Skmr.Editor.App.Views.Timeline.Composition;
-using Skmr.Editor.UI.Components;
 using Skmr.Editor.UI.Components.Timeline;
+using Skmr.Editor.UI.Components;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -120,7 +120,7 @@ namespace Skmr.Editor.App.Views.Timeline.Clips
 
         public static MenuItem CreateItem(string text, string? gesture, bool isEnabled, Action action)
         {
-            var item = CompositionTimeline.CreateItem(text, isEnabled, action);
+            var item = Palette.CreateMenuItem(text, isEnabled, action);
             if (gesture is not null) item.InputGesture = KeyGesture.Parse(gesture);
             return item;
         }

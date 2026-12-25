@@ -11,12 +11,13 @@ using Skmr.Editor.App.Views.Director;
 using Skmr.Editor.App.Views.Explorer;
 using Skmr.Editor.App.Views.Files;
 using Skmr.Editor.App.Views.Soundbooth;
-using Skmr.Editor.UI.Components;
-using Skmr.Editor.UI.Components.Docking;
-using Skmr.Editor.UI.Components.Navigation;
-using Skmr.Editor.UI.Components.Explorer;
+using Skmr.Editor.Material.Views.Files;
 using Skmr.Editor.UI.Components.Controls;
+using Skmr.Editor.UI.Components.Docking;
+using Skmr.Editor.UI.Components.Explorer;
+using Skmr.Editor.UI.Components.Navigation;
 using Skmr.Editor.UI.Components.Text;
+using Skmr.Editor.UI.Components;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -124,7 +125,13 @@ namespace Skmr.Editor.App.Views
         /// </summary>
         private IEnumerable<DockItem> CreatePanels()
         {
-            var files = new FilePanels(vm);
+            var files = new FilePanels(vm.Files, vm.Videos, vm.Notes,
+            [
+                new ScriptPage(vm),
+                new VideoPage(vm.Files, vm.Videos, vm.Notes, vm.Details),
+                new AudioPage(vm.Files, vm.Sounds, vm.Notes, vm.Details),
+                new PicturePage(vm.Files, vm.Details),
+            ], () => vm.IsVisible(PanelIds.FileList));
             var notes = new NotesPanel(vm.Notes, Playhead.Create(vm.Videos, vm.Sounds));
             var soundbooth = new SoundboothControl(vm, () => Save(false));
             var example = new ExampleControl(vm);

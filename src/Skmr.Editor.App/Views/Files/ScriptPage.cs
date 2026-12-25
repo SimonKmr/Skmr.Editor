@@ -5,10 +5,12 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Skmr.Editor.App.Files;
 using Skmr.Editor.App.ViewModels;
-using Skmr.Editor.UI.Components;
+using Skmr.Editor.Material.Files;
+using Skmr.Editor.Material.Views.Files;
 using Skmr.Editor.UI.Components.Controls;
-using Skmr.Editor.UI.Components.Text;
 using Skmr.Editor.UI.Components.Text.Markdown;
+using Skmr.Editor.UI.Components.Text;
+using Skmr.Editor.UI.Components;
 using System.IO;
 using System.Linq;
 

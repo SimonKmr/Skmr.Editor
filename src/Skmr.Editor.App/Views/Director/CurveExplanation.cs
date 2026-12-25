@@ -1,10 +1,10 @@
 ﻿using Skmr.Editor.Analyzer.Audio;
 using Skmr.Editor.App.Directing;
-using Skmr.Editor.App.ViewModels;
-using Skmr.Editor.App.Views.Files;
 using Skmr.Editor.Data.Analysis;
-using Skmr.Editor.Director;
 using Skmr.Editor.Director.Rules;
+using Skmr.Editor.Director;
+using Skmr.Editor.Material.ViewModels;
+using Skmr.Editor.Material.Views.Files;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -68,7 +68,7 @@ namespace Skmr.Editor.App.Views.Director
         public IReadOnlyList<ExplanationStep> GetSteps()
         {
             if (Explainer?.Explain(Name, Picture) is { } explanation) return explanation.Steps;
-            if (Analysis.Data.Concat(Analysis.Notes.GetData()).FirstOrDefault(x => RuleInsert.GetText(x) == Name) is not { } data) return [];
+            if (Analysis.Data.Concat(Analysis.Notes.GetData()).FirstOrDefault(x => x.Expression == Name) is not { } data) return [];
             var value = Analysis.GetValues(data)[Picture];
             return [new(ExplanationKind.Data, Name, Name, value?.ToString("0.##", CultureInfo.InvariantCulture) ?? "unknown") { Data = data, Value = value }];
         }

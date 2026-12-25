@@ -3,15 +3,16 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Skmr.Editor.MotionGraphics.Elements;
 using Skmr.Editor.App.Models;
-using Skmr.Editor.App.Sound;
 using Skmr.Editor.App.ViewModels;
 using Skmr.Editor.App.Views.Timeline.Composition;
-using Skmr.Editor.App.Views.Timeline.Notes;
-using Skmr.Editor.UI.Components;
+using Skmr.Editor.Material.Sound;
+using Skmr.Editor.Material.ViewModels;
+using Skmr.Editor.Material.Views.Timeline.Notes;
+using Skmr.Editor.MotionGraphics.Elements;
 using Skmr.Editor.UI.Components.Controls;
 using Skmr.Editor.UI.Components.Timeline;
+using Skmr.Editor.UI.Components;
 using System;
 using System.Globalization;
 using System.Linq;
@@ -296,7 +297,7 @@ namespace Skmr.Editor.App.Views.Timeline.Clips
                 var color = NoteColors.Get(markers[i].Note.Color);
                 var top = bar.Top + TitleHeight;
                 context.DrawLine(new Pen(color), new Point(x, bar.Top), new Point(x, bar.Bottom));
-                var left = x + MarkerRow.FlagWidth + 3;
+                var left = x + MarkerFlag.Width + 3;
                 if (end - left > 12)
                 {
                     var text = new FormattedText(markers[i].Note.Name, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Typeface.Default, 10, color)
@@ -308,7 +309,7 @@ namespace Skmr.Editor.App.Views.Timeline.Clips
                     context.FillRectangle(new SolidColorBrush(Colors.Black, 0.6), new Rect(x, top, left - x + text.Width + 3, text.Height));
                     context.DrawText(text, new Point(left, top));
                 }
-                MarkerRow.DrawFlag(context, new Point(x, top + 2), color);
+                MarkerFlag.Draw(context, new Point(x, top + 2), color);
             }
         }
 

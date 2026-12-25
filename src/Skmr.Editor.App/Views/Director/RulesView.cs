@@ -10,9 +10,10 @@ using Skmr.Editor.App.Directing;
 using Skmr.Editor.App.Models;
 using Skmr.Editor.App.ViewModels;
 using Skmr.Editor.Director.Rules;
-using Skmr.Editor.UI.Components;
+using Skmr.Editor.Material.ViewModels;
 using Skmr.Editor.UI.Components.Controls;
 using Skmr.Editor.UI.Components.Text;
+using Skmr.Editor.UI.Components;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -167,8 +168,8 @@ namespace Skmr.Editor.App.Views.Director
                 curves.Items.Clear();
                 foreach (var data in vm.Data)
                 {
-                    var item = new MenuItem { Header = Palette.Escape(RuleInsert.GetText(data)), Tag = data };
-                    item.Click += (_, _) => Insert(RuleInsert.GetText(data), () => RuleInsert.CreateTrack(vm.File, data, editor.Caret.Line));
+                    var item = new MenuItem { Header = Palette.Escape(data.Expression), Tag = data };
+                    item.Click += (_, _) => Insert(data.Expression, () => RuleInsert.CreateTrack(vm.File, data, editor.Caret.Line));
                     curves.Items.Add(item);
                 }
             }

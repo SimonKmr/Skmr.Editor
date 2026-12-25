@@ -2,6 +2,7 @@
 using Avalonia.Input;
 using Skmr.Editor.App.Models;
 using Skmr.Editor.App.ViewModels;
+using Skmr.Editor.UI.Components;
 using Skmr.Editor.UI.Components.Timeline;
 using System;
 using System.Collections.Generic;
@@ -71,7 +72,7 @@ namespace Skmr.Editor.App.Views.Timeline.Composition
             var menu = new ContextMenu();
             void Add(string text, string? gesture, bool isEnabled, Action action)
             {
-                var item = CreateItem(text, isEnabled, action);
+                var item = Palette.CreateMenuItem(text, isEnabled, action);
                 if (gesture is not null) item.InputGesture = KeyGesture.Parse(gesture);
                 menu.Items.Add(item);
             }
@@ -88,13 +89,6 @@ namespace Skmr.Editor.App.Views.Timeline.Composition
             Add("Paste at playhead", "Ctrl+V", true, vm.Keyframes.Paste);
             Add("Delete", "Delete", hasSelection, vm.Keyframes.Delete);
             return menu;
-        }
-
-        public static MenuItem CreateItem(string text, bool isEnabled, Action action)
-        {
-            var item = new MenuItem { Header = text, IsEnabled = isEnabled };
-            item.Click += (_, _) => action();
-            return item;
         }
     }
 }

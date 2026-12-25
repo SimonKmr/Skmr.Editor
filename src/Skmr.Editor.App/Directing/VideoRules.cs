@@ -1,7 +1,7 @@
-﻿using Skmr.Editor.App.ViewModels;
-using Skmr.Editor.Data.Analysis;
-using Skmr.Editor.Director;
+﻿using Skmr.Editor.Data.Analysis;
 using Skmr.Editor.Director.Rules;
+using Skmr.Editor.Director;
+using Skmr.Editor.Material.ViewModels;
 using System;
 using System.Collections.Generic;
 using System.Linq;

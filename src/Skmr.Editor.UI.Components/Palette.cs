@@ -94,6 +94,14 @@ namespace Skmr.Editor.UI.Components
             return button;
         }
 
+        /// <summary>For a context menu</summary>
+        public static MenuItem CreateMenuItem(string text, bool isEnabled, Action action)
+        {
+            var item = new MenuItem { Header = text, IsEnabled = isEnabled };
+            item.Click += (_, _) => action();
+            return item;
+        }
+
         /// <summary>A small round button for something with a name that the user has chosen, such as a tag</summary>
         public static Button CreateChip(string text, string? toolTip, Action click)
         {

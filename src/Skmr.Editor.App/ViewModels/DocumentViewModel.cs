@@ -1,6 +1,6 @@
-﻿using Skmr.Editor.MotionGraphics.Elements;
-using Skmr.Editor.App.Files;
-using Skmr.Editor.App.Models;
+﻿using Skmr.Editor.App.Models;
+using Skmr.Editor.Material.Files;
+using Skmr.Editor.MotionGraphics.Elements;
 using System;
 using System.Collections.Generic;
 using System.IO;

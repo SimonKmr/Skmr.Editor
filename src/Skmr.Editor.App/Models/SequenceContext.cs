@@ -1,5 +1,5 @@
-﻿using Skmr.Editor.MotionGraphics.Elements;
-using Skmr.Editor.App.Videos;
+﻿using Skmr.Editor.Material.Videos;
+using Skmr.Editor.MotionGraphics.Elements;
 using System;
 using System.Collections.Immutable;
 
