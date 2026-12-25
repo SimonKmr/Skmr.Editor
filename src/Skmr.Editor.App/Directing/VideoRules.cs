@@ -13,7 +13,9 @@ namespace Skmr.Editor.App.Directing
     /// <param name="Scenes">In the order of the rules and then of the video, they can overlap</param>
     /// <param name="Shots">The parts that can fill gaps, without overlaps</param>
     /// <param name="Tracks">All tracks of the rules</param>
-    public record VideoRules(VideoAnalysis Analysis, bool HasScenes, IReadOnlyList<RuleScene> Scenes, IReadOnlyList<Shot> Shots, IReadOnlyList<AnalysisTrack> Tracks)
+    /// <param name="Found">The complete scenes, also those that are too short for <paramref name="Scenes"/></param>
+    /// <param name="Explainer">How the values were calculated</param>
+    public record VideoRules(VideoAnalysis Analysis, bool HasScenes, IReadOnlyList<RuleScene> Scenes, IReadOnlyList<Shot> Shots, IReadOnlyList<AnalysisTrack> Tracks, IReadOnlyList<Scene> Found, RuleExplainer Explainer)
     {
         /// <param name="rules">Without problems</param>
         public static VideoRules Create(RuleFile rules, VideoAnalysis analysis)
@@ -24,16 +26,22 @@ namespace Skmr.Editor.App.Directing
             return new VideoRules(analysis, hasScenes,
                 [.. result.Scenes.Select(x => new RuleScene(x.Name, GetShot(x.Range), x.IsInFilm)).Where(x => x.Shot.Length > 0)],
                 [.. result.Clips.Select(GetShot).Where(x => x.Length >= FootageVideo.MinimumLength)],
-                [.. result.Tracks.Select(x => new AnalysisTrack(new DataInfo(x.Name, DataKind.Measurement), x.Values))]);
+                [.. result.Tracks.Select(x => new AnalysisTrack(new DataInfo(x.Name, DataKind.Measurement), x.Values))],
+                result.Scenes, rules.CreateExplainer(analysis));
 
-            // The value of a picture describes the change since the one before it. A cut is therefore somewhere between the last
-            // picture of the scene and the next one, and only until this last picture it is certain that it is not visible.
-            Shot GetShot(TimeRange range)
-            {
-                var next = Array.BinarySearch(times, range.End);
-                if (next < 0) next = ~next;
-                return new Shot(range.Start.TotalSeconds, (next < times.Length ? times[next - 1] : range.End).TotalSeconds);
-            }
+            Shot GetShot(TimeRange range) => VideoRules.GetShot(times, range);
+        }
+
+        /// <summary>What can be shown of a part that was found</summary>
+        public Shot GetShot(TimeRange range) => GetShot([.. Analysis.Frames.Select(x => x.Time)], range);
+
+        // The value of a picture describes the change since the one before it. A cut is therefore somewhere between the last
+        // picture of the scene and the next one, and only until this last picture it is certain that it is not visible.
+        private static Shot GetShot(TimeSpan[] times, TimeRange range)
+        {
+            var next = Array.BinarySearch(times, range.End);
+            if (next < 0) next = ~next;
+            return new Shot(range.Start.TotalSeconds, (next < times.Length ? times[next - 1] : range.End).TotalSeconds);
         }
     }
 }

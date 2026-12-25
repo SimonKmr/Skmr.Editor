@@ -21,19 +21,16 @@ namespace Skmr.Editor.App.Views.Timeline.Composition
         private const double EdgeWidth = 6;
 
         private readonly MainViewModel vm;
-        private readonly LayerOrder order;
+        private readonly RowOrder order;
         private readonly DockPanel header;
         private readonly TextBlock name;
         private readonly Button visibility;
-
-        // Where the mouse was pressed on the name, null if it does not move the layer
-        private double? pressedY;
 
         public Layer Layer { get; }
         public double Height => PropertyRow.RowHeight;
         public Control Header => header;
 
-        public LayerRow(MainViewModel vm, LayerOrder order, Layer layer)
+        public LayerRow(MainViewModel vm, RowOrder order, Layer layer)
         {
             this.vm = vm;
             this.order = order;
@@ -51,17 +48,7 @@ namespace Skmr.Editor.App.Views.Timeline.Composition
             };
             header = new DockPanel { Background = Brushes.Transparent, Children = { visibility, expander, name } };
             header.PointerPressed += OnHeaderPressed;
-            header.PointerMoved += OnHeaderMoved;
-            header.PointerReleased += (_, _) =>
-            {
-                pressedY = null;
-                order.Drop();
-            };
-            header.PointerCaptureLost += (_, _) =>
-            {
-                pressedY = null;
-                order.Cancel();
-            };
+            order.Attach(header, () => vm.Document.Project.Layers.IndexOf(layer));
         }
 
         public void Refresh()
@@ -75,19 +62,7 @@ namespace Skmr.Editor.App.Views.Timeline.Composition
         private void OnHeaderPressed(object? sender, PointerPressedEventArgs e)
         {
             vm.Layers.Select(Layer);
-            pressedY = e.ClickCount == 1 && e.GetCurrentPoint(header).Properties.IsLeftButtonPressed ? e.GetPosition(order).Y : null;
             if (e.ClickCount == 2) Rename();
-        }
-
-        private void OnHeaderMoved(object? sender, PointerEventArgs e)
-        {
-            var y = e.GetPosition(order).Y;
-            if (pressedY is double pressed && Math.Abs(y - pressed) >= LayerOrder.DragThreshold)
-            {
-                order.Start(Layer);
-                pressedY = null;
-            }
-            order.Move(y);
         }
 
         private void Rename()

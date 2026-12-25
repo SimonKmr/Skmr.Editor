@@ -13,7 +13,7 @@ namespace Skmr.Editor.App.Views.Timeline.Composition
     internal class CompositionTimeline : ITimeline
     {
         private readonly MainViewModel vm;
-        private readonly LayerOrder order;
+        private readonly RowOrder order;
         private ITimelineRow[] rows;
 
         public int Length => vm.Document.Project.Length;
@@ -28,7 +28,7 @@ namespace Skmr.Editor.App.Views.Timeline.Composition
         public CompositionTimeline(MainViewModel vm)
         {
             this.vm = vm;
-            order = new LayerOrder(vm, () => rows!);
+            order = new RowOrder(() => rows!, x => x is LayerRow, x => x is KeyframeRow, (index, target) => vm.Layers.MoveTo(vm.Document.Project.Layers[index], target));
             rows = CreateRows();
             vm.Document.Changed += OnChanged;
         }

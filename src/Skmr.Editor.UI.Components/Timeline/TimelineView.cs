@@ -75,6 +75,7 @@ namespace Skmr.Editor.UI.Components.Timeline
             };
 
             var content = CreateGrid().With(header.Col(0), track.Col(1));
+            content.Children.Add(track.HoverWindow);
             if (timeline.Overlay is Control overlay) content.Children.Add(overlay.Col(0).ColSpan(2));
             rows = new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = content };
             // The empty area below the rows also belongs to the track
@@ -157,6 +158,7 @@ namespace Skmr.Editor.UI.Components.Timeline
 
             ruler.InvalidateVisual();
             track.InvalidateVisual();
+            track.UpdateHover();
             ScaleChanged?.Invoke();
         }
     }

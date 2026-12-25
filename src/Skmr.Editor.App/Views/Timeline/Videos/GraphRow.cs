@@ -28,8 +28,14 @@ namespace Skmr.Editor.App.Views.Timeline.Videos
         private readonly IBrush line;
         private readonly IReadOnlyList<Limit> limits;
 
+        // The shown values, the limits are always visible
+        private readonly float minimum, range;
+
         public double Height { get; init; } = 72;
         public Control Header { get; }
+
+        /// <summary>As it is written in a rule file</summary>
+        public string Name { get; }
 
         /// <param name="getPosition">Where the playhead is, null for the one of the video</param>
         /// <param name="isRule">The track is defined in the rules, otherwise it is measured</param>
@@ -38,6 +44,8 @@ namespace Skmr.Editor.App.Views.Timeline.Videos
         {
             this.isRule = isRule;
             this.limits = limits ?? [];
+            minimum = Math.Min(track.Minimum, this.limits.Select(x => x.Value).DefaultIfEmpty(0).Min());
+            range = Math.Max(Math.Max(track.Maximum, this.limits.Select(x => x.Value).DefaultIfEmpty(0).Max()) - minimum, float.Epsilon);
             line = isRule ? Palette.GraphicAccent : Palette.Accent;
             this.getPosition = getPosition ?? (() => video.Position);
             this.video = video;
@@ -48,13 +56,14 @@ namespace Skmr.Editor.App.Views.Timeline.Videos
             DockPanel.SetDock(value, Dock.Right);
 
             var isFeature = track.Info.Kind == DataKind.Feature;
-            // As it is written in a rule file
-            var name = GetName(track, isRule);
+            Name = GetName(track, isRule);
             var description = !isFeature ? $"Average {Format(track.Average)}, highest {Format(track.Maximum)}"
                 : track.Maximum == 0 ? "Not found"
                 : $"In {track.Share.ToString("P0", CultureInfo.InvariantCulture)} of the pictures, up to {Format(track.Maximum)}";
             Header = new DockPanel
             {
+                // The whole area reacts to the mouse
+                Background = Brushes.Transparent,
                 Children =
                 {
                     value,
@@ -65,7 +74,7 @@ namespace Skmr.Editor.App.Views.Timeline.Videos
                         VerticalAlignment = VerticalAlignment.Center,
                         Children =
                         {
-                            new TextBlock { Text = name, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = Palette.Text, TextTrimming = TextTrimming.CharacterEllipsis },
+                            new TextBlock { Text = Name, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = Palette.Text, TextTrimming = TextTrimming.CharacterEllipsis },
                             new TextBlock { Text = description, FontSize = 11, Foreground = Palette.DimText, TextTrimming = TextTrimming.CharacterEllipsis },
                         },
                     },
@@ -84,10 +93,7 @@ namespace Skmr.Editor.App.Views.Timeline.Videos
         {
             if (video.Analysis is null || area.Width <= 0) return;
 
-            // The limits are always visible
-            var minimum = Math.Min(track.Minimum, limits.Select(x => x.Value).DefaultIfEmpty(0).Min());
-            var range = Math.Max(Math.Max(track.Maximum, limits.Select(x => x.Value).DefaultIfEmpty(0).Max()) - minimum, float.Epsilon);
-            double GetY(float x) => area.Bottom - Padding - (x - minimum) / range * (area.Height - 2 * Padding);
+            double GetY(float x) => this.GetY(area, x);
             var zero = GetY(0);
 
             context.DrawLine(new Pen(Palette.WithAlpha(25)), new Point(0, zero), new Point(area.Width, zero));
@@ -105,14 +111,32 @@ namespace Skmr.Editor.App.Views.Timeline.Videos
             }
         }
 
+        private double GetY(Rect area, float x) => area.Bottom - Padding - (x - minimum) / range * (area.Height - 2 * Padding);
+
+        // Numbers of features and conditions stay the same until the next picture
+        private bool IsStep => track.Info.Kind == DataKind.Feature || isRule;
+
+        /// <summary>Marks the curve at one place.</summary>
+        /// <param name="x">Like the position of the mouse</param>
+        public void DrawPoint(DrawingContext context, Rect area, TimelineScale scale, double x)
+        {
+            var time = scale.ToFrame(x) / VideoViewModel.PositionsPerSecond;
+            if (video.Analysis is not { } analysis || video.GetFrameIndex(TimeSpan.FromSeconds(time)) is not (>= 0 and var index) || track.Values[index] is not float current) return;
+            if (!IsStep && index + 1 < analysis.Frames.Count && track.Values[index + 1] is float next)
+            {
+                var (start, end) = (analysis.Frames[index].Time.TotalSeconds, analysis.Frames[index + 1].Time.TotalSeconds);
+                if (end > start) current += (next - current) * (float)Math.Clamp((time - start) / (end - start), 0, 1);
+            }
+            context.DrawEllipse(Palette.Text, new Pen(line, 2), new Point(x, GetY(area, current)), 4, 4);
+        }
+
         // One line for every part without unknown values. Where several values share a pixel, only the lowest and
         // the highest are drawn, so that no peak is lost and long videos stay fast.
         private List<List<Point>> GetLines(VideoAnalysis analysis, double width, TimelineScale scale, Func<float, double> getY)
         {
             var lines = new List<List<Point>>();
             List<Point>? line = null;
-            // Numbers of features and conditions stay the same until the next picture
-            var isStep = track.Info.Kind == DataKind.Feature || isRule;
+            var isStep = IsStep;
             double lastX = 0, lastY = 0;
             (double X, double Low, double High)? column = null;
 

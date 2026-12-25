@@ -11,6 +11,9 @@ namespace Skmr.Editor.Director.Rules
 
         /// <summary>Does not depend on the picture</summary>
         public abstract bool IsFixed { get; }
+
+        /// <returns>For one picture, null if it is unknown</returns>
+        public abstract object? GetValue(VideoTracks video, int picture);
     }
 
     /// <summary>null always means that the value is unknown, for example the motion of the first picture</summary>
@@ -20,12 +23,15 @@ namespace Skmr.Editor.Director.Rules
 
         /// <returns>One value for every picture</returns>
         public abstract IReadOnlyList<T?> Evaluate(VideoTracks video);
+
+        public override object? GetValue(VideoTracks video, int picture) => video.GetOrAdd(this, () => Evaluate(video))[picture];
     }
 
     internal class FixedExpression<T>(T? value) : Expression<T> where T : struct
     {
         public T? Value => value;
         public override bool IsFixed => true;
+        public override object? GetValue(VideoTracks video, int picture) => value;
         public override IReadOnlyList<T?> Evaluate(VideoTracks video) => Enumerable.Repeat(value, video.Analysis.Frames.Count).ToArray();
     }
 
@@ -46,6 +52,10 @@ namespace Skmr.Editor.Director.Rules
     internal class FilterExpression(Expression<float> input, ITrackFilter filter) : Expression<float>
     {
         public override bool IsFixed => false;
+
+        public Expression<float> Input => input;
+        public ITrackFilter Filter => filter;
+
         public override IReadOnlyList<float?> Evaluate(VideoTracks video) => filter.Apply(video.Pictures, input.Evaluate(video));
     }
 

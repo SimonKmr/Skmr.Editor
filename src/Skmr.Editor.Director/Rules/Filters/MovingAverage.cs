@@ -29,5 +29,15 @@
             }
             return result;
         }
+
+        public string? Explain(IReadOnlyList<TimeRange> pictures, IReadOnlyList<float?> values, int picture)
+        {
+            if (window <= TimeSpan.Zero) return null;
+            var center = pictures[picture].Start;
+            var used = Enumerable.Range(0, values.Count).Where(i => values[i] is not null && pictures[i].Start >= center - window / 2 && pictures[i].Start < center + window / 2).ToArray();
+            if (used.Length == 0) return null;
+            return $"{used.Length} {(used.Length == 1 ? "picture" : "pictures")} from {Texts.WriteTime(pictures[used[0]].Start)} to {Texts.WriteTime(pictures[used[^1]].Start)}, "
+                + $"values from {Texts.Write(used.Min(i => values[i]!.Value))} to {Texts.Write(used.Max(i => values[i]!.Value))}";
+        }
     }
 }
