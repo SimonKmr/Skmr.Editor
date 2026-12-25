@@ -31,8 +31,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
             public bool IsExpanded { get; set; }
         }
 
-        // More rows would take too long to create while typing, their folders stay closed
-        private const int MaximumExpanded = 200;
+        // More rows would take too long to create. Folders with more files show the first ones, and with more results the folders stay closed.
+        private const int MaximumFiles = 200;
 
         private readonly FilesViewModel vm;
         private readonly VideosViewModel videos;
@@ -41,16 +41,19 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
         private readonly Node project = new("Project") { IsExpanded = true };
         private readonly ObservableCollection<Node> roots = [];
 
-        // Everything in the folder, and what is shown of it. Both are the same without a search.
+        // Everything in the opened folder
         private Node? completeFolder;
+
+        // What is shown of it without a search, and now
+        private Node? unfilteredFolder;
         private Node? folder;
         private bool isUpdating;
 
-        /// <summary>The selected row is not the opened file</summary>
-        public bool IsFolderSelected => tree.SelectedItem is Node { File: null };
+        /// <summary>The selected row is the opened file. It is not if a folder is selected, or if the search hides the file.</summary>
+        public bool IsOpenedSelected => tree.SelectedItem is Node { File: SourceFile file } && file.Path == vm.Opened?.Path;
 
         /// <summary>The keys belong to the folder in the list, for example to open it</summary>
-        public bool IsFolderFocused => IsFolderSelected && tree.IsKeyboardFocusWithin;
+        public bool IsFolderFocused => tree.SelectedItem is Node { File: null } && tree.IsKeyboardFocusWithin;
 
         public FileList(FilesViewModel vm, VideosViewModel videos)
         {
@@ -134,7 +137,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
                 // Its node does not exist anymore
                 tree.SelectedItem = null;
                 if (folder is not null) roots.Remove(folder);
-                folder = completeFolder is null || !search.IsFiltering ? completeFolder : Filter(completeFolder);
+                folder = completeFolder is null || !search.IsFiltering ? unfilteredFolder : Filter(completeFolder, isSearch: true);
+                // Shows where the file is that was found, the arrow keys go on from there
+                if (folder is not null && vm.Opened is SourceFile opened && !vm.IsInProject(opened)) Expand(folder, opened.Path);
                 if (folder is not null) roots.Add(folder);
                 isUpdating = false;
                 Update();
@@ -142,6 +147,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
             void UpdateFolder()
             {
                 completeFolder = vm.Folder is null ? null : CreateFolder(vm.Folder);
+                unfilteredFolder = completeFolder is null ? null : Filter(completeFolder, isSearch: false) ?? completeFolder;
                 ShowFolder();
             }
             void UpdateError()
@@ -175,8 +181,17 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
 
         private bool IsFound(Node node) => search.Matches(node.File!.Kind, node.Name);
 
+        /// <returns>true if the file is in it</returns>
+        private static bool Expand(Node node, string path)
+        {
+            if (node.File is not null) return node.File.Path == path;
+            if (!node.Children.Any(x => Expand(x, path))) return false;
+            return node.IsExpanded = true;
+        }
+
+        /// <param name="isSearch">false to keep all files</param>
         /// <returns>The files that were found and their folders, null without any</returns>
-        private Node? Filter(Node node)
+        private Node? Filter(Node node, bool isSearch)
         {
             var count = 0;
             var folders = new List<Node>();
@@ -184,23 +199,25 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
             {
                 var result = new Node(old.Name);
                 folders.Add(result);
+                var files = 0;
                 foreach (var child in old.Children)
                 {
                     if (child.File is null)
                     {
                         if (Copy(child) is Node copy) result.Children.Add(copy);
                     }
-                    else if (IsFound(child))
+                    else if (!isSearch || IsFound(child))
                     {
-                        result.Children.Add(child);
+                        if (++files <= MaximumFiles) result.Children.Add(child);
                         count++;
                     }
                 }
+                if (files > MaximumFiles) result.Children.Add(new Node($"{files - MaximumFiles} more, use the search to find them"));
                 return result.Children.Count > 0 ? result : null;
             }
 
             var found = Copy(node);
-            foreach (var item in folders) item.IsExpanded = item == found || count <= MaximumExpanded;
+            foreach (var item in folders) item.IsExpanded = item == found || isSearch && count <= MaximumFiles;
             return found;
         }
 
@@ -228,7 +245,11 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
             if (!tree.IsKeyboardFocusWithin) return;
             Dispatcher.UIThread.Post(() =>
             {
-                if (tree.SelectedItem is object selected && tree.TreeContainerFromItem(selected) is Control row) row.Focus();
+                // The selected file can be hidden by the search
+                var row = tree.SelectedItem is object selected ? tree.TreeContainerFromItem(selected) : null;
+                row ??= roots.Count > 0 ? tree.TreeContainerFromItem(roots[0]) : null;
+                if (row is not null) row.Focus();
+                else search.FocusText();
             }, DispatcherPriority.Loaded);
         }
 

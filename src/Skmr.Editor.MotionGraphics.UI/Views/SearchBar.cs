@@ -64,6 +64,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             Children.Add(filters);
         }
 
+        public void FocusText() => search.Focus();
+
         public bool Matches(T kind, string name)
             => (Kind is null || Equals(kind, Kind)) && name.Contains(Text, StringComparison.CurrentCultureIgnoreCase);
     }

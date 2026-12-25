@@ -40,7 +40,7 @@ The upper part of the list contains the files of the project. Drop files or fold
 
 `Open folder…` shows a folder below them, with everything in it. Its files can be opened without adding them to the project, a right click adds them. Files with a format that can not be read, for example MP3, are listed as well and their page shows the reason.
 
-`Search` and the buttons below it show only the files with this name or kind, in the project and in all folders. The explorer of the Nonlinear Editor has the same ones.
+`Search` and the buttons below it show only the files with this name or kind, in the project and in all folders. The explorer of the Nonlinear Editor has the same ones. Folders with many files list the first 200, the search finds the others.
 
 A new kind of file needs a page that implements `IFilePage` and an entry in `FilesControl`.
 

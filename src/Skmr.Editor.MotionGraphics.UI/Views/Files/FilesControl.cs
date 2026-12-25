@@ -80,7 +80,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
         {
             if (vm.Opened is not { } file) return null;
             if (list.IsFolderFocused && key is (Key.Left or Key.Right or Key.Home or Key.End)) return null;
-            if (key == Key.Delete) return vm.IsInProject(file) && !list.IsFolderSelected ? () => vm.Remove(file) : null;
+            if (key == Key.Delete) return vm.IsInProject(file) && list.IsOpenedSelected ? () => vm.Remove(file) : null;
             return pages.FirstOrDefault(x => x.Kind == file.Kind)?.GetCommand(key, isShift);
         }
     }
