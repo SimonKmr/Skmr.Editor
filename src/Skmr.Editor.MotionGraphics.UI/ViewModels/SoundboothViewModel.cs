@@ -191,8 +191,9 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 
         public void RefreshMicrophones()
         {
-            Microphones = microphones.GetNames();
-            if (Microphone is not null && !Microphones.Contains(Microphone)) Microphone = null;
+            var names = microphones.GetNames();
+            // It stays selected if it is not connected at the moment, otherwise another one would be used without being noticed
+            Microphones = Microphone is null || names.Contains(Microphone) ? names : [.. names, Microphone];
         }
 
         /// <param name="name">null for the default one</param>

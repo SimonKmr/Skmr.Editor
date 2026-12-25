@@ -14,8 +14,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Sound
         //https://learn.microsoft.com/windows/win32/multimedia/waveform-functions
         private const int Channels = 1;
 
-        // Together long enough for short interruptions
-        private const int BufferCount = 16;
+        // Together 5 seconds. Writing the file can take long, for example on a network drive, and nothing can be recorded again.
+        private const int BufferCount = 250;
         private const int BuffersPerSecond = 50;
 
         private const uint DefaultDevice = uint.MaxValue;
@@ -65,12 +65,18 @@ namespace Skmr.Editor.MotionGraphics.UI.Sound
             thread.Start();
         }
 
-        /// <summary>Their position is the number of the device. Windows shortens long names.</summary>
+        /// <summary>Their position is the number of the device. Windows shortens long names, the same ones get a number.</summary>
         public static List<string> GetDevices()
         {
             var result = new List<string>();
             var count = waveInGetNumDevs();
-            for (uint i = 0; i < count; i++) result.Add(waveInGetDevCaps(i, out var device, (uint)Marshal.SizeOf<WaveInputDevice>()) == 0 ? device.Name : $"Microphone {i + 1}");
+            for (uint i = 0; i < count; i++)
+            {
+                var name = waveInGetDevCaps(i, out var device, (uint)Marshal.SizeOf<WaveInputDevice>()) == 0 ? device.Name : "Microphone";
+                var unique = name;
+                for (int number = 2; result.Contains(unique); number++) unique = $"{name} ({number})";
+                result.Add(unique);
+            }
             return result;
         }
 

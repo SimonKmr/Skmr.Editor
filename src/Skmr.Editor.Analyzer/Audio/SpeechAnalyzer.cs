@@ -7,8 +7,8 @@
         private const double MinimumVolume = 0.05;
         private const double MinimumNoiseRatio = 2.5;
 
-        // Otherwise the noise is too loud to find anything
-        private const double MaximumThreshold = 0.7;
+        // Otherwise the noise is so loud that quiet words can not be distinguished from it. Too much is better than a missing word.
+        private const double MaximumThreshold = 0.25;
 
         // Single noises are shorter, for example of the key that ends the recording
         private const double MinimumSeconds = 0.15;

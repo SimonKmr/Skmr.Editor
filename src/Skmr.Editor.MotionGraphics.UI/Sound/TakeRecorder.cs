@@ -69,7 +69,6 @@ namespace Skmr.Editor.MotionGraphics.UI.Sound
         {
             lock (writing)
             {
-                sinceReceived.Restart();
                 if (error is not null || isCompleted) return;
                 try
                 {
@@ -80,6 +79,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Sound
                     error = e.Message;
                     return;
                 }
+                // It can have taken a while
+                sinceReceived.Restart();
                 foreach (var sample in samples)
                 {
                     current = Math.Max(current, Math.Abs((int)sample));
@@ -112,15 +113,17 @@ namespace Skmr.Editor.MotionGraphics.UI.Sound
         public RecordedTake Continue(string nextPath)
         {
             var next = new WavWriter(nextPath, SampleRate, 1);
+            WavWriter oldWriter;
+            RecordedTake result;
             lock (writing)
             {
-                var result = Complete();
-                isCompleted = false;
-                error = null;
-                (path, writer) = (nextPath, next);
+                oldWriter = writer;
+                result = CreateTake();
+                (path, writer, error) = (nextPath, next, null);
                 Reset();
-                return result;
             }
+            // The microphone does not have to wait for it
+            return Close(oldWriter, result);
         }
 
         /// <summary>Nothing is recorded anymore afterwards.</summary>
@@ -129,17 +132,23 @@ namespace Skmr.Editor.MotionGraphics.UI.Sound
             lock (writing)
             {
                 isCompleted = true;
-                var length = Length;
-                try
-                {
-                    writer.Dispose();
-                }
-                catch (IOException e)
-                {
-                    error ??= e.Message;
-                }
-                return new RecordedTake(path, length, levels, error);
+                return Close(writer, CreateTake());
             }
+        }
+
+        private RecordedTake CreateTake() => new(path, Length, levels, error);
+
+        private static RecordedTake Close(WavWriter writer, RecordedTake take)
+        {
+            try
+            {
+                writer.Dispose();
+            }
+            catch (IOException e)
+            {
+                return take with { Error = take.Error ?? e.Message };
+            }
+            return take;
         }
     }
 }
