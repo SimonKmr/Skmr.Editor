@@ -11,6 +11,15 @@ using VideoElement = Skmr.Editor.MotionGraphics.Elements.Video;
 
 namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 {
+    /// <summary>What the mouse does with the clips</summary>
+    public enum ClipTool
+    {
+        /// <summary>Only selects clips, also several with a frame. Nothing can be moved by accident.</summary>
+        Select,
+        /// <summary>Moves, trims and fades clips</summary>
+        Edit,
+    }
+
     /// <summary>
     /// The clips of the video and their tracks. A clip is a layer that belongs to a track. Clips that overlap on it fade into each other, the others can fade in and out.
     /// The selected clip is the selected layer.
@@ -31,6 +40,16 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         {
             IsSnapping = !IsSnapping;
             IsSnappingChanged?.Invoke();
+        }
+
+        public ClipTool Tool { get; private set; } = ClipTool.Edit;
+        public event Action? ToolChanged;
+
+        public void Use(ClipTool tool)
+        {
+            if (tool == Tool) return;
+            Tool = tool;
+            ToolChanged?.Invoke();
         }
 
         #region Selection
@@ -72,6 +91,18 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             if (selection.Contains(clip)) marked.RemoveAll(AddGroups([clip]).Contains);
             else marked.Add(clip);
             layers.Select(marked.LastOrDefault());
+            document.Notify(Change.Selection);
+        }
+
+        /// <summary>Selects several clips and the others of their groups, nothing if there are none.</summary>
+        public void Select(IEnumerable<Layer> clips)
+        {
+            var selection = AddGroups(clips);
+            if (selection.SetEquals(Selection)) return;
+            marked.Clear();
+            marked.AddRange(Video.Layers.Where(selection.Contains));
+            // The settings at the right side stay as long as possible
+            layers.Select(Selected is not null && selection.Contains(Selected) ? Selected : marked.FirstOrDefault());
             document.Notify(Change.Selection);
         }
 

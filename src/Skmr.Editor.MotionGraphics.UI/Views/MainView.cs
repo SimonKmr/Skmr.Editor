@@ -78,7 +78,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             Content = new Grid
             {
                 ColumnDefinitions = new ColumnDefinitions("68,Auto,1,*,Auto"),
-                RowDefinitions = new RowDefinitions("32,1,*,4,300"),
+                RowDefinitions = new RowDefinitions("32,1,*,4,334"),
                 Children =
                 {
                     CreateToolbar().Row(0).ColSpan(5),
@@ -285,6 +285,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             {
                 Key.Space => vm.Playback.TogglePlaying,
                 Key.S when vm.Compositions.IsVideo => vm.Clips.Split,
+                Key.V when vm.Compositions.IsVideo => () => vm.Clips.Use(ClipTool.Select),
+                Key.E when vm.Compositions.IsVideo => () => vm.Clips.Use(ClipTool.Edit),
                 Key.Left when isAlt => () => Nudge(-step),
                 Key.Right when isAlt => () => Nudge(step),
                 Key.Left or Key.PageUp => () => vm.Playback.GoTo(vm.Playback.CurrentFrame - step),

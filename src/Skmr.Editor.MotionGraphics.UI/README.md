@@ -143,16 +143,19 @@ A video with sound becomes two clips, one with the picture and one with the soun
 
 Clips on upper tracks cover the ones below, clips on the same track fade into each other where they overlap. The video ends with its last clip. Everything about the selected clip is at the right side.
 
+The bar above the timeline contains the tools. With `Edit` the mouse changes clips as described below. With `Select` it draws a frame that selects all clips it touches, and nothing can be moved by accident. `Ctrl` or `Shift` adds them to the ones that are already selected.
+
 | Action | Input |
 |---|---|
+| Choose a tool | `V` for `Select`, `E` for `Edit` |
 | Move a clip, also to another track | Drag it, `Alt` + arrow keys for single frames |
 | Trim a clip | Drag its ends |
-| Snap to other clips and the playhead | `Snap` below the timeline, `Shift` does the opposite while dragging |
+| Snap to other clips and the playhead | `Snap` above the timeline, `Shift` does the opposite while dragging |
 | Fade from one clip to the next one | Drag a clip or its end over the end of its neighbour on the same track. The overlap is as long as the fade, the sounds of videos fade together with their pictures |
 | Fade a clip in or out | Select it and drag the round handles in its upper corners, or enter `Fade in` and `Fade out` in its settings. The tracks below become visible, or black without any. The sound of a video fades with it |
 | Change how a fade looks | Drag the handles of the curve in the settings of the clip, or choose one of the curves above it. The sounds follow the same curve |
 | Split at the playhead | `S`, without a selection all clips there are split |
-| Select several clips | `Ctrl` + click |
+| Select several clips | `Ctrl` + click, or a frame with the tool `Select` |
 | Edit clips together, or separately again | `Ctrl` + `G`, `Ctrl` + `Shift` + `G`, or right click |
 | Duplicate, delete | `Ctrl` + `D`, `Delete` |
 | Edit a motion graphic | Double click on its clip, or `Edit in Motion Graphics` at the bottom of its settings |
@@ -168,7 +171,7 @@ While the video is paused, its frames are rendered in the background, beginning 
 
 A change only affects the frames in which it is visible: another text renders its title again, the rest of the video stays green. After `Undo` the old frames are used again if they were not replaced yet. A file that was changed by another program is noticed at the next change in the project.
 
-The frames are compressed in a temporary file that is deleted with the editor. It uses up to 8 GB, but not more than half of the free space. If that is not enough, the frames after the playhead are kept. `Cache` below the timeline switches it off and deletes all frames. The export does not use them, it always has the full quality.
+The frames are compressed in a temporary file that is deleted with the editor. It uses up to 8 GB, but not more than half of the free space. If that is not enough, the frames after the playhead are kept. `Cache` above the timeline switches it off and deletes all frames. The export does not use them, it always has the full quality.
 
 ## Fonts
 `Font` of a text lists all installed fonts. `FontFile` is only needed for fonts that are not installed, it replaces the other font settings. The font folder of Windows can not be used there, because the file dialog shows no files in it.
