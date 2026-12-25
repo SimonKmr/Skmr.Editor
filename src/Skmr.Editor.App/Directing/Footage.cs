@@ -7,7 +7,8 @@ namespace Skmr.Editor.App.Directing
     /// <summary>A part of a video, in seconds</summary>
     public record Shot(double Start, double End)
     {
-        public double Length => End - Start;
+        // Otherwise 1.4 - 0.4 would be shorter than 1
+        public double Length => Math.Round(End - Start, 6);
     }
 
     /// <summary>A video that can be used to fill gaps, at least as long as <see cref="MinimumLength"/></summary>

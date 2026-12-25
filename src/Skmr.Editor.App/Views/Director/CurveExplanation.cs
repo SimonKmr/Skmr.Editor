@@ -2,6 +2,7 @@
 using Skmr.Editor.App.ViewModels;
 using Skmr.Editor.App.Views.Files;
 using Skmr.Editor.Data.Analysis;
+using Skmr.Editor.Director;
 using Skmr.Editor.Director.Rules;
 using System;
 using System.Collections.Generic;
@@ -33,17 +34,24 @@ namespace Skmr.Editor.App.Views.Director
 
         private static (bool? IsUsable, string? Reason) GetUse(VideoRules rules, string scene, int picture, double seconds)
         {
-            bool Contains(Shot shot) => shot.Start <= seconds && seconds < shot.End;
+            var time = rules.Analysis.Frames[picture].Time;
+            bool Contains(TimeRange range) => range.Start <= time && time < range.End;
 
-            var isSelected = rules.Explainer.Explain(scene, picture)?.Steps[0].IsSelected == true;
-            if (rules.Shots.Any(Contains))
+            var found = rules.Found.FirstOrDefault(x => x.Name == scene && Contains(x.Range));
+            if (rules.Shots.Any(x => x.Start <= seconds && seconds < x.End))
             {
-                return (true, isSelected && rules.Scenes.Any(x => x.Name == scene && x.IsInFilm && Contains(x.Shot)) ? null
-                    : $"because of the scene “{rules.Scenes.First(x => x.IsInFilm && Contains(x.Shot)).Name}”");
+                var other = found is { IsInFilm: true } ? null : rules.Found.FirstOrDefault(x => x.IsInFilm && Contains(x.Range));
+                return (true, other is null ? null : $"because of the scene “{other.Name}”");
             }
-            if (!isSelected) return (false, null);
-            if (rules.Scenes.FirstOrDefault(x => x.Name == scene && Contains(x.Shot)) is not { } found) return (false, "the last picture of a part, a cut can follow at any time");
-            return (false, found.IsInFilm ? string.Create(CultureInfo.InvariantCulture, $"this part has only {found.Shot.Length:0.0} s, at least {FootageVideo.MinimumLength:0.#} s are needed") : "there is no space left in the film");
+            if (found is null) return (false, null);
+            if (!found.IsInFilm) return (false, "there is no space left in the film");
+
+            // Scenes that touch each other are a single part
+            var part = TimeRange.Merge(rules.Found.Where(x => x.IsInFilm).Select(x => x.Range).OrderBy(x => x.Start)).First(Contains);
+            var length = rules.GetShot(part).Length;
+            // Never rounded up to the length that is needed
+            return (false, length < FootageVideo.MinimumLength ? string.Create(CultureInfo.InvariantCulture, $"this part has only {Math.Floor(length * 100) / 100:0.##} s, at least {FootageVideo.MinimumLength:0.#} s are needed")
+                : "the last picture of a part, a cut can follow at any time");
         }
 
         public string Place => $"{Path.GetFileName(Video.Path)} at {GetTime(Picture)}";

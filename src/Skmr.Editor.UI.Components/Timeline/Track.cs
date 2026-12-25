@@ -18,6 +18,9 @@ namespace Skmr.Editor.UI.Components.Timeline
         private ITimelineDrag? drag;
         private TimelineHover? hover;
         private bool isPressed;
+
+        // The rows were scrolled, it is unknown what is below the mouse until it moves
+        private bool isScrolled;
         private StandardCursorType? cursorType;
         private Point mouse;
         private KeyModifiers modifiers;
@@ -138,6 +141,7 @@ namespace Skmr.Editor.UI.Components.Timeline
 
             // The release can happen in a menu
             var properties = e.GetCurrentPoint(this).Properties;
+            isScrolled = false;
             isPressed = properties.IsLeftButtonPressed || properties.IsRightButtonPressed || properties.IsMiddleButtonPressed;
             UpdateHover();
             if (drag is null)
@@ -164,7 +168,7 @@ namespace Skmr.Editor.UI.Components.Timeline
         /// <summary>Asks again what is below the mouse.</summary>
         public void UpdateHover()
         {
-            if (!IsPointerOver || isPressed || drag is not null)
+            if (!IsPointerOver || isPressed || isScrolled || drag is not null)
             {
                 SetHover(null);
                 return;
@@ -246,10 +250,10 @@ namespace Skmr.Editor.UI.Components.Timeline
                 scale.ScrollTo(scale.Start - delta * 60 / scale.PixelsPerFrame);
                 e.Handled = true;
             }
-            // Other rows are below the mouse after this
             else
             {
-                SetHover(null);
+                isScrolled = true;
+                UpdateHover();
             }
             base.OnPointerWheelChanged(e);
         }

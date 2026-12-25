@@ -11,7 +11,7 @@
             int part = 0;
             for (int i = 0; i < result.Length; i++)
             {
-                while (part < tooShort.Length && tooShort[part].End <= pictures[i].Start) part++;
+                while (part < tooShort.Length && tooShort[part].End < pictures[i].Start) part++;
                 if (part < tooShort.Length && Selection.IsSelected(values[i]) && tooShort[part].Start <= pictures[i].Start) result[i] = 0;
             }
             return result;

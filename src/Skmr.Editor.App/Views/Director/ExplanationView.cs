@@ -54,7 +54,11 @@ namespace Skmr.Editor.App.Views.Director
         {
             var text = step.Kind == ExplanationKind.Filter ? $"|> {step.Text}" : step.Text;
             var result = step.Calculation.Replace(" * ", " × ").Replace(">=", "≥").Replace("<=", "≤").Replace("!=", "≠");
-            if (step.Kind != ExplanationKind.Filter && step.IsSelected is { } isSelected && !result.Contains(" = ")) result += isSelected ? "  ✓ 1" : "  ✗ 0";
+            if (step.IsCondition)
+            {
+                var end = step.Value == 1 ? "✓ 1" : "✗ 0";
+                result = result is "true" or "false" ? end : $"{result}  {end}";
+            }
             var brush = step.Kind switch
             {
                 ExplanationKind.Data => Palette.Accent,

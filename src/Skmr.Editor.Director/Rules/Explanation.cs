@@ -16,6 +16,9 @@ namespace Skmr.Editor.Director.Rules
         /// <summary>Whether something is selected, null if it is only a number or if it is unknown</summary>
         public bool? IsSelected { get; init; }
 
+        /// <summary>The calculation is true or false, a scene can still be selected for another reason</summary>
+        public bool IsCondition { get; init; }
+
         /// <summary>A filter that did not change the value</summary>
         public bool IsUnchanged { get; init; }
 

@@ -1,4 +1,5 @@
 ﻿using Skmr.Editor.Data.Analysis;
+using Skmr.Editor.Director.Rules.Filters;
 using System.Globalization;
 
 namespace Skmr.Editor.Director.Rules
@@ -7,7 +8,6 @@ namespace Skmr.Editor.Director.Rules
     public class RuleExplainer
     {
         private static readonly string[] arithmetic = ["+", "-", "*", "/"];
-        private static readonly string[] comparisons = ["<", "<=", ">", ">=", "==", "!="];
 
         private readonly IReadOnlyDictionary<string, StatementSyntax> statements;
         private readonly IReadOnlyDictionary<Position, Expression> values;
@@ -76,7 +76,7 @@ namespace Skmr.Editor.Director.Rules
                 steps.Add(Create(ExplanationKind.Scene, reference: scene.Name.Text, scene.Source, scene.Value, level) with { IsSelected = isVisible, Value = ToNumber(rule.Value.GetValue(video, picture)) });
                 if (scene.Visible is not null)
                 {
-                    steps.Add(Create(ExplanationKind.Visible, "visible", scene.VisibleSource, scene.Visible, level + 1, rule.Value));
+                    steps.Add(Create(ExplanationKind.Visible, "visible", scene.VisibleSource, scene.Visible, level + 1));
                 }
                 AddReferences(scene.Source, level + 1);
                 AddReferences(scene.VisibleSource, level + 1);
@@ -90,6 +90,8 @@ namespace Skmr.Editor.Director.Rules
                     var expression = (FilterExpression)values[filter.Position];
                     var (before, after) = ((float?)expression.Input.GetValue(video, picture), (float?)expression.GetValue(video, picture));
                     var (old, current) = FormatDifferent(before, after);
+                    // 0.4996 is below 0.5
+                    if (expression.Filter is AtLeast { Limit: var limit } && before != limit && Format(before) == Format(limit)) (old, current) = (FormatExact(before), FormatExact(after));
                     steps.Add(new(ExplanationKind.Filter, filter.Name, Write(filter.Source), before == after ? $"stays {current}" : $"{old} → {current}")
                     {
                         Level = level + 1,
@@ -116,14 +118,14 @@ namespace Skmr.Editor.Director.Rules
                 sources.Add(new(ExplanationKind.Variable, variable.Name, variable.Name, value) { Note = variable.Label == variable.Name ? null : variable.Label });
             }
 
-            ExplanationStep Create(ExplanationKind kind, string reference, IReadOnlyList<Token> source, ExpressionSyntax syntax, int level, Expression? sceneValue = null)
+            ExplanationStep Create(ExplanationKind kind, string reference, IReadOnlyList<Token> source, ExpressionSyntax syntax, int level)
             {
                 var result = values[syntax.Position].GetValue(video, picture);
-                var calculation = WriteValues(source, picture, sceneValue);
+                var calculation = WriteValues(source, syntax, picture);
                 // The condition is written with its values, whether it is true is shown by IsSelected
                 if (result is null) calculation += calculation == Unknown ? "" : $" = {Unknown}";
                 else if (result is not bool && calculation != Format(result)) calculation += $" = {Format(result)}";
-                return new(kind, reference, $"{reference} = {Write(source)}", calculation) { Level = level, IsSelected = result as bool?, Value = ToNumber(result) };
+                return new(kind, reference, $"{reference} = {Write(source)}", calculation) { Level = level, IsSelected = result as bool?, IsCondition = result is bool, Value = ToNumber(result) };
             }
         }
 
@@ -155,40 +157,83 @@ namespace Skmr.Editor.Director.Rules
                     yield return (token.Text, token, token, value);
                     continue;
                 }
-                var end = i;
-                while (!source[end].Is(")")) end++;
-                yield return (string.Concat(source.Skip(i).Take(end - i + 1).Select(x => x.Text)), token, source[end], value);
+                var end = i + 1;
+                for (int depth = 1; depth > 0; depth += source[end].Is("(") ? 1 : source[end].Is(")") ? -1 : 0) end++;
+                // Without additional parentheses, so that it is always the same name
+                yield return ($"{token.Text}({string.Concat(source.Skip(i + 1).Take(end - i).Where(x => !x.Is("(") && !x.Is(")")).Select(x => x.Text))})", token, source[end], value);
                 i = end;
             }
         }
 
         private static string Write(IReadOnlyList<Token> source) => Join(source.Select(x => (x.Text, x, x)));
 
-        private string WriteValues(IReadOnlyList<Token> source, int picture, Expression? sceneValue)
+        /// <summary>Whether the calculation is still right with the values as they are written, otherwise 5.999 &lt; 6 would become 6 &lt; 6.</summary>
+        private bool CanRound(ExpressionSyntax syntax, int picture)
+        {
+            return Round(syntax) is not null;
+
+            // null if a result would be different
+            Expression? Round(ExpressionSyntax part)
+            {
+                var exact = values[part.Position];
+                if (part is not (UnarySyntax or BinarySyntax))
+                {
+                    return exact switch
+                    {
+                        Expression<float> x => new FixedExpression<float>((float?)x.GetValue(video, picture) is { } value ? x.IsFixed ? value : float.Parse(Texts.Write(value), CultureInfo.InvariantCulture) : null),
+                        Expression<int> x => new FixedExpression<int>((int?)x.GetValue(video, picture)),
+                        Expression<bool> x => new FixedExpression<bool>((bool?)x.GetValue(video, picture)),
+                        Expression<TimeSpan> x => new FixedExpression<TimeSpan>((TimeSpan?)x.GetValue(video, picture)),
+                        _ => throw new NotSupportedException(exact.TypeName),
+                    };
+                }
+
+                Expression? result = null;
+                if (part is UnarySyntax unary && Round(unary.Operand) is { } operand)
+                {
+                    result = unary.Operator == "!" ? Operations.Not(part.Position, operand) : Operations.Negate(part.Position, operand);
+                }
+                if (part is BinarySyntax binary && Round(binary.Left) is { } left && Round(binary.Right) is { } right) result = Operations.Combine(part.Position, binary.Operator, left, right);
+                return result is not null && IsSimilar(result.GetValue(video, picture), exact.GetValue(video, picture)) ? result : null;
+            }
+
+            static bool IsSimilar(object? rounded, object? exact) => (rounded, exact) switch
+            {
+                (float x, float y) => Math.Sign(x) == Math.Sign(y) && Math.Abs(x - y) <= Math.Abs(y) * 0.05f,
+                (null, null) => true,
+                _ => Equals(rounded, exact),
+            };
+        }
+
+        private string WriteValues(IReadOnlyList<Token> source, ExpressionSyntax syntax, int picture)
         {
             var parts = Split(source).ToArray();
-            var result = parts.Select((_, i) => Write(i, Format)).ToArray();
+            Func<object?, string> format = CanRound(syntax, picture) ? Format : FormatExact;
+            return Join(parts.Select((x, i) => (Write(i), x.First, x.Last)));
 
-            for (int i = 1; i + 1 < parts.Length; i++)
+            bool Is(int index, params string[] symbols) => index >= 0 && index < parts.Length && parts[index].First.Kind == TokenKind.Symbol && symbols.Contains(parts[index].Name);
+
+            // Also as (!moving) * 5
+            bool IsNumber(int index)
             {
-                // Otherwise 5.999 < 6 would look like 6 < 6
-                if (parts[i].First.Kind != TokenKind.Symbol || !comparisons.Contains(parts[i].Name) || result[i - 1] != result[i + 1]) continue;
-                (result[i - 1], result[i + 1]) = (Write(i - 1, FormatExact), Write(i + 1, FormatExact));
+                var (before, after) = (index - 1, index + 1);
+                while (Is(before, "!") || Is(before, "(") && Is(after, ")"))
+                {
+                    if (Is(before, "(")) after++;
+                    before--;
+                }
+                return Is(before, arithmetic) || Is(after, arithmetic);
             }
-            return Join(parts.Select((x, i) => (result[i], x.First, x.Last)));
 
-            bool IsArithmetic(int index) => index >= 0 && index < parts.Length && parts[index].First.Kind == TokenKind.Symbol && arithmetic.Contains(parts[index].Name);
-
-            string Write(int index, Func<object?, string> format)
+            string Write(int index)
             {
                 var part = parts[index];
-                var expression = part.Name == Binder.SceneValue ? sceneValue : part.Value;
-                if (expression is null) return part.Name;
+                if (part.Value is not { } expression) return part.Name;
                 var value = expression.GetValue(video, picture);
-                // As it is set, like the numbers in the rules
-                if (expression.IsFixed) format = FormatExact;
                 // true * 6 would be hard to understand
-                return format(value is bool condition && (IsArithmetic(index - 1) || IsArithmetic(index + 1)) ? condition ? 1 : 0 : value);
+                if (value is bool condition && IsNumber(index)) return condition ? "1" : "0";
+                // As it is set, like the numbers in the rules
+                return expression.IsFixed ? FormatExact(value) : format(value);
             }
         }
 
@@ -218,13 +263,7 @@ namespace Skmr.Editor.Director.Rules
             _ => null,
         };
 
-        private static string Format(object? value) => value is float x ? x.ToString(Math.Abs(x) switch
-        {
-            0 => "0",
-            < 0.0001f => "0.0e0",
-            < 0.01f => "0.#####",
-            _ => "0.##",
-        }, CultureInfo.InvariantCulture) : FormatExact(value);
+        private static string Format(object? value) => value is float x ? Texts.Write(x) : FormatExact(value);
 
         private static string FormatExact(object? value) => value switch
         {

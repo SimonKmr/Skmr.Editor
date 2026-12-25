@@ -2,6 +2,7 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Primitives.PopupPositioning;
+using Avalonia.Media;
 using Avalonia.Threading;
 using System;
 
@@ -14,6 +15,8 @@ namespace Skmr.Editor.UI.Components.Timeline
 
         // Nothing flickers while the mouse only crosses the timeline
         private readonly DispatcherTimer delay = new() { Interval = TimeSpan.FromMilliseconds(200) };
+        // Smaller if there is not enough space, because it can not be scrolled
+        private readonly Viewbox content = new() { StretchDirection = StretchDirection.DownOnly };
         private readonly Border border = new()
         {
             Background = Palette.Popup,
@@ -33,6 +36,7 @@ namespace Skmr.Editor.UI.Components.Timeline
             PlacementGravity = PopupGravity.BottomRight;
             PlacementConstraintAdjustment = PopupPositionerConstraintAdjustment.FlipX | PopupPositionerConstraintAdjustment.SlideX | PopupPositionerConstraintAdjustment.SlideY;
             ShouldUseOverlayLayer = true;
+            border.Child = content;
             Child = border;
             delay.Tick += (_, _) =>
             {
@@ -42,9 +46,9 @@ namespace Skmr.Editor.UI.Components.Timeline
         }
 
         /// <param name="x">Of the line, relative to the target</param>
-        public void Show(Control content, double x)
+        public void Show(Control child, double x)
         {
-            border.Child = content;
+            content.Child = child;
             PlacementRect = new Rect(x - Distance, 0, 2 * Distance, 1);
             if (!IsOpen && !delay.IsEnabled) delay.Start();
         }
@@ -53,7 +57,7 @@ namespace Skmr.Editor.UI.Components.Timeline
         {
             delay.Stop();
             IsOpen = false;
-            border.Child = null;
+            content.Child = null;
         }
     }
 }
