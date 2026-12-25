@@ -32,14 +32,14 @@ Everything below then works without further settings. The theme is always dark a
 | `OnAccent` | Text and symbols on the accent. Light text can not be read there |
 | `Selected` | Background of selected rows and selected text. The text on it stays light |
 
-**Content** has a color for each kind, in the timeline as well as in lists: `Layer` for pictures and videos, `Graphic` for motion graphics, `Sound` for everything that can be heard. The variant with `Accent` is for what is drawn on it and for selected clips. `Snap` shows where something snaps to and what still has to be done, `Cached` what is already rendered.
+**Content** has a color for each kind, in the timeline as well as in lists: `Layer` for pictures and videos, `Graphic` for motion graphics, `Sound` for everything that can be heard. What is drawn on it, and the frame of selected clips, is `Accent`, `GraphicAccent` or `SoundAccent`. `Snap` shows where something snaps to and what still has to be done, `Cached` what is already rendered.
 
 ## Rules
 - Colors always come from `Palette`. A new one gets a name for its purpose, not for how it looks.
 - Not more than one button in a panel is the most important one: `Palette.SetAccent(button)`.
-- Buttons that can be switched on use the same method: `Palette.SetAccent(button, isOn)`. Do not set `Foreground` for it, the theme also knows the colors below the mouse.
+- Buttons that can be switched on use the same method: `Palette.SetAccent(button, isOn)`. Do not set `Foreground` for it, the theme also knows the colors below the mouse. Small pictures to choose from, such as the curves of a fade, use `Selected` instead, because they are drawn in the color of the text.
 - Buttons, sliders and check boxes in the editor are not `Focusable`, otherwise the space key would press them instead of playing.
-- Text is 12 high, in small controls and explanations 11. Titles are 12 and semi-bold: `Palette.CreateTitle`.
+- Text in panels is 12 high, in small controls and explanations 11. Titles are 12 and semi-bold: `Palette.CreateTitle`. `FontSize` has to be set for it, controls without it have the 14 of the FluentTheme, which only dialogs use.
 - Colors and sizes for all controls of a kind belong to `EditorTheme`, not to `Resources` of a single control.
 
 ## Change a control

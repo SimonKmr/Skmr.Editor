@@ -42,6 +42,7 @@ namespace Skmr.Editor.UI.Components
         {
             foreach (var state in new[] { "", "PointerOver", "Pressed" })
             {
+                Resources["SliderThumbBackground" + state] = state == "PointerOver" ? Palette.AccentHover : Palette.Accent;
                 Resources["SliderTrackFill" + state] = Palette.Groove;
                 Resources["SliderTrackValueFill" + state] = Palette.Accent;
             }
