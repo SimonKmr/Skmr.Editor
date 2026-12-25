@@ -30,10 +30,12 @@ namespace Skmr.Editor.MotionGraphics.Sequences
 
             using var image = surface.Snapshot();
 
-            var bitmap = SKBitmap.FromImage(image).Pixels
+            // Without a reference the garbage collector could release it while its pixels are read
+            using var bitmap = SKBitmap.FromImage(image);
+            var pixels = bitmap.Pixels
                 .Select(x => new RGBA(x.Red, x.Green, x.Blue, x.Alpha)).ToArray();
 
-            return new Frame<RGBA>(Width, Height, bitmap);
+            return new Frame<RGBA>(Width, Height, pixels);
         }
 
         /// <summary>
