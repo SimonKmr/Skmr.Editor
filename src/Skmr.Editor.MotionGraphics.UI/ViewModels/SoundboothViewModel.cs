@@ -50,6 +50,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         private IDisposable? microphone;
         private Passage? recorded;
         private int selected;
+        private int scriptRequest;
         private bool isActive;
         private string? error;
 
@@ -179,8 +180,12 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         {
             if (IsRecording) return;
             var isOther = script.Path != Project.ScriptPath;
-            var problem = await blocks.Use(script);
-            if (problem is null && isOther && !IsRecording && Passages.Count > 0) Select(Passages[0]);
+            var request = ++scriptRequest;
+            // Another script can be chosen or a take begin while a slow file is read
+            bool IsCurrent() => request == scriptRequest && !IsRecording;
+            var problem = await blocks.Use(script, IsCurrent);
+            if (!IsCurrent()) return;
+            if (problem is null && isOther && Passages.Count > 0) Select(Passages[0]);
             else if (problem is not null) SetError(problem);
         }
 
@@ -338,8 +343,8 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             if (recordedTake.Length == TimeSpan.Zero) return;
             document.Commit();
 
-            var recording = passage.Recording is not null && Project.Recordings.Contains(passage.Recording) ? passage.Recording : null;
-            if (recording is null) Project.Recordings.Add(recording = new Recording());
+            var recording = GetRecording(passage);
+            if (recording is null) Project.Recordings.Add(recording = new Recording { Script = Project.ScriptPath });
             recording.Passage = passage.Number;
 
             var take = new Take(recordedTake.Path, GetNextNumber(recording), passage.Text, recordedTake.Length.TotalSeconds);
@@ -356,10 +361,18 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             else if (recordedTake.Levels.All(x => x == 0)) SetError("Only silence was recorded. Is the right microphone selected, and is it switched on?");
         }
 
+        /// <returns>The recording that gets the next take of the passage, null for a new one</returns>
+        private Recording? GetRecording(Passage passage)
+        {
+            if (passage.Recording is not Recording recording || !Project.Recordings.Contains(recording)) return null;
+            // A similar passage of another script keeps its own takes
+            return recording.Script == Project.ScriptPath || recording.Takes.Any(x => RecordingMatcher.IsSameText(x.Text, passage.Text)) ? recording : null;
+        }
+
         private static int GetNextNumber(Recording? recording) => recording is null ? 1 : recording.Takes.Max(x => (int?)x.Number) + 1 ?? 1;
 
         /// <summary>The number that the take gets which is recorded now or next</summary>
-        public int NextTake => GetNextNumber(Selected?.Recording);
+        public int NextTake => GetNextNumber(Selected is null ? null : GetRecording(Selected));
 
         // The names are only for people, they do not change with the script
         private string CreatePath(Passage passage)
@@ -371,7 +384,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             var words = new string(passage.Text.Select(x => char.IsLetterOrDigit(x) ? x : char.IsWhiteSpace(x) ? ' ' : '\0').Where(x => x != '\0').ToArray());
             var name = GetStart(words, MaximumNameLength).Trim();
             name = name.Length > 0 ? $"{passage.Number:00} {name}" : $"{passage.Number:00}";
-            for (int number = GetNextNumber(passage.Recording); ; number++)
+            for (int number = GetNextNumber(GetRecording(passage)); ; number++)
             {
                 // Takes that were undone still have their file
                 var path = Path.Combine(folder, $"{name}, take {number}.wav");

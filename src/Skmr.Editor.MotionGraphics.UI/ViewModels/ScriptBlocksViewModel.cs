@@ -90,8 +90,9 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public bool HasOwnScript => !string.IsNullOrWhiteSpace(Project.Script) && (Project.ScriptPath is null || Project.IsScriptEdited);
 
         /// <summary>Replaces the script of the project with a file, as a single step.</summary>
-        /// <returns>Why the file can not be read, null if it was used</returns>
-        public async Task<string?> Use(SourceFile script)
+        /// <param name="canUse">Asked again after the file was read, which can take a while</param>
+        /// <returns>Why the file can not be read, null without problems</returns>
+        public async Task<string?> Use(SourceFile script, Func<bool> canUse)
         {
             var project = Project;
             string text;
@@ -104,19 +105,27 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
                 return e.Message;
             }
             // Another project was opened in the meantime
-            if (Project == project) Use(script, text.Replace("\r\n", "\n").Replace('\r', '\n'));
+            if (Project == project && canUse()) Use(script, text.Replace("\r\n", "\n").Replace('\r', '\n'));
             return null;
         }
 
         private void Use(SourceFile script, string text)
         {
             document.Commit();
-            var links = GetLinks(text).Select(x => (Link: x, Path: FindFile(script, x))).ToArray();
+            var isOpened = files.Folder?.Contains(script.Path) == true;
+            // Files that were found before are still valid if the folder of the script is not opened
+            var isSame = Project.ScriptPath is not null && FilesViewModel.PathComparer.Equals(script.Path, Project.ScriptPath);
+            string? Find(string link)
+            {
+                var old = isSame ? Project.ScriptFiles.GetValueOrDefault(link) : null;
+                return isOpened ? FindFile(script, link) ?? old : old ?? FindFile(script, link);
+            }
+            var links = GetLinks(text).Select(x => (Link: x, Path: Find(x))).ToArray();
 
             Project.Script = text;
             Project.ScriptPath = script.Path;
-            Project.IsScriptEdited = false;
-            Project.ScriptFolder = files.Folder?.Contains(script.Path) == true ? files.Folder.Path : null;
+            Project.MarkScriptAsImported();
+            Project.ScriptFolder = isOpened ? files.Folder!.Path : isSame ? Project.ScriptFolder : null;
             Project.ScriptFiles.Clear();
             foreach (var (link, path) in links)
             {
