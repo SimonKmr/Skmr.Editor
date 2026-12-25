@@ -1,7 +1,7 @@
 //! Prediction from other frames, section 8.5.2 of the specification.
 
 use crate::block::*;
-use crate::convolve::{convolve, convolve_scaled, Job, Source};
+use crate::convolve::{convolve, convolve_scaled, Job, Middle, Source, MAX_ROWS};
 use crate::frame::{Picture, PicturePlane};
 use crate::tables::FILTERS;
 use crate::tile::Tile;
@@ -28,16 +28,18 @@ impl<'a> Reference<'a> {
     }
 }
 
-/// Memory for source samples beyond the edges of a frame. Scaled blocks have at most twice the size.
+/// Memory for intermediate results
 pub struct Prediction {
+    /// Samples beyond the edges of a frame. Scaled blocks have at most twice the size.
     source: [u16; SOURCE_SIZE * SOURCE_SIZE],
+    middle: Middle,
 }
 
 const SOURCE_SIZE: usize = 2 * 64 + 8;
 
 impl Default for Prediction {
     fn default() -> Self {
-        Prediction { source: [0; SOURCE_SIZE * SOURCE_SIZE] }
+        Prediction { source: [0; SOURCE_SIZE * SOURCE_SIZE], middle: [0; 64 * MAX_ROWS] }
     }
 }
 
@@ -155,7 +157,7 @@ impl Tile<'_, '_> {
             let (start_x, start_y) = ((x as i32) * 16 + mv_col, (y as i32) * 16 + mv_row);
             job.fraction = (start_x as usize & 15, start_y as usize & 15);
             let position = ((start_x >> 4) - 3, (start_y >> 4) - 3);
-            convolve(job, source(from, memory, position, (width + 7, height + 7)));
+            convolve(job, source(from, memory, position, (width + 7, height + 7)), &mut self.prediction.middle);
             return;
         }
         let scaled = |position: usize, shift: u32, mv: i32, scale: i64| {
@@ -171,6 +173,7 @@ impl Tile<'_, '_> {
         let source_width = ((job.fraction.0 + (width - 1) * steps.0) >> 4) + 8;
         let source_height = ((job.fraction.1 + (height - 1) * steps.1) >> 4) + 8;
         let position = ((start_x >> 4) - 3, (start_y >> 4) - 3);
-        convolve_scaled(job, source(from, memory, position, (source_width, source_height)), steps, source_height);
+        let source = source(from, memory, position, (source_width, source_height));
+        convolve_scaled(job, source, steps, source_height, &mut self.prediction.middle);
     }
 }

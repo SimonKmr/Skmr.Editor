@@ -160,12 +160,10 @@ impl Filter<'_> {
                 line[i] = sample;
             }
         }
-        if !smooth(&mut lines, edge.size, &self.limits[edge.level as usize], self.max) {
-            return;
-        }
+        let changed = smooth(&mut lines, edge.size, &self.limits[edge.level as usize], self.max);
         for i in 0..8 {
-            let row = &mut data[start + i * stride..][..2 * half];
-            for (line, sample) in lines[8 - half..].iter().zip(row) {
+            let row = &mut data[at - changed + i * stride..][..2 * changed];
+            for (line, sample) in lines[8 - changed..].iter().zip(row) {
                 *sample = line[i];
             }
         }
@@ -178,11 +176,9 @@ impl Filter<'_> {
         for (i, line) in lines[8 - half..8 + half].iter_mut().enumerate() {
             line.copy_from_slice(&data[start + i * stride..][..8]);
         }
-        if !smooth(&mut lines, edge.size, &self.limits[edge.level as usize], self.max) {
-            return;
-        }
-        for (i, line) in lines[8 - half..8 + half].iter().enumerate() {
-            data[start + i * stride..][..8].copy_from_slice(line);
+        let changed = smooth(&mut lines, edge.size, &self.limits[edge.level as usize], self.max);
+        for (i, line) in lines[8 - changed..8 + changed].iter().enumerate() {
+            data[at - changed * stride + i * stride..][..8].copy_from_slice(line);
         }
     }
 }
