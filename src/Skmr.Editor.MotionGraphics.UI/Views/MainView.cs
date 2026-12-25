@@ -394,16 +394,19 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 if (path is null) return false;
             }
 
+            // Recording can go on meanwhile
+            var project = vm.Document.Project;
+            var text = project.Save();
             try
             {
-                await File.WriteAllTextAsync(path, vm.Document.Project.Save());
+                await File.WriteAllTextAsync(path, text);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 await Dialogs.Show(Window, "Save", e.Message, "OK");
                 return false;
             }
-            vm.Document.MarkAsSaved(path);
+            vm.Document.MarkAsSaved(path, text);
             return true;
         }
 

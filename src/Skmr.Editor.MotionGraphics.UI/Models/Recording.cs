@@ -9,8 +9,11 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
     {
         public const double MinimumLength = 0.1;
 
-        /// <summary>Of the WAV file</summary>
-        public string Path => path;
+        // In whole parts of a second, rounding errors would look like an edit after the project was loaded again
+        private const int Precision = 1000;
+
+        /// <summary>Of the WAV file. It changes if the folder of the project was moved.</summary>
+        public string Path { get; set; } = path;
 
         /// <summary>Begins with 1 for every passage</summary>
         public int Number => number;
@@ -30,12 +33,14 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         /// <param name="isStart">Which end follows if they are too close to each other</param>
         public void Trim(double start, double end, bool isStart = true)
         {
-            var minimum = Math.Min(MinimumLength, length);
-            start = Math.Clamp(start, 0, length);
-            end = Math.Clamp(end, 0, length);
-            if (isStart) start = Math.Min(start, Math.Max(0, end - minimum));
-            End = Math.Clamp(end, Math.Min(length, start + minimum), length);
-            Start = start;
+            var last = (int)(length * Precision);
+            var minimum = Math.Min((int)(MinimumLength * Precision), last);
+            var first = (int)Math.Clamp(Math.Round(start * Precision), 0, last);
+            var second = (int)Math.Clamp(Math.Round(end * Precision), 0, last);
+            first = Math.Min(first, isStart ? Math.Max(0, second - minimum) : last - minimum);
+            second = Math.Max(second, first + minimum);
+            Start = first / (double)Precision;
+            End = second == last ? length : second / (double)Precision;
         }
     }
 
@@ -65,23 +70,38 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         /// <returns>The recording of every passage, null if there is none</returns>
         public static Recording?[] Match(IReadOnlyList<string> passages, IReadOnlyList<Recording> recordings)
         {
-            var words = passages.Select(GetWords).ToArray();
-            var takes = recordings.Select(x => x.Takes.Select(y => (Words: GetWords(y.Text), IsUsed: y == x.Used)).ToArray()).ToArray();
+            // Several takes of a passage usually have the same text
+            var texts = new Dictionary<string, Words>();
+            Words Get(string text) => texts.TryGetValue(text, out var found) ? found : texts[text] = new Words(GetWords(text));
+            var words = passages.Select(Get).ToArray();
+            var takes = recordings.Select(x => x.Takes.GroupBy(y => Get(y.Text)).Select(y => (Words: y.Key, IsUsed: y.Contains(x.Used))).ToArray()).ToArray();
             var result = new Recording?[passages.Count];
             var remaining = Enumerable.Range(0, recordings.Count).ToHashSet();
 
-            // Unchanged passages first, then the most similar ones
-            Assign(1);
-            Assign(MinimumSimilarity);
+            // Unchanged passages first
+            Assign((passage, recording) => takes[recording].Max(x => !words[passage].Key.Equals(x.Words.Key) ? 0 : x.IsUsed ? 2 : 1), 1);
+
+            // Then the changed ones that are still between the same passages, so that a similar one does not get their recording
+            var unchanged = Enumerable.Range(0, passages.Count).Where(x => result[x] is not null).ToArray();
+            bool IsAtSamePlace(int passage, int recording)
+            {
+                var number = recordings[recording].Passage;
+                var before = unchanged.Where(x => x < passage).Select(x => (int?)x).LastOrDefault();
+                var after = unchanged.Where(x => x > passage).Select(x => (int?)x).FirstOrDefault();
+                if (before is null && after is null) return number == passage + 1;
+                return new[] { before, after }.Any(x => x is int other && number - result[other]!.Passage == passage - other);
+            }
+            double GetSimilarity(int passage, int recording) => takes[recording].Max(x => words[passage].GetSimilarity(x.Words));
+            Assign((passage, recording) => IsAtSamePlace(passage, recording) ? GetSimilarity(passage, recording) : 0, MinimumSimilarity);
+            Assign(GetSimilarity, MinimumSimilarity);
             return result;
 
-            void Assign(double minimum)
+            void Assign(Func<int, int, double> getSimilarity, double minimum)
             {
                 var pairs = from passage in Enumerable.Range(0, passages.Count)
                             where result[passage] is null
                             from recording in remaining
-                            let similarity = takes[recording].Select(x => minimum < 1 ? GetSimilarity(words[passage], x.Words)
-                                : words[passage].SequenceEqual(x.Words) ? x.IsUsed ? 2 : 1 : 0).DefaultIfEmpty(0).Max()
+                            let similarity = getSimilarity(passage, recording)
                             where similarity >= minimum
                             orderby similarity descending, Math.Abs(passage + 1 - recordings[recording].Passage), passage
                             select (passage, recording);
@@ -92,18 +112,50 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
             }
         }
 
+        private class Words(string[] words)
+        {
+            private readonly Dictionary<string, int> counts = words.GroupBy(x => x).ToDictionary(x => x.Key, x => x.Count());
+
+            /// <summary>Is equal if the words are</summary>
+            public string Key { get; } = string.Join(' ', words);
+
+            /// <returns>1 if both contain the same words</returns>
+            public double GetSimilarity(Words other)
+            {
+                var length = Count + other.Count;
+                if (2.0 * Math.Min(Count, other.Count) / length < MinimumSimilarity) return 0;
+                var common = 0;
+                foreach (var (word, count) in counts)
+                {
+                    if (other.counts.TryGetValue(word, out var otherCount)) common += Math.Min(count, otherCount);
+                }
+                return 2.0 * common / length;
+            }
+
+            private int Count => words.Length;
+        }
+
         private static string[] GetWords(string text)
         {
             var words = text.ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
-                .Select(x => new string(x.Where(char.IsLetterOrDigit).ToArray())).Where(x => x.Length > 0).ToArray();
+                .Select(x => new string(x.Where((_, i) => IsAudible(x, i)).ToArray())).Where(x => x.Length > 0).ToArray();
             return words.Length > 0 ? words : [text.Trim()];
         }
 
-        private static double GetSimilarity(string[] first, string[] second)
+        // 1.5 is read in another way than 15, and 10 % than 10
+        private static bool IsAudible(string word, int index)
         {
-            var counts = first.GroupBy(x => x).ToDictionary(x => x.Key, x => x.Count());
-            var common = second.GroupBy(x => x).Sum(x => Math.Min(x.Count(), counts.GetValueOrDefault(x.Key)));
-            return 2.0 * common / (first.Length + second.Length);
+            var character = word[index];
+            bool IsDigit(int i) => i >= 0 && i < word.Length && char.IsDigit(word[i]);
+            return character switch
+            {
+                '`' or '´' => false,
+                '%' or '‰' or '#' or '&' or '@' or '/' => true,
+                '.' or ',' or ':' => IsDigit(index - 1) && IsDigit(index + 1),
+                '-' or '–' => IsDigit(index + 1) && !(index > 0 && char.IsLetter(word[index - 1])),
+                // The parts of other characters, for example emojis, belong together
+                _ => char.IsLetterOrDigit(character) || char.IsSymbol(character) || char.IsSurrogate(character),
+            };
         }
     }
 }

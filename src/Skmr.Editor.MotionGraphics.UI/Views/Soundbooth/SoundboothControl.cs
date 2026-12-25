@@ -53,7 +53,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
             AttachedToVisualTree += (_, _) =>
             {
                 var window = TopLevel.GetTopLevel(this)!;
-                window.AddHandler(KeyUpEvent, (_, _) => heldKey = null, RoutingStrategies.Tunnel);
+                window.AddHandler(KeyUpEvent, (_, e) =>
+                {
+                    if (e.Key == heldKey) heldKey = null;
+                }, RoutingStrategies.Tunnel);
                 if (window is Window { } w) w.Deactivated += (_, _) => heldKey = null;
             };
             // Otherwise the keys would still belong to the text box
