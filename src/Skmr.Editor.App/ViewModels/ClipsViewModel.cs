@@ -261,7 +261,7 @@ namespace Skmr.Editor.App.ViewModels
         {
             // The sound of a video would repeat them below the picture
             if (GetFile(clip) is not MediaFile file || clip.Element is not ITimedElement timed || clip.Element is Audio && file.Kind == FileKind.Video && clip.Group != 0) return [];
-            return notes.Get(file.Path).Times.Where(x => !x.IsSegment)
+            return notes.Get(file.Path).GetMarkers()
                 .Select(x => new ClipMarker(clip.Start + (int)Math.Round((x.Start.TotalSeconds - timed.SourceStart) * Project.Fps), x))
                 .Where(x => isAll || x.Frame >= clip.Start && x.Frame < clip.End);
         }

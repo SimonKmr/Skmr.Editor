@@ -92,7 +92,7 @@ namespace Skmr.Editor.App.Views.Explorer
             public IReadOnlyList<string> Tags => Notes.Tags;
 
             // With the markers that are visible in it
-            public IReadOnlyList<string> Keywords => [Path.GetFileName(Item.Source), .. Notes.Times.Where(x => !x.IsSegment && (Item.Segment is null || x.Start >= Item.Segment.Start && x.Start < Item.Segment.End)).Select(x => x.Name)];
+            public IReadOnlyList<string> Keywords => [Path.GetFileName(Item.Source), .. Notes.GetMarkers(Item.Segment).Select(x => x.Name)];
 
             private Composition? Graphic => Item.Kind == ExplorerKind.MotionGraphics ? Main.Document.Project.FindTemplate(Item.Source) : null;
 
@@ -108,7 +108,7 @@ namespace Skmr.Editor.App.Views.Explorer
             public ExplorerDetails GetDetails()
             {
                 var file = Main.Explorer.GetFile(Item);
-                var title = Item.Segment is null ? Name : $"{Name}\n{Path.GetFileName(Item.Source)}, {NoteTexts.GetTime(Item.Segment)}{(Item.Segment.Text == "" ? "" : "\n" + Item.Segment.Text)}";
+                var title = Item.Segment is null ? Name : NoteTexts.GetDescription(Item.Source, Item.Segment);
                 (double, double)? range = Item.Segment is { End: TimeSpan end } segment ? (segment.Start.TotalSeconds, end.TotalSeconds) : null;
                 return new(
                     Item.Kind != ExplorerKind.Audio ? Main.Explorer.GetPicture(Item) : file?.Waveform is { } waveform ? new WaveformImage(waveform, range: range) : null,

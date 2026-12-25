@@ -203,6 +203,8 @@ namespace Skmr.Editor.App.Views.Director
         /// <summary>Chooses the part of the video. If it only filled a gap, it is chosen for the passage from now on.</summary>
         private class RangeDrag(DirectorViewModel vm, int passage, PlanColumn column, string path, double origin, double offset, double length, int maximum) : ITimelineDrag
         {
+            // A segment keeps its length
+            private readonly double? segment = vm.GetContents(vm.Passages[passage], column, out _) is [{ Kind: PlanContentKind.File } content] ? content.End - content.Start : null;
             private PlanContent? before;
             private bool isMoved;
 
@@ -213,7 +215,7 @@ namespace Skmr.Editor.App.Views.Director
                 if (vm.Passages.Count <= passage) return;
                 if (!isMoved) before = vm.Passages[passage].Entry?.Contents.GetValueOrDefault(column.Id);
                 isMoved = true;
-                vm.SetContent(vm.Passages[passage], column, new(PlanContentKind.File, path, Start: Math.Round(start, 2)), isCompleted: false);
+                vm.SetContent(vm.Passages[passage], column, new(PlanContentKind.File, path, Start: Math.Round(start, 2), End: Math.Round(start, 2) + segment), isCompleted: false);
             }
 
             public void Complete(KeyModifiers modifiers)

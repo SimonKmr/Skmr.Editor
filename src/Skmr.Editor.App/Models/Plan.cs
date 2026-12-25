@@ -11,7 +11,8 @@ namespace Skmr.Editor.App.Models
     /// <param name="Source">Path of the file, or name of the motion graphic</param>
     /// <param name="Text">For motion graphics, like <paramref name="Picture"/></param>
     /// <param name="Start">In the video, in seconds</param>
-    public record PlanContent(PlanContentKind Kind, string Source = "", string Text = "", string Picture = "", double Start = 0);
+    /// <param name="End">Like <paramref name="Start"/>, nothing behind it is shown. null if it can be as long as needed</param>
+    public record PlanContent(PlanContentKind Kind, string Source = "", string Text = "", string Picture = "", double Start = 0, double? End = null);
 
     /// <summary>Only decides what is there as long as nothing was chosen, and how high the track is. Both can show everything.</summary>
     public enum PlanColumnKind { Graphic, Picture }
@@ -123,15 +124,20 @@ namespace Skmr.Editor.App.Models
             ["rules"] = new JObject { ["source"] = Rules.Source, ["text"] = Rules.Text },
         };
 
-        private static JObject SaveContent(int column, PlanContent content) => new()
+        private static JObject SaveContent(int column, PlanContent content)
         {
-            ["column"] = column,
-            ["kind"] = content.Kind.ToString(),
-            ["source"] = content.Source,
-            ["text"] = content.Text,
-            ["picture"] = content.Picture,
-            ["start"] = content.Start,
-        };
+            var json = new JObject
+            {
+                ["column"] = column,
+                ["kind"] = content.Kind.ToString(),
+                ["source"] = content.Source,
+                ["text"] = content.Text,
+                ["picture"] = content.Picture,
+                ["start"] = content.Start,
+            };
+            if (content.End is double end) json["end"] = end;
+            return json;
+        }
 
         public void Load(JToken json)
         {
@@ -147,7 +153,10 @@ namespace Skmr.Editor.App.Models
                 var entry = new PlanEntry(Get<string>(x, "text")) { Passage = Get<int>(x, "passage") };
                 foreach (var y in Get<JArray>(x, "contents"))
                 {
-                    entry.Contents[Get<int>(y, "column")] = new(GetEnum<PlanContentKind>(y, "kind"), Get<string>(y, "source"), Get<string>(y, "text"), Get<string>(y, "picture"), Math.Max(0, Get<double>(y, "start")));
+                    var start = Math.Max(0, Get<double>(y, "start"));
+                    // Only segments have an end
+                    double? end = y["end"] is null ? null : Get<double>(y, "end");
+                    entry.Contents[Get<int>(y, "column")] = new(GetEnum<PlanContentKind>(y, "kind"), Get<string>(y, "source"), Get<string>(y, "text"), Get<string>(y, "picture"), start, end > start ? end : null);
                 }
                 Entries.Add(entry);
             }

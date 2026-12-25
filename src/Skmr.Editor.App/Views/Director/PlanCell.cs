@@ -96,7 +96,12 @@ namespace Skmr.Editor.App.Views.Director
                     name.Text = System.IO.Path.GetFileName(content.Source);
                     problem = main.Media.Get(content.Source).Error;
                     bitmap = GetPicture(content.Source, content.Start);
-                    if (FileKinds.Get(content.Source) == FileKind.Video) detail.Text = VideoTexts.GetDuration(TimeSpan.FromSeconds(content.Start));
+                    if (content.End is double end)
+                    {
+                        var time = $"{VideoTexts.GetDuration(TimeSpan.FromSeconds(content.Start))} – {VideoTexts.GetDuration(TimeSpan.FromSeconds(end))}";
+                        detail.Text = vm.FindSegment(content) is { } segment ? $"{segment.Name}, {time}" : time;
+                    }
+                    else if (FileKinds.Get(content.Source) == FileKind.Video) detail.Text = VideoTexts.GetDuration(TimeSpan.FromSeconds(content.Start));
                     break;
                 default:
                     name.Text = "";
@@ -114,7 +119,7 @@ namespace Skmr.Editor.App.Views.Director
             sign.Text = content is not null ? "" : isAutomatic ? "+" : "Nothing";
             picture.Background = content is null ? null : Palette.Item;
             picture.BorderBrush = IsSelected ? Palette.Accent : Brushes.Transparent;
-            ToolTip.SetTip(this, problem ?? (filling is not null ? $"{name.Text} fills the gap" : content is null ? "Choose what is shown during this passage"
+            ToolTip.SetTip(this, problem ?? (content?.End is not null ? $"{name.Text}\n{detail.Text}" : filling is not null ? $"{name.Text} fills the gap" : content is null ? "Choose what is shown during this passage"
                 : isAutomatic ? $"{name.Text}, comes from the script" : name.Text));
         }
 

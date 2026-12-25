@@ -27,7 +27,10 @@ namespace Skmr.Editor.App.Views.Director
         public IReadOnlyList<IExplorerSection> Sections { get; }
         public string? Hint => videos.Items.Count + audio.Items.Count + pictures.Items.Count > 0 ? null : "Videos, music and pictures appear here after they were added in Files.";
 
+        public IReadOnlyList<string> Tags => vm.Notes.GetTags(videos.Items.Concat(audio.Items).Concat(pictures.Items).Cast<FileItem>().Select(x => x.Path));
+
         public event Action? Changed;
+        public event Action? TagsChanged;
         public event Action? DetailsChanged;
         public event Action? SelectionChanged;
 
@@ -40,6 +43,7 @@ namespace Skmr.Editor.App.Views.Director
                 Update();
                 DetailsChanged?.Invoke();
             };
+            vm.Notes.Changed += () => TagsChanged?.Invoke();
             vm.Media.Changed += UpdateDetails;
             vm.Videos.VideoChanged += _ => UpdateDetails();
             vm.Explorer.Loaded += UpdateDetails;
@@ -65,7 +69,9 @@ namespace Skmr.Editor.App.Views.Director
             isChanged |= audio.Update(Find(FileKind.Audio));
             isChanged |= pictures.Update(Find(FileKind.Picture));
             isChanged |= graphics.Update(project.Templates.Select(x => new GraphicItem(x.Name, vm)));
-            if (isChanged) Changed?.Invoke();
+            if (!isChanged) return;
+            Changed?.Invoke();
+            TagsChanged?.Invoke();
         }
 
         public bool IsSelected(IExplorerItem item) => item.Equals(selected);
@@ -136,6 +142,8 @@ namespace Skmr.Editor.App.Views.Director
         private record FileItem(string Name, string Path, FileKind Kind, MainViewModel Vm) : Item(Name, Path, Vm)
         {
             public override ExplorerCategory Category => ExplorerCategories.Get(Kind);
+            public IReadOnlyList<string> Tags => Vm.Notes.Get(Path).Tags;
+            public IReadOnlyList<string> Keywords => [.. Vm.Notes.Get(Path).Times.Select(x => x.Name)];
             // Pictures are only shown where they were chosen
             public override bool? IsChecked => Kind == FileKind.Picture ? null : base.IsChecked;
             protected override bool CanShow => Kind != FileKind.Audio;

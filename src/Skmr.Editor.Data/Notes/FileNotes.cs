@@ -21,6 +21,9 @@ namespace Skmr.Editor.Data.Notes
 
         public bool IsEmpty => Tags.Count == 0 && Times.Count == 0;
 
+        /// <param name="segment">Only the ones in it, null for all</param>
+        public IEnumerable<TimeNote> GetMarkers(TimeNote? segment = null) => Times.Where(x => !x.IsSegment && (segment is null || x.Start >= segment.Start && x.Start < segment.End));
+
         /// <summary>Where the notes of a file are saved, next to the file</summary>
         public static string GetPath(string file) => file + Extension;
 
