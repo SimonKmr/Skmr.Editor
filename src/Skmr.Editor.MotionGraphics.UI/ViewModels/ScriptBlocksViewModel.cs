@@ -76,19 +76,62 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public void UsePreview()
         {
             if (Preview is null || Error is not null) return;
-            document.Commit();
-            var links = GetLinks(previewText).Select(x => (Link: x, Path: FindFile(Preview, x))).ToArray();
+            var script = Preview;
+            Preview = null;
+            Use(script, previewText);
+            files.Open(FilesViewModel.ProjectScript);
+        }
 
-            Project.Script = previewText;
-            Project.ScriptFolder = files.Folder?.Contains(Preview.Path) == true ? files.Folder.Path : null;
+        /// <summary>All scripts that can be chosen: the files of the project, then the ones of the opened folder</summary>
+        public IReadOnlyList<SourceFile> GetScripts() => [.. files.ProjectFiles.Concat(files.Folder?.Files ?? [])
+            .Where(x => x.Kind == FileKind.Script && x != FilesViewModel.ProjectScript).DistinctBy(x => x.Path, FilesViewModel.PathComparer)];
+
+        /// <summary>Whether the script of the project would be lost if another one is used</summary>
+        public bool HasOwnScript => !string.IsNullOrWhiteSpace(Project.Script) && (Project.ScriptPath is null || Project.IsScriptEdited);
+
+        /// <summary>Replaces the script of the project with a file, as a single step.</summary>
+        /// <param name="canUse">Asked again after the file was read, which can take a while</param>
+        /// <returns>Why the file can not be read, null without problems</returns>
+        public async Task<string?> Use(SourceFile script, Func<bool> canUse)
+        {
+            var project = Project;
+            string text;
+            try
+            {
+                text = await File.ReadAllTextAsync(script.Path);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return e.Message;
+            }
+            // Another project was opened in the meantime
+            if (Project == project && canUse()) Use(script, text.Replace("\r\n", "\n").Replace('\r', '\n'));
+            return null;
+        }
+
+        private void Use(SourceFile script, string text)
+        {
+            document.Commit();
+            var isOpened = files.Folder?.Contains(script.Path) == true;
+            // Files that were found before are still valid if the folder of the script is not opened
+            var isSame = Project.ScriptPath is not null && FilesViewModel.PathComparer.Equals(script.Path, Project.ScriptPath);
+            string? Find(string link)
+            {
+                var old = isSame ? Project.ScriptFiles.GetValueOrDefault(link) : null;
+                return isOpened ? FindFile(script, link) ?? old : old ?? FindFile(script, link);
+            }
+            var links = GetLinks(text).Select(x => (Link: x, Path: Find(x))).ToArray();
+
+            Project.Script = text;
+            Project.ScriptPath = script.Path;
+            Project.MarkScriptAsImported();
+            Project.ScriptFolder = isOpened ? files.Folder!.Path : isSame ? Project.ScriptFolder : null;
             Project.ScriptFiles.Clear();
             foreach (var (link, path) in links)
             {
                 if (path is not null) Project.ScriptFiles[link] = path;
             }
-            Preview = null;
             Complete();
-            files.Open(FilesViewModel.ProjectScript);
         }
 
         private string? FindFile(SourceFile? script, string link)
@@ -153,6 +196,9 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
                 var kind => new FileItem(path, kind),
             };
         }
+
+        /// <summary>The blocks of the script of the project, also while another one is shown</summary>
+        public IReadOnlyList<ScriptItem> GetProjectItems() => CreateItems(null, Project.Script);
 
         public void Select(ScriptItem? item)
         {

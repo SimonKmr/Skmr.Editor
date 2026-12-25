@@ -41,15 +41,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Sound
             bufferFrames = sampleRate / BuffersPerSecond;
             samples = new float[bufferFrames * Channels];
 
-            var format = new WaveFormat
-            {
-                Format = 1, // PCM
-                Channels = Channels,
-                SampleRate = (uint)sampleRate,
-                BytesPerSecond = (uint)(sampleRate * BytesPerFrame),
-                BytesPerFrame = BytesPerFrame,
-                BitsPerSample = 16,
-            };
+            var format = WaveFormat.Create(sampleRate, Channels);
             var status = waveOutOpen(out handle, DefaultDevice, format, bufferPlayed.SafeWaitHandle.DangerousGetHandle(), IntPtr.Zero, EventCallback);
             if (status != 0)
             {
@@ -118,31 +110,6 @@ namespace Skmr.Editor.MotionGraphics.UI.Sound
 
         /// <summary>Returns immediately, the device is closed by the other thread.</summary>
         public void Dispose() => isStopped = true;
-
-        [StructLayout(LayoutKind.Sequential, Pack = 1)]
-        private struct WaveFormat
-        {
-            public ushort Format;
-            public ushort Channels;
-            public uint SampleRate;
-            public uint BytesPerSecond;
-            public ushort BytesPerFrame;
-            public ushort BitsPerSample;
-            public ushort ExtraSize;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct WaveHeader
-        {
-            public IntPtr Data;
-            public uint Size;
-            public uint RecordedSize;
-            public IntPtr User;
-            public uint Flags;
-            public uint Loops;
-            public IntPtr Next;
-            public IntPtr Reserved;
-        }
 
         [StructLayout(LayoutKind.Sequential, Size = 12)]
         private struct WaveTime

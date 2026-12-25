@@ -6,6 +6,8 @@ using Skmr.Editor.MotionGraphics.Sequences;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace Skmr.Editor.MotionGraphics.UI.Models
 {
@@ -56,6 +58,19 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         /// <summary>The folder from which the script was imported</summary>
         public string? ScriptFolder { get; set; }
 
+        /// <summary>The file from which the script was imported, null if it was written in the project</summary>
+        public string? ScriptPath { get; set; }
+
+        // Of the imported text, so that a change which was taken back does not count
+        private string? scriptHash;
+
+        /// <summary>The script is not the same anymore as when it was imported</summary>
+        public bool IsScriptEdited => scriptHash != GetHash(Script);
+
+        public void MarkScriptAsImported() => scriptHash = GetHash(Script);
+
+        private static string GetHash(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+
         /// <summary>Name of the template for each kind of block, empty for none</summary>
         public Dictionary<string, string> BlockTemplates { get; } = [];
 
@@ -64,6 +79,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
 
         /// <summary>Paths of the recordings, sounds, pictures and scripts that belong to the project</summary>
         public List<string> Files { get; } = [];
+
+        /// <summary>What was recorded for the script. The ones of passages that do not exist anymore stay, they can come back.</summary>
+        public List<Recording> Recordings { get; } = [];
 
         public Project()
         {
@@ -181,7 +199,16 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
 
         #region Serialization
 
-        public string Save() => new JObject
+        public string Save()
+        {
+            var json = CreateJson();
+            if (ScriptPath is not null) json["scriptPath"] = ScriptPath;
+            if (scriptHash is not null) json["scriptHash"] = scriptHash;
+            if (Recordings.Count > 0) json["recordings"] = new JArray(Recordings.Select(SaveRecording));
+            return json.ToString();
+        }
+
+        private JObject CreateJson() => new()
         {
             ["version"] = Version,
             ["workspace"] = Workspace.ToString(),
@@ -196,7 +223,37 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
             ["fps"] = Fps,
             ["tracks"] = SaveTracks(Main),
             ["files"] = new JArray(Files),
-        }.ToString();
+        };
+
+        private static JObject SaveRecording(Recording recording) => new()
+        {
+            ["passage"] = recording.Passage,
+            ["script"] = recording.Script,
+            ["used"] = recording.Used?.Number,
+            ["takes"] = new JArray(recording.Takes.Select(x => new JObject
+            {
+                ["path"] = x.Path,
+                ["number"] = x.Number,
+                ["text"] = x.Text,
+                ["length"] = x.Length,
+                ["start"] = x.Start,
+                ["end"] = x.End,
+            })),
+        };
+
+        private static Recording LoadRecording(JToken json)
+        {
+            var result = new Recording { Passage = Get<int>(json, "passage"), Script = (string?)json["script"] };
+            foreach (var x in Get<JArray>(json, "takes"))
+            {
+                var take = new Take(Get<string>(x, "path"), Get<int>(x, "number"), Get<string>(x, "text"), Math.Max(0, Get<double>(x, "length")));
+                take.Trim(Get<double>(x, "start"), Get<double>(x, "end"));
+                result.Takes.Add(take);
+            }
+            var used = (int?)json["used"];
+            result.Used = result.Takes.FirstOrDefault(x => x.Number == used) ?? result.Takes.LastOrDefault();
+            return result;
+        }
 
         /// <summary>The whole content of the video</summary>
         public static JArray SaveTracks(Composition video) => new(video.Tracks.Select(track => new JObject
@@ -298,11 +355,14 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
                 // Older projects do not contain a script
                 project.Script = (string?)json["script"] ?? "";
                 project.ScriptFolder = (string?)json["scriptFolder"];
+                project.ScriptPath = (string?)json["scriptPath"];
+                project.scriptHash = (string?)json["scriptHash"];
                 LoadNames(json["scriptFiles"], project.ScriptFiles);
                 LoadNames(json["blockTemplates"], project.BlockTemplates);
                 LoadNames(json["itemTemplates"], project.ItemTemplates);
                 // Older projects only contain videos, or no files at all
                 if ((json["files"] ?? json["videos"])?.ToObject<string[]>(serializer) is string[] files) project.Files.AddRange(files);
+                if (json["recordings"] is JArray recordings) project.Recordings.AddRange(recordings.Select(LoadRecording).Where(x => x.Used is not null));
                 return project;
             }
             catch (Exception e) when (e is JsonException or ArgumentException or InvalidCastException or OverflowException)

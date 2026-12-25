@@ -2,6 +2,7 @@
 using Skmr.Editor.MotionGraphics.UI.Models;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 
 namespace Skmr.Editor.MotionGraphics.UI.ViewModels
@@ -75,12 +76,25 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         {
             Project = project;
             FilePath = path;
+            if (path is not null) FindRecordings(project, path);
             committed = saved = project.Save();
             undoSteps.Clear();
             redoSteps.Clear();
             Opened?.Invoke();
             CompositionOpened?.Invoke();
             Notify(Change.All);
+        }
+
+        // The takes are in a folder next to the project, which can have been moved or copied together with it
+        private static void FindRecordings(Project project, string path)
+        {
+            foreach (var take in project.Recordings.SelectMany(x => x.Takes))
+            {
+                var folder = Path.GetFileName(Path.GetDirectoryName(take.Path));
+                if (string.IsNullOrEmpty(folder)) continue;
+                var moved = Path.Combine(Path.GetDirectoryName(path)!, folder, Path.GetFileName(take.Path));
+                if (moved != take.Path && File.Exists(moved)) take.Path = moved;
+            }
         }
 
         /// <summary>Edits the video or a template.</summary>
@@ -107,10 +121,11 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             Notify(Change.All);
         }
 
-        public void MarkAsSaved(string path)
+        /// <param name="text">What was written to the file, null if nothing was changed since then</param>
+        public void MarkAsSaved(string path, string? text = null)
         {
             FilePath = path;
-            saved = committed;
+            saved = text ?? committed;
             Notify(Change.Structure);
         }
 
