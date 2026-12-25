@@ -29,6 +29,7 @@ namespace Skmr.Editor.App.ViewModels
 
         /// <summary>The playhead</summary>
         public int Position { get; internal set; }
+        public TimeSpan Time => TimeSpan.FromSeconds(Position / (double)PositionsPerSecond);
         public int Length => Math.Max(1, Waveform?.Length ?? 0);
     }
 

@@ -98,8 +98,7 @@ namespace Skmr.Editor.App.ViewModels
             {
                 if (!Sounds.IsPlaying) Notes.EditName();
             };
-            // The name is in the details
-            Notes.NameRequested += Details.Show;
+            Notes.NameRequested += ShowNotes;
 
             // Last, so that all others already know the restored project
             Document.Restored += old =>
@@ -124,6 +123,13 @@ namespace Skmr.Editor.App.ViewModels
             Sounds.Changed += () => StopOthers(Sounds, Sounds.IsPlaying);
             Soundbooth.Changed += () => StopOthers(Soundbooth, Soundbooth.Playing is not null);
             UpdatePanels();
+        }
+
+        // The name is written in their panel, which can be behind another one or closed
+        private void ShowNotes()
+        {
+            if (Layout.Find(PanelIds.Notes) is null && Layout.Find(PanelIds.File) is { } file) Layout.Move(PanelIds.Notes, file, DockSide.Right);
+            Layout.Select(PanelIds.Notes);
         }
 
         private void StopOthers(object player, bool isPlaying)

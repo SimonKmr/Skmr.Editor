@@ -16,9 +16,6 @@ using System.Linq;
 
 namespace Skmr.Editor.App.Views.Files
 {
-    /// <summary>Where new markers and segments are added</summary>
-    internal record Playhead(Func<TimeSpan> GetTime, Func<TimeSpan> GetFileLength);
-
     /// <summary>The markers and segments of the opened file. One of them can be edited in the place of its row, which is closed afterwards.</summary>
     internal class NoteList : StackPanel
     {
@@ -39,7 +36,6 @@ namespace Skmr.Editor.App.Views.Files
             vm.SelectionChanged += Update;
             vm.NameRequested += () => Dispatcher.UIThread.Post(() =>
             {
-                // Every page has its own list
                 if (IsEffectivelyVisible && vm.Selected is not null) editor.FocusName();
             }, DispatcherPriority.Loaded);
             Update();

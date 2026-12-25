@@ -43,7 +43,7 @@ namespace Skmr.Editor.App.Views.Files
             Content = new Grid
             {
                 RowDefinitions = new RowDefinitions("Auto,1,*,Auto"),
-                Children = { header.Row(0), new Panel { Children = { timeline, error } }.Row(2), new DetailsView(details, notes, isBelow: true, new(() => GetTime(vm.Selected?.Position), () => GetTime(vm.Selected?.Length))).Row(3) },
+                Children = { header.Row(0), new Panel { Children = { timeline, error } }.Row(2), new DetailsView(details, isBelow: true).Row(3) },
             };
 
             void Update()
@@ -59,8 +59,6 @@ namespace Skmr.Editor.App.Views.Files
             vm.SelectionChanged += Update;
             vm.Changed += Update;
         }
-
-        private static TimeSpan GetTime(int? position) => TimeSpan.FromSeconds((position ?? 0) / (double)SoundViewModel.PositionsPerSecond);
 
         private static string GetChannels(int channels) => channels switch
         {
@@ -81,7 +79,7 @@ namespace Skmr.Editor.App.Views.Files
                 Key.Right => () => vm.GoTo(sound.Position + step),
                 Key.Home => () => vm.GoTo(0),
                 Key.End => () => vm.GoTo(sound.Length - 1),
-                _ => NoteRows.GetCommand(notes, key, GetTime(sound.Position)),
+                _ => NoteRows.GetCommand(notes, key, sound.Time),
             };
         }
     }

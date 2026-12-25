@@ -14,7 +14,7 @@ namespace Skmr.Editor.App.ViewModels
         // Of the video
         public const string Timeline = "timeline", Explorer = "explorer", Clip = "clip";
 
-        public const string FileList = "files", File = "file";
+        public const string FileList = "files", File = "file", Notes = "notes";
         public const string Passages = "passages", Reader = "reader", Takes = "takes";
         public const string Material = "material", Plan = "plan", Rules = "rules", PlanSettings = "planSettings", Example = "example";
         public const string Workspaces = "workspaces", Export = "export";
