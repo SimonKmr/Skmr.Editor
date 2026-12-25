@@ -77,6 +77,10 @@ impl PictureEncoder {
         }
     }
 
+    pub fn threads(&self) -> usize {
+        self.scratches.len()
+    }
+
     pub fn encode(&mut self, order: Order) -> Result<Coded> {
         let sps = self.params.sps.clone();
         let picture = Arc::new(Picture::new(order.poc, sps.clone(), false, 0));

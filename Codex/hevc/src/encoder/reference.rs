@@ -3,6 +3,7 @@
 use super::metrics::Source;
 use crate::interpolate::{self as filter, Middle, Shape, LINE};
 use crate::picture::{Mv, Picture, Row};
+use crate::simd::wide;
 use crate::work::Motion;
 use std::sync::Arc;
 
@@ -42,15 +43,19 @@ impl Plane {
     }
 
     /// The samples from a position on. `margin` samples to the left of it and above it are included.
-    /// Far outside of the picture the position is moved to one that has the same samples.
     #[inline]
     fn block(&self, x: isize, y: isize, w: usize, h: usize, margin: usize) -> Source<'_> {
+        Source::new(&self.data[self.start(x, y, w, h) - margin * (self.stride + 1)..], self.stride)
+    }
+
+    /// Index of the first sample of a block. Far outside of the picture the position is moved to one that has the same samples.
+    #[inline]
+    fn start(&self, x: isize, y: isize, w: usize, h: usize) -> usize {
         let limit = |value: isize, size: usize, length: usize| {
             let end = (length + self.border) as isize - size as isize - 4;
             value.clamp(4 - self.border as isize, end) + self.border as isize
         };
-        let (x, y) = (limit(x, w, self.width) as usize - margin, limit(y, h, self.height) as usize - margin);
-        Source::new(&self.data[y * self.stride + x..], self.stride)
+        limit(y, h, self.height) as usize * self.stride + limit(x, w, self.width) as usize
     }
 }
 
@@ -58,22 +63,28 @@ pub struct Reference {
     /// Contains the motion of the picture
     pub picture: Arc<Picture>,
     pub planes: [Plane; 3],
+    /// Luma between two samples: to the right, below, and both. They have the same size as the plane, and are only used for the search,
+    /// because values that are rounded twice are not exact.
+    halves: [Vec<u16>; 3],
 }
 
 impl Reference {
     /// Copies all rows of a picture that is finished.
-    pub fn new(picture: Arc<Picture>, old: Option<Reference>) -> Self {
+    pub fn new(picture: Arc<Picture>, old: Option<Reference>, threads: usize) -> Self {
         let sps = &picture.sps;
-        let planes = match old {
-            Some(old) => old.planes,
-            None => std::array::from_fn(|i| {
-                let (w, h) = sps.plane_size(i);
-                Plane::new(w, h, if i == 0 { BORDER } else { BORDER / 2 })
-            }),
+        let (mut planes, mut halves) = match old {
+            Some(old) => (old.planes, old.halves),
+            None => {
+                let planes: [Plane; 3] = std::array::from_fn(|i| {
+                    let (w, h) = sps.plane_size(i);
+                    Plane::new(w, h, if i == 0 { BORDER } else { BORDER / 2 })
+                });
+                let halves = std::array::from_fn(|_| vec![0; planes[0].data.len()]);
+                (planes, halves)
+            }
         };
-        let mut out = Reference { picture: picture.clone(), planes };
         std::thread::scope(|scope| {
-            for (i, plane) in out.planes.iter_mut().enumerate() {
+            for (i, plane) in planes.iter_mut().enumerate() {
                 let picture = &picture;
                 let mut copy = move || {
                     let mut lines = plane.data.chunks_exact_mut(plane.stride).skip(plane.border);
@@ -87,20 +98,131 @@ impl Reference {
                     }
                     plane.finish();
                 };
-                if i == 0 {
+                if i == 0 && threads > 1 {
                     scope.spawn(copy);
                 } else {
                     copy();
                 }
             }
         });
-        out
+        let [right, below, both] = &mut halves;
+        let (data, stride) = (&planes[0].data, planes[0].stride);
+        let bit_depth = sps.bit_depth;
+        let size = (data.len() / stride).div_ceil(threads) * stride;
+        std::thread::scope(|scope| {
+            for (i, (right, below)) in right.chunks_mut(size).zip(below.chunks_mut(size)).enumerate() {
+                let mut fill = move || {
+                    fill_halves(data, right, i * size, stride, 1, bit_depth);
+                    fill_halves(data, below, i * size, stride, stride, bit_depth);
+                };
+                if threads > 1 {
+                    scope.spawn(fill);
+                } else {
+                    fill();
+                }
+            }
+        });
+        let right = &*right;
+        std::thread::scope(|scope| {
+            for (i, both) in both.chunks_mut(size).enumerate() {
+                let mut fill = move || fill_halves(right, both, i * size, stride, stride, bit_depth);
+                if threads > 1 {
+                    scope.spawn(fill);
+                } else {
+                    fill();
+                }
+            }
+        });
+        Reference { picture, planes, halves }
+    }
+
+    /// Luma samples at any position, which are nearly the same as the ones of the real prediction. `buffer` is used if it is necessary.
+    #[inline]
+    pub fn sketch<'a>(&'a self, place: Place, mv: Mv, buffer: &'a mut [u16]) -> Source<'a> {
+        let plane = &self.planes[0];
+        let (part_x, part_y) = (mv.x & 3, mv.y & 3);
+        let start = plane.start(place.x as isize + (mv.x >> 2) as isize, place.y as isize + (mv.y >> 2) as isize, place.size, place.size);
+        let [right, below, both] = &self.halves;
+        // Next whole or half position in both directions
+        let (next_x, next_y) = (start + (part_x == 3) as usize, start + (part_y == 3) as usize * plane.stride);
+        let (first, second) = match (part_x, part_y) {
+            (0, 0) => (&plane.data[start..], None),
+            (2, 0) => (&right[start..], None),
+            (0, 2) => (&below[start..], None),
+            (2, 2) => (&both[start..], None),
+            (_, 0) => (&plane.data[next_x..], Some(&right[start..])),
+            (0, _) => (&plane.data[next_y..], Some(&below[start..])),
+            (_, 2) => (&below[next_x..], Some(&both[start..])),
+            (2, _) => (&right[next_y..], Some(&both[start..])),
+            _ => (&right[next_y..], Some(&below[next_x..])),
+        };
+        let Some(second) = second else { return Source::new(first, plane.stride) };
+        mean(buffer, place.size, Source::new(first, plane.stride), Source::new(second, plane.stride), place.size);
+        Source::new(buffer, place.size)
     }
 
     /// Luma samples at a whole position
     #[inline]
     pub fn luma(&self, x: isize, y: isize, w: usize, h: usize) -> Source<'_> {
         self.planes[0].block(x, y, w, h, 0)
+    }
+}
+
+/// Calculates the values between samples with the distance `step`, for the lines that begin at `first`.
+fn fill_halves(data: &[u16], out: &mut [u16], first: usize, stride: usize, step: usize, bit_depth: u32) {
+    let end = data.len().saturating_sub(4 * step + 1);
+    for (y, line) in out.chunks_exact_mut(stride).enumerate() {
+        // At the outer border all samples are the same.
+        let place = first + y * stride;
+        line.copy_from_slice(&data[place..place + stride]);
+        let begin = if step == 1 { 3 } else { 0 };
+        if place + begin < 3 * step || place + stride > end + 4 * (step == 1) as usize {
+            continue;
+        }
+        let line = &mut line[begin..stride - if step == 1 { 4 } else { 0 }];
+        let source = &data[place + begin - 3 * step..];
+        if bit_depth == 8 {
+            half_line(line, source, step);
+        } else {
+            half_line_wide(line, source, step, bit_depth);
+        }
+    }
+}
+
+wide! {
+    pub fn half_line(out: &mut [u16], source: &[u16], step: usize) {
+        let w = out.len();
+        let lines: [&[u16]; 8] = std::array::from_fn(|k| &source[k * step..][..w]);
+        for x in 0..w {
+            let pair = |a: usize| (lines[a][x] + lines[7 - a][x]) as i16;
+            let sum = 40 * pair(3) - 11 * pair(2) + 4 * pair(1) - pair(0);
+            out[x] = ((sum + 32) >> 6).clamp(0, 255) as u16;
+        }
+    }
+}
+
+wide! {
+    pub fn half_line_wide(out: &mut [u16], source: &[u16], step: usize, bit_depth: u32) {
+        let w = out.len();
+        let max = (1 << bit_depth) - 1;
+        let lines: [&[u16]; 8] = std::array::from_fn(|k| &source[k * step..][..w]);
+        for x in 0..w {
+            let pair = |a: usize| (lines[a][x] + lines[7 - a][x]) as i32;
+            let sum = 40 * pair(3) - 11 * pair(2) + 4 * pair(1) - pair(0);
+            out[x] = ((sum + 32) >> 6).clamp(0, max) as u16;
+        }
+    }
+}
+
+wide! {
+    /// Rounded average of two blocks
+    pub fn mean(out: &mut [u16], stride: usize, a: Source, b: Source, size: usize) {
+        for (y, out) in out.chunks_mut(stride).take(size).enumerate() {
+            let (a, b) = (&a.data[y * a.stride..][..size], &b.data[y * b.stride..][..size]);
+            for (out, (&a, &b)) in out[..size].iter_mut().zip(a.iter().zip(b)) {
+                *out = (a + b + 1) >> 1;
+            }
+        }
     }
 }
 

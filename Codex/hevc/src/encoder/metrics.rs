@@ -1,7 +1,5 @@
 //! How different two blocks are.
 
-use crate::simd::wide;
-
 /// A part of a plane, with the distance between its lines
 #[derive(Clone, Copy)]
 pub struct Source<'a> {
@@ -24,34 +22,16 @@ impl<'a> Source<'a> {
     }
 }
 
-wide! {
-    pub fn sad_of(a: Source, b: Source, w: usize, h: usize, out: &mut u32) {
-        let mut sum = 0u32;
-        for y in 0..h {
-            let (a, b) = (a.line(y, w).chunks_exact(8), b.line(y, w).chunks_exact(8));
-            let mut sums = [0u16; 8];
-            for (a, b) in a.zip(b) {
-                for i in 0..8 {
-                    sums[i] += (a[i] as i16 - b[i] as i16).unsigned_abs();
-                }
-            }
-            sum += sums.iter().map(|&sum| sum as u32).sum::<u32>();
-        }
-        *out = sum;
-    }
-}
-
 /// Sum of the absolute differences. The width has to be a multiple of 8.
 #[inline]
 pub fn sad(a: Source, b: Source, w: usize, h: usize) -> u32 {
     #[cfg(target_arch = "x86_64")]
-    if w >= 16 && std::arch::is_x86_feature_detected!("avx2") {
+    if std::arch::is_x86_feature_detected!("avx2") {
         // SAFETY: the function only needs AVX2, and it was just checked that the processor has it.
-        return unsafe { avx2::sad(a, b, w, h) };
+        return unsafe { if w == 8 { avx2::sad_8(a, b, h) } else { avx2::sad(a, b, w, h) } };
     }
-    let mut out = 0;
-    sad_of(a, b, w, h, &mut out);
-    out
+    let line = |y: usize| a.line(y, w).iter().zip(b.line(y, w)).map(|(&a, &b)| a.abs_diff(b) as u32).sum::<u32>();
+    (0..h).map(line).sum()
 }
 
 /// Sum of the squared differences. The width has to be a multiple of 4.
@@ -144,14 +124,14 @@ mod avx2 {
         _mm_cvtsi128_si32(_mm_add_epi32(sum, _mm_shuffle_epi32::<0b10110001>(sum))) as u32
     }
 
-    /// The width has to be a multiple of 8.
+    /// The width has to be a multiple of 16.
     #[target_feature(enable = "avx2")]
     pub fn sad(a: Source, b: Source, w: usize, h: usize) -> u32 {
         let ones = _mm256_set1_epi16(1);
         let mut sum = _mm256_setzero_si256();
         for y in 0..h {
             let (a, b) = (a.line(y, w), b.line(y, w));
-            for x in (0..w - 8).step_by(16) {
+            for x in (0..w).step_by(16) {
                 let difference = _mm256_abs_epi16(_mm256_sub_epi16(load(&a[x..]), load(&b[x..])));
                 sum = _mm256_add_epi32(sum, _mm256_madd_epi16(difference, ones));
             }
@@ -181,6 +161,19 @@ mod avx2 {
         let from: &[u16; 8] = from[..8].try_into().unwrap();
         // SAFETY: the array has the 16 bytes that are read. It does not have to be aligned.
         unsafe { _mm_loadu_si128(from.as_ptr().cast()) }
+    }
+
+    /// For blocks with a width of 8 and an even height
+    #[target_feature(enable = "avx2")]
+    pub fn sad_8(a: Source, b: Source, h: usize) -> u32 {
+        let ones = _mm256_set1_epi16(1);
+        let mut sum = _mm256_setzero_si256();
+        let pair = |source: Source, y: usize| _mm256_set_m128i(load_8(&source.data[(y + 1) * source.stride..]), load_8(&source.data[y * source.stride..]));
+        for y in (0..h).step_by(2) {
+            let difference = _mm256_abs_epi16(_mm256_sub_epi16(pair(a, y), pair(b, y)));
+            sum = _mm256_add_epi32(sum, _mm256_madd_epi16(difference, ones));
+        }
+        sum_32(sum)
     }
 
     /// Width and height have to be multiples of 8.

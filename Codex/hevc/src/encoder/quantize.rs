@@ -4,6 +4,7 @@ use super::cabac::{length, BIT};
 use super::coeffs::{last_contexts, last_prefix, remaining_length, significant_base};
 use crate::contexts::{self as ctx, Contexts};
 use crate::residual::ORDERED;
+use crate::simd::wide;
 use crate::tables::{groups, positions, Order};
 use crate::transform::{self, Coeffs, Middle};
 
@@ -17,6 +18,8 @@ pub struct Quantizer {
     bit_depth: u32,
     /// Price of a bit in squared errors of the samples, divided by the square of the quantizer step and by `BIT`
     price: f32,
+    /// Square of the quantizer step
+    pub square: f64,
 }
 
 /// Block of coefficients that has to be quantized
@@ -41,6 +44,18 @@ impl LevelLengths {
             greater1: std::array::from_fn(|i| [false, true].map(|value| length(contexts, first + i, value))),
             greater2: [false, true].map(|value| length(contexts, second, value)),
         }
+    }
+}
+
+/// Prices of the coefficients of a block, kept because it takes time to clear them
+pub struct Prices {
+    gains: [f32; 1024],
+    flags: [f32; 1024],
+}
+
+impl Prices {
+    pub fn new() -> Box<Self> {
+        Box::new(Prices { gains: [0.0; 1024], flags: [0.0; 1024] })
     }
 }
 
@@ -92,7 +107,7 @@ impl Quantizer {
     pub fn new(qp: i32, bit_depth: u32, lambda: f64) -> Self {
         let qp = qp + 6 * (bit_depth as i32 - 8);
         let step = 2f64.powf((qp - 4) as f64 / 6.0);
-        Quantizer { qp, bit_depth, price: (lambda / (step * step) / BIT as f64) as f32 }
+        Quantizer { qp, bit_depth, price: (lambda / (step * step) / BIT as f64) as f32, square: step * step }
     }
 
     /// Distance of two levels in units of the coefficients
@@ -101,8 +116,10 @@ impl Quantizer {
         scale * 2f32.powi(9 - self.bit_depth as i32 - log2 as i32)
     }
 
-    /// Writes the levels, and returns whether one of them is not 0.
-    pub fn quantize(&self, contexts: &Contexts, values: &[i16; 1024], levels: &mut [i16], shape: Shape) -> bool {
+    /// Writes the levels. Returns the squared error plus the price of the bits. It is calculated with the coefficients only, because the
+    /// matrices are not exactly orthogonal, and compared with the error of the samples this would be a large difference.
+    /// There is no result if all levels are 0.
+    pub fn quantize(&self, contexts: &Contexts, values: &[i16; 1024], levels: &mut [i16], shape: Shape, memory: &mut Prices) -> Option<f64> {
         let Shape { log2, is_chroma, order } = shape;
         let size = 1usize << log2;
         let levels = &mut levels[..size * size];
@@ -114,14 +131,10 @@ impl Quantizer {
         let limit = (step * 0.5).ceil().min(32767.0) as i16;
         let scan = positions(order);
         let groups = groups(order, log2);
-        let is_empty = |&(x, y): &(u8, u8)| {
-            let start = (y as usize * size + x as usize) * 4;
-            (0..4).all(|line| {
-                let values: &[i16; 4] = values[start + line * size..][..4].try_into().unwrap();
-                values.iter().fold(0, |max, value| max.max(value.saturating_abs())) < limit
-            })
-        };
-        let Some(last_group) = groups.iter().rposition(|group| !is_empty(group)) else { return false };
+        let mut mask = 0;
+        large_groups(values, size, limit, &mut mask);
+        let is_empty = |&(x, y): &(u8, u8)| mask >> (y * 8 + x) & 1 == 0;
+        let last_group = groups.iter().rposition(|group| !is_empty(group))?;
 
         let per_line = size / 4;
         let mut coded = 0u128;
@@ -130,8 +143,7 @@ impl Quantizer {
         // Price of everything compared to a block without coefficients
         let mut total = 0f32;
         // For every coefficient what it saves, without the flag that it exists, and the price of this flag
-        let mut gains = [0f32; 1024];
-        let mut flags = [0f32; 1024];
+        let Prices { gains, flags } = memory;
 
         for index in (0..=last_group).rev() {
             let (group_x, group_y) = (groups[index].0 as usize, groups[index].1 as usize);
@@ -140,6 +152,8 @@ impl Quantizer {
             let group_context = ctx::CODED_GROUP + (around > 0) as usize + if is_chroma { 2 } else { 0 };
             let is_inner = index > 0 && index < last_group;
             if is_inner && is_empty(&groups[index]) {
+                gains[index * 16..][..16].fill(0.0);
+                flags[index * 16..][..16].fill(0.0);
                 total += price * length(contexts, group_context, false) as f32;
                 continue;
             }
@@ -156,6 +170,8 @@ impl Quantizer {
             let mut group_total = 0f32;
             let gains = &mut gains[index * 16..][..16];
             let flags = &mut flags[index * 16..][..16];
+            gains.fill(0.0);
+            flags.fill(0.0);
             for i in (0..16).rev() {
                 let place = start + scan[i].1 as usize * size + scan[i].0 as usize;
                 let value = (values[place] as f32).abs() * inverse;
@@ -253,22 +269,25 @@ impl Quantizer {
         }
         let Some(last) = best.1 else {
             levels.fill(0);
-            return false;
+            return None;
         };
         for place in last + 1..(last_group + 1) * 16 {
             let group = groups[place / 16];
             let (x, y) = scan[place % 16];
             levels[(group.1 as usize * 4 + y as usize) * size + group.0 as usize * 4 + x as usize] = 0;
         }
-        self.hide_signs(values, levels, shape, last, inverse);
-        true
+        let change = best.0 + self.hide_signs(values, levels, shape, last, inverse);
+        let mut squares = 0;
+        square_sum(&values[..size * size], &mut squares);
+        Some((squares as f64 * (inverse as f64).powi(2) + change as f64) * self.square)
     }
 
     /// The sign of the first coefficient in a group is not coded, but it has to be the same as the parity of the sum.
-    fn hide_signs(&self, values: &[i16; 1024], levels: &mut [i16], shape: Shape, last: usize, inverse: f32) {
+    fn hide_signs(&self, values: &[i16; 1024], levels: &mut [i16], shape: Shape, last: usize, inverse: f32) -> f32 {
         let size = 1usize << shape.log2;
         let scan = positions(shape.order);
         let bit = self.price * BIT as f32;
+        let mut total = 0.0;
         for (index, group) in groups(shape.order, shape.log2)[..=last / 16].iter().enumerate() {
             let start = (group.1 as usize * size + group.0 as usize) * 4;
             let places: [usize; 16] = std::array::from_fn(|i| start + scan[i].1 as usize * size + scan[i].0 as usize);
@@ -276,7 +295,11 @@ impl Quantizer {
             let Some(first) = (0..16).find(is_used) else { continue };
             let end = (0..16).rev().find(is_used).unwrap_or(first);
             let sum = places.iter().fold(0u32, |sum, &place| sum.wrapping_add(levels[place].unsigned_abs() as u32));
-            if end - first <= 3 || (sum & 1 != 0) == (levels[places[first]] < 0) {
+            if end - first <= 3 {
+                continue;
+            }
+            total -= bit;
+            if (sum & 1 != 0) == (levels[places[first]] < 0) {
                 continue;
             }
             let mut best = (f32::MAX, first, 1);
@@ -297,7 +320,9 @@ impl Quantizer {
             let place = places[best.1];
             let is_negative = if levels[place] != 0 { levels[place] < 0 } else { values[place] < 0 };
             levels[place] += if is_negative { -best.2 } else { best.2 };
+            total += best.0;
         }
+        total
     }
 
     /// Calculates the difference from the levels and adds it to the samples. `values` is only used as memory.
@@ -335,6 +360,30 @@ impl Quantizer {
     }
 }
 
+wide! {
+    pub fn square_sum(values: &[i16], out: &mut u64) {
+        *out = values.iter().map(|&value| (value as i32 * value as i32) as u32 as u64).sum();
+    }
+}
+
+wide! {
+    /// One bit for every group of 4x4, whether one of its coefficients is large enough
+    pub fn large_groups(values: &[i16; 1024], size: usize, limit: i16, out: &mut u64) {
+        for (y, lines) in values[..size * size].chunks_exact(4 * size).enumerate() {
+            let mut largest = [0i16; 32];
+            for line in lines.chunks_exact(size) {
+                for (largest, &value) in largest.iter_mut().zip(line) {
+                    *largest = (*largest).max(value.saturating_abs());
+                }
+            }
+            for (x, group) in largest[..size].chunks_exact(4).enumerate() {
+                let is_large = group[0].max(group[1]).max(group[2]).max(group[3]) >= limit;
+                *out |= (is_large as u64) << (y * 8 + x);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::cabac::{Estimate, Writer};
@@ -355,7 +404,7 @@ mod tests {
                 }
                 let mut levels = [0; 1024];
                 let shape = Shape { log2, is_chroma: false, order };
-                assert!(Quantizer::new(10, 8, 0.3).quantize(&contexts, &values, &mut levels, shape));
+                assert!(Quantizer::new(10, 8, 0.3).quantize(&contexts, &values, &mut levels, shape, &mut Prices::new()).is_some());
                 for (group_x, group_y) in groups(order, log2) {
                     let level = |&(x, y): &(u8, u8)| levels[(group_y * 4 + y) as usize * size + (group_x * 4 + x) as usize] as i32;
                     let group: Vec<i32> = positions(order).iter().map(level).collect();

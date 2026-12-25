@@ -4,7 +4,7 @@ use super::cabac::{length, Adapt, Estimate, BIT};
 use super::coeffs;
 use super::headers::{CTB, LOG2_CB, LOG2_CTB};
 use super::metrics::{sse, Source};
-use super::quantize::{Quantizer, Shape};
+use super::quantize::{self, Quantizer, Shape};
 use super::reference::{Buffers, Place, Reference};
 use super::row::{first_coeff, Cu, Kind, RowData};
 use super::syntax::{self, Tree};
@@ -94,17 +94,22 @@ impl Task<'_> {
     }
 }
 
-/// One way to code a block. The samples and coefficients are without gaps.
+/// One way to code a block. The samples are the prediction at first, the difference is only added if this is the best way. They and
+/// the coefficients are without gaps.
 pub struct Candidate {
     pub cu: Cu,
     pub planes: [Vec<u16>; 3],
     pub coeffs: [Vec<i16>; 3],
     pub cost: f64,
+    /// Rough error of the prediction
+    pub error: f32,
+    /// Whether the luma samples are the final ones and not the prediction
+    pub is_luma_finished: bool,
 }
 
 impl Default for Candidate {
     fn default() -> Self {
-        Candidate { cu: Cu::default(), planes: Default::default(), coeffs: Default::default(), cost: f64::MAX }
+        Candidate { cu: Cu::default(), planes: Default::default(), coeffs: Default::default(), cost: f64::MAX, error: f32::MAX, is_luma_finished: false }
     }
 }
 
@@ -125,6 +130,7 @@ pub struct Scratch {
     pub candidates: [[Candidate; 3]; 4],
     pub values: Box<[i16; 1024]>,
     pub middle: Box<Middle>,
+    prices: Box<quantize::Prices>,
     pub buffers: Box<Buffers>,
     /// Predictions of a component
     pub samples: [Vec<u16>; 3],
@@ -140,6 +146,7 @@ impl Default for Scratch {
             candidates: std::array::from_fn(|i| std::array::from_fn(|_| Candidate::new(i + LOG2_CB))),
             values: Box::new([0; 1024]),
             middle: Box::new([0; 1024]),
+            prices: quantize::Prices::new(),
             buffers: Buffers::new(),
             samples: std::array::from_fn(|_| vec![0; CTB * CTB]),
             levels: vec![0; 1024],
@@ -222,8 +229,8 @@ impl<'a> Coder<'a> {
         if self.task.is_inter() {
             self.inter(place, skip_context, &mut best, &mut other, &mut third);
         }
-        let is_skipped = best.cost < f64::MAX && best.cu.kind == Kind::Skip;
-        if log2 < LOG2_CTB && !is_skipped && self.is_intra_useful(place, &best) {
+        let is_skipped = best.cost < f64::MAX && (best.cu.kind == Kind::Skip || (super::knob("cbf", 0.0) > 0.0 && best.cu.coded[0] == 0));
+        if log2 < LOG2_CTB && !is_skipped && self.is_intra_useful(&best) {
             self.intra(place, skip_context, &mut best, &mut other);
         }
         best.cu.qp = qp as i8;
@@ -248,6 +255,7 @@ impl<'a> Coder<'a> {
             }
         }
         if !is_divided {
+            self.finish(&mut best);
             self.commit(place, &best);
         }
         self.scratch.candidates[log2 - LOG2_CB] = [best, other, third];
@@ -353,16 +361,22 @@ impl<'a> Coder<'a> {
         }
     }
 
-    /// Codes the difference between the original and the prediction in `out`, which is replaced by the result. Returns whether there are
-    /// coefficients, and the length of them. The original begins at a position in luma samples.
+    /// Codes the difference between the original and a prediction. Returns the costs, as the squared error plus the price of the
+    /// coefficients, and whether there are coefficients. The position is the one in luma samples.
     #[allow(clippy::too_many_arguments)]
-    pub fn residual(&mut self, component: usize, x: usize, y: usize, shape: Shape, is_dst: bool, out: &mut [u16], stride: usize, levels: &mut [i16]) -> (bool, u32) {
+    pub fn residual(&mut self, component: usize, x: usize, y: usize, shape: Shape, is_dst: bool, prediction: Source, levels: &mut [i16]) -> (f64, bool) {
         let size = 1usize << shape.log2;
         let original = self.task.original.at(component, x, y);
         let bit_depth = self.task.bit_depth;
+        let quantizer = &self.prices.quantizers[shape.is_chroma as usize];
+        let error = sse(original, prediction, size, size) as f64;
+        // No coefficient can be larger than the root of the squared error.
+        if error < 0.25 * quantizer.square {
+            return (error, false);
+        }
         let values = &mut self.scratch.values;
         for y in 0..size {
-            let line = original.data[y * original.stride..][..size].iter().zip(&out[y * stride..][..size]);
+            let line = original.data[y * original.stride..][..size].iter().zip(&prediction.data[y * prediction.stride..][..size]);
             for (value, (&a, &b)) in values[y * size..][..size].iter_mut().zip(line) {
                 *value = a as i16 - b as i16;
             }
@@ -370,17 +384,52 @@ impl<'a> Coder<'a> {
         if is_dst {
             transform::dst(values, bit_depth);
         } else {
-            transform::dct(values, shape.log2, bit_depth);
+            transform::dct(values, &mut self.scratch.middle, shape.log2, bit_depth);
         }
+        match quantizer.quantize(&self.contexts, values, levels, shape, &mut self.scratch.prices) {
+            Some(cost_) if super::knob("dbg", 0.0) > 0.0 => {
+                let mut samples: Vec<u16> = (0..size).flat_map(|y| prediction.data[y * prediction.stride..][..size].to_vec()).collect();
+                let levels = &levels[..size * size];
+                quantizer.restore(levels, shape, is_dst, &mut self.scratch.values, &mut self.scratch.middle, &mut samples, size);
+                let real = sse(original, Source::new(&samples, size), size, size) as f64;
+                let mut estimate = Estimate::new(&self.contexts);
+                coeffs::write(&mut estimate, levels, shape.log2, shape.is_chroma, shape.order);
+                let cost = real + estimate.bits as f64 * self.prices.bit;
+                if super::knob("dbg", 0.0) == 1.0 {
+                    eprintln!("{} {} {:.2} {:.2} {:.2}", shape.log2, shape.is_chroma, cost_ / quantizer.square, cost / quantizer.square, estimate.bits as f64 / 1024.0);
+                }
+                (cost, true)
+            }
+            Some(cost) => (cost, true),
+            None => (error, false),
+        }
+    }
+
+    /// Adds what is described by the coefficients to a prediction.
+    pub fn restore(&mut self, levels: &[i16], shape: Shape, is_dst: bool, out: &mut [u16], stride: usize) {
         let quantizer = &self.prices.quantizers[shape.is_chroma as usize];
-        if !quantizer.quantize(&self.contexts, values, levels, shape) {
-            return (false, 0);
+        quantizer.restore(levels, shape, is_dst, &mut self.scratch.values, &mut self.scratch.middle, out, stride);
+    }
+
+    /// Replaces the prediction of a candidate by the final samples.
+    fn finish(&mut self, best: &mut Candidate) {
+        let cu = best.cu;
+        for i in 0..3 {
+            let is_chroma = i > 0;
+            if cu.coded[i] == 0 || (i == 0 && best.is_luma_finished) {
+                continue;
+            }
+            let stride = cu.size() >> is_chroma as usize;
+            let is_split = cu.is_split && !(is_chroma && cu.has_one_chroma());
+            let size = stride >> is_split as usize;
+            let log2 = size.ilog2() as usize;
+            let mode = (cu.kind == Kind::Intra).then_some(if is_chroma { cu.chroma_mode } else { cu.modes[0] });
+            let shape = Shape { log2, is_chroma, order: coeffs::order(mode, log2, is_chroma) };
+            for part in (0..4).filter(|part| cu.coded[i] >> part & 1 != 0) {
+                let out = &mut best.planes[i][(part >> 1) * size * stride + (part & 1) * size..];
+                self.restore(&best.coeffs[i][part * size * size..], shape, false, out, stride);
+            }
         }
-        let mut estimate = Estimate::new(&self.contexts);
-        coeffs::write(&mut estimate, levels, shape.log2, shape.is_chroma, shape.order);
-        let bits = estimate.bits;
-        quantizer.restore(levels, shape, is_dst, values, &mut self.scratch.middle, out, stride);
-        (true, bits)
     }
 
     /// Error of a component of a candidate

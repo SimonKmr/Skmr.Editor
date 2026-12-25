@@ -59,13 +59,12 @@ fn pass(input: &[i16], out: &mut [i16], size: usize, matrix: &[[i16; 32]; 32], s
 }
 
 /// Transforms a block of the size `1 << log2`. `values` is replaced by the coefficients.
-pub fn dct(values: &mut [i16; 1024], log2: usize, bit_depth: u32) {
+pub fn dct(values: &mut [i16; 1024], middle: &mut [i16; 1024], log2: usize, bit_depth: u32) {
     let size = 1 << log2;
-    let mut middle = [0; 1024];
     let matrix = &MATRICES[log2 - 2];
     // The first pass transforms the columns and exchanges the axes, the second one does the same with the lines.
-    pass(values, &mut middle, size, matrix, log2 as u32 + bit_depth - 9);
-    pass(&middle, values, size, matrix, log2 as u32 + 6);
+    pass(values, middle, size, matrix, log2 as u32 + bit_depth - 9);
+    pass(middle, values, size, matrix, log2 as u32 + 6);
 }
 
 /// The transform for the difference to intra prediction in blocks of 4x4
@@ -104,25 +103,56 @@ mod avx2 {
         unsafe { _mm_storeu_si128(to.as_mut_ptr().cast(), value) }
     }
 
-    /// Always 8 columns at once, and pairs of lines with the instruction that multiplies and adds
+    /// Always 8 columns at once. The lines of the matrix are symmetric, therefore lines of the input are added and subtracted first, and
+    /// what remains is calculated with the instruction that multiplies pairs and adds them.
     #[target_feature(enable = "avx2")]
     pub fn pass(input: &[i16], out: &mut [i16], size: usize, matrix: &[[i16; 32]; 32], shift: u32) {
-        let half = size / 2;
         let round = _mm256_set1_epi32(1 << (shift - 1));
         let shift = _mm_cvtsi32_si128(shift as i32);
-        let zero = _mm256_setzero_si256();
+        let zero = _mm_setzero_si128();
         for x in (0..size).step_by(8) {
-            // Lines `n` and `n + 1` mixed
-            let mut mixed = [zero; 16];
-            for (n, mixed) in mixed[..half].iter_mut().enumerate() {
-                let (a, b) = (load(&input[2 * n * size + x..]), load(&input[(2 * n + 1) * size + x..]));
-                *mixed = _mm256_set_m128i(_mm_unpackhi_epi16(a, b), _mm_unpacklo_epi16(a, b));
+            // Sums of four values have to fit in 16 bits. Strong edges give larger values, then all lines are multiplied.
+            let mut all = [zero; 32];
+            let mut bits = zero;
+            for (n, line) in all[..size].iter_mut().enumerate() {
+                *line = load(&input[n * size + x..]);
+                bits = _mm_or_si128(bits, _mm_xor_si128(*line, _mm_srai_epi16::<15>(*line)));
+            }
+            let is_small = _mm_testz_si128(bits, _mm_set1_epi16(!8191)) != 0;
+            let (mut even, mut odd) = ([zero; 16], [zero; 16]);
+            for n in 0..size / 2 {
+                let (a, b) = (all[n], all[size - 1 - n]);
+                (even[n], odd[n]) = (_mm_add_epi16(a, b), _mm_sub_epi16(a, b));
+            }
+            let (mut even_even, mut even_odd) = ([zero; 8], [zero; 8]);
+            for n in 0..size / 4 {
+                let (a, b) = (even[n], even[size / 2 - 1 - n]);
+                (even_even[n], even_odd[n]) = (_mm_add_epi16(a, b), _mm_sub_epi16(a, b));
+            }
+            let mix = |lines: &[__m128i], out: &mut [__m256i]| {
+                for (out, pair) in out.iter_mut().zip(lines.chunks_exact(2)) {
+                    *out = _mm256_set_m128i(_mm_unpackhi_epi16(pair[0], pair[1]), _mm_unpacklo_epi16(pair[0], pair[1]));
+                }
+            };
+            let mut mixed = [[_mm256_setzero_si256(); 16]; 3];
+            if is_small {
+                mix(&odd[..size / 2], &mut mixed[0]);
+                mix(&even_even[..size / 4], &mut mixed[1]);
+                mix(&even_odd[..size / 4], &mut mixed[2]);
+            } else {
+                mix(&all[..size], &mut mixed[0]);
             }
             for k in (0..size).step_by(8) {
-                let mut lines = [_mm_setzero_si128(); 8];
-                for (line, factors) in lines.iter_mut().zip(&matrix[k..k + 8]) {
+                let mut lines = [zero; 8];
+                for (i, (line, factors)) in lines.iter_mut().zip(&matrix[k..k + 8]).enumerate() {
+                    let (mixed, count) = match i % 4 {
+                        _ if !is_small => (&mixed[0], size / 2),
+                        0 => (&mixed[1], size / 8),
+                        2 => (&mixed[2], size / 8),
+                        _ => (&mixed[0], size / 4),
+                    };
                     let mut sum = round;
-                    for (mixed, pair) in mixed[..half].iter().zip(factors.chunks_exact(2)) {
+                    for (mixed, pair) in mixed[..count].iter().zip(factors.chunks_exact(2)) {
                         let pair = _mm256_set1_epi32((pair[1] as i32) << 16 | pair[0] as u16 as i32);
                         sum = _mm256_add_epi32(sum, _mm256_madd_epi16(*mixed, pair));
                     }
@@ -187,7 +217,7 @@ mod tests {
                 let source: Vec<i16> = (0..size * size).map(|i| ((i * 7919) % (2 * max + 1)) as i16 - max as i16).collect();
                 let mut values = [0; 1024];
                 values[..size * size].copy_from_slice(&source);
-                dct(&mut values, log2, bit_depth);
+                dct(&mut values, &mut [0; 1024], log2, bit_depth);
                 let mut plane = vec![1 << (bit_depth - 1); size * size];
                 inverse::dct(&Coeffs { values: &values, log2: log2 as u32, columns: size, rows: size }, &mut [0; 1024], &mut plane, size, bit_depth);
                 for (&sample, &source) in plane.iter().zip(&source) {

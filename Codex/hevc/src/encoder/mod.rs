@@ -85,6 +85,13 @@ impl Settings {
     }
 }
 
+/// TEMPORARY
+pub(crate) fn knob(name: &str, default: f64) -> f64 {
+    static MAP: std::sync::OnceLock<std::collections::HashMap<String, f64>> = std::sync::OnceLock::new();
+    let map = MAP.get_or_init(|| std::env::var("KNOBS").unwrap_or_default().split(',').filter_map(|part| part.split_once('=')).map(|(a, b)| (a.to_string(), b.parse().unwrap())).collect());
+    map.get(name).copied().unwrap_or(default)
+}
+
 /// How many possibilities are tried
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Effort {
@@ -107,6 +114,20 @@ pub(crate) struct Effort {
 
 impl Speed {
     fn effort(self) -> Effort {
+        let mut effort = self.effort_();
+        effort.intra_modes = knob("im", effort.intra_modes as f64) as usize;
+        effort.small_intra = knob("si", effort.small_intra as u8 as f64) != 0.0;
+        effort.merges = knob("mg", effort.merges as f64) as usize;
+        effort.early_skip = knob("es", effort.early_skip as u8 as f64) != 0.0;
+        effort.split_transform = knob("st", effort.split_transform as u8 as f64) != 0.0;
+        effort.range = knob("range", effort.range as f64) as isize;
+        effort.steps = knob("steps", effort.steps as f64) as usize;
+        effort.references = knob("refs", effort.references as f64) as usize;
+        effort.sao = knob("sao", effort.sao as u8 as f64) != 0.0;
+        effort
+    }
+
+    fn effort_(self) -> Effort {
         match self {
             Speed::Best => Effort {
                 intra_modes: 5,
@@ -339,7 +360,7 @@ impl Stream {
         bits::escape(&headers::slice(&coded.header, is_key, &coded.sizes), &mut data);
         data.extend_from_slice(&coded.data);
         if entry.is_reference {
-            self.stored.push(Arc::new(Reference::new(coded.picture, self.old.take())));
+            self.stored.push(Arc::new(Reference::new(coded.picture, self.old.take(), self.encoder.threads())));
         }
         Ok(Packet { data, timestamp: input.timestamp, is_keyframe: is_key })
     }

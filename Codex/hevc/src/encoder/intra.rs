@@ -3,7 +3,7 @@
 use super::cabac::{length, BIT};
 use super::coeffs::order;
 use super::decide::{Candidate, Coder};
-use super::metrics::{satd, sse, Source};
+use super::metrics::{satd, Source};
 use super::quantize::Shape;
 use super::reference::Place;
 use super::row::{Cu, Kind};
@@ -59,7 +59,7 @@ fn code(mode: u8, likely: [u8; 3]) -> u8 {
 
 impl Coder<'_> {
     /// A rough test before the intra prediction is tried in a picture with motion.
-    pub fn is_intra_useful(&mut self, place: Place, best: &Candidate) -> bool {
+    pub fn is_intra_useful(&mut self, best: &Candidate) -> bool {
         if best.cost == f64::MAX {
             return true;
         }
@@ -136,17 +136,28 @@ impl Coder<'_> {
                 break;
             }
             other.cu = Cu { log2: log2 as u8, kind: Kind::Intra, is_split, ..Cu::default() };
-            let mut bits = 0;
+            let mut cost = 0.0;
             let part = place.size >> is_split as usize;
-            for i in 0..if is_split { 4 } else { 1 } {
-                bits += self.intra_luma(place, i, part, other);
+            let limit = if self.task.is_inter() && !is_split { best.error * super::knob("il", 1000.0) as f32 } else { f32::MAX };
+            if is_split && self.task.is_inter() && (super::knob("isi", 1.0) == 0.0 || best.cu.kind != Kind::Intra && super::knob("isi", 1.0) == 0.5) {
+                break;
             }
-            let mut cost = self.error(place, 0, &other.planes[0]) + bits as f64 * self.prices.bit;
+            let mut is_hopeless = false;
+            for i in 0..if is_split { 4 } else { 1 } {
+                let Some(part_cost) = self.intra_luma(place, i, part, other, limit) else {
+                    is_hopeless = true;
+                    break;
+                };
+                cost += part_cost;
+            }
+            if is_hopeless {
+                break;
+            }
             if cost >= best.cost {
                 continue;
             }
-            bits = self.intra_chroma(place, other) + self.flags(&other.cu, skip_context);
-            cost += (1..3).map(|i| self.error(place, i, &other.planes[i])).sum::<f64>() + bits as f64 * self.prices.bit;
+            cost += self.intra_chroma(place, other) + self.flags(&other.cu, skip_context) as f64 * self.prices.bit;
+            other.is_luma_finished = is_split;
             other.cost = cost;
             if other.cost < best.cost {
                 std::mem::swap(best, other);
@@ -154,8 +165,9 @@ impl Coder<'_> {
         }
     }
 
-    /// Chooses the mode of one part and codes its luma samples. Returns the length of the coefficients.
-    fn intra_luma(&mut self, place: Place, index: usize, size: usize, out: &mut Candidate) -> u32 {
+    /// Chooses the mode of one part and codes its luma samples. Returns the costs without the flags, or nothing
+    /// if the rough costs of all modes are above the limit.
+    fn intra_luma(&mut self, place: Place, index: usize, size: usize, out: &mut Candidate, limit: f32) -> Option<f64> {
         let (dx, dy) = ((index & 1) * size, (index >> 1) * size);
         let (x, y) = (place.x + dx, place.y - self.top + dy);
         let log2 = size.ilog2() as usize;
@@ -193,29 +205,40 @@ impl Coder<'_> {
             }
         }
 
+        if ranking.modes()[0].0 > limit {
+            self.scratch.samples = samples;
+            return None;
+        }
         // Then really code the best ones
         let is_dst = log2 == 2;
         let count = task.effort.intra_modes;
         let limit = ranking.modes()[0].0 * 1.25;
-        let mut best = (f64::MAX, 0, 0);
+        let mut best = (f64::MAX, 0, 0.0);
+        let mut is_best_coded = false;
         let first = index * size * size;
         let mut levels = std::mem::take(&mut self.scratch.levels);
         for &(_, mode) in ranking.modes().iter().take(count).filter(|entry| entry.0 <= limit) {
             predict(&borders, mode, log2, false, bit_depth, &mut samples[0]);
             let shape = Shape { log2, is_chroma: false, order: order(Some(mode), log2, false) };
-            let (is_coded, bits) = self.residual(0, x, self.top + y, shape, is_dst, &mut samples[0], size, &mut levels);
-            let error = sse(original, Source::new(&samples[0], size), size, size) as f64;
-            let cost = error + (bits + mode_length(mode)) as f64 * self.prices.bit;
+            let (own, is_coded) = self.residual(0, x, self.top + y, shape, is_dst, Source::new(&samples[0], size), &mut levels);
+            let cost = own + mode_length(mode) as f64 * self.prices.bit;
             if cost < best.0 {
-                best = (cost, mode, bits);
+                best = (cost, mode, own);
+                is_best_coded = is_coded;
                 samples.swap(0, 1);
-                out.cu.coded[0] = out.cu.coded[0] & !(1 << index) | (is_coded as u8) << index;
-                out.coeffs[0][first..first + size * size].copy_from_slice(&levels[..size * size]);
+                if is_coded {
+                    out.coeffs[0][first..first + size * size].copy_from_slice(&levels[..size * size]);
+                }
             }
         }
         self.scratch.levels = levels;
+        out.cu.coded[0] |= (is_best_coded as u8) << index;
         out.cu.modes[index] = best.1;
         out.cu.codes[index] = code(best.1, likely);
+        if size < place.size && is_best_coded {
+            let shape = Shape { log2, is_chroma: false, order: order(Some(best.1), log2, false) };
+            self.restore(&out.coeffs[0][first..], shape, is_dst, &mut samples[1], size);
+        }
         let lines = samples[1].chunks_exact(size).take(size);
         for (to, from) in out.planes[0][dy * place.size..].chunks_mut(place.size).zip(lines.clone()) {
             to[dx..dx + size].copy_from_slice(from);
@@ -233,11 +256,11 @@ impl Coder<'_> {
             }
         }
         self.scratch.samples = samples;
-        best.2
+        Some(best.2)
     }
 
-    /// Chooses the mode for chroma and codes both components. Returns the length of the coefficients.
-    fn intra_chroma(&mut self, place: Place, out: &mut Candidate) -> u32 {
+    /// Chooses the mode for chroma and codes both components. Returns the costs without the flags.
+    fn intra_chroma(&mut self, place: Place, out: &mut Candidate) -> f64 {
         let size = place.size / 2;
         let log2 = size.ilog2() as usize;
         let (x, y) = (place.x, place.y - self.top);
@@ -262,15 +285,16 @@ impl Coder<'_> {
         }
         self.scratch.samples = samples;
         (out.cu.chroma_mode, out.cu.chroma_code) = (best.1, best.2);
-        let mut bits = 0;
+        let mut cost = 0.0;
         for i in 0..2 {
             predict(&borders[i], best.1, log2, true, bit_depth, &mut out.planes[i + 1]);
             let shape = Shape { log2, is_chroma: true, order: order(Some(best.1), log2, true) };
-            let (is_coded, length) = self.residual(i + 1, x, place.y, shape, false, &mut out.planes[i + 1], size, &mut out.coeffs[i + 1]);
+            let samples = Source::new(&out.planes[i + 1], size);
+            let (part, is_coded) = self.residual(i + 1, x, place.y, shape, false, samples, &mut out.coeffs[i + 1]);
             out.cu.coded[i + 1] = is_coded as u8;
-            bits += length;
+            cost += part * self.prices.chroma_weight;
         }
-        bits
+        cost
     }
 }
 
