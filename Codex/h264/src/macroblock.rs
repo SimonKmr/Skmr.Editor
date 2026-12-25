@@ -359,12 +359,12 @@ impl<'a> SliceDecoder<'a> {
     pub fn place(&self, component: usize) -> (usize, usize) {
         let (sx, sy) = self.sps.shift(component);
         let stride = self.work.stride[component];
-        let x = self.x * 16 >> sx;
+        let x = (self.x * 16) >> sx;
         if self.is_field_mb {
-            let top = (self.y & !1) * 16 >> sy;
+            let top = ((self.y & !1) * 16) >> sy;
             ((top + (self.y & 1)) * stride + x, 2 * stride)
         } else {
-            ((self.y * 16 >> sy) * stride + x, stride)
+            (((self.y * 16) >> sy) * stride + x, stride)
         }
     }
 

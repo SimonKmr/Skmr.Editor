@@ -95,7 +95,7 @@ impl SliceDecoder<'_> {
         let get = |position: usize| (self.grid.index[list][position], self.grid.mv[list][position]);
         let mut corner = get(position - LINE + w);
         if corner.0 == MISSING {
-            corner = if self.is_mbaff && block % 4 == 0 && block > 0 {
+            corner = if self.is_mbaff && block.is_multiple_of(4) && block > 0 {
                 let pairs = Pairs::new(&self.work.mbs, self.width, self.index, self.mb.slice);
                 self.near_motion(list, pairs.left(block - 1, self.is_field_mb), 3)
             } else {

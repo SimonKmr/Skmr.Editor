@@ -92,7 +92,7 @@ fn alternate(dpb: &Dpb, frames: &[usize], usage: Use, structure: Structure) -> V
     let mut sources = [fields(parity).collect::<Vec<_>>().into_iter(), fields(1 - parity).collect::<Vec<_>>().into_iter()];
     let mut out = Vec::new();
     let mut turn = 0;
-    while let Some(field) = sources[turn].next() {
+    for field in sources[turn].by_ref() {
         out.push(field);
         turn = 1 - turn;
     }

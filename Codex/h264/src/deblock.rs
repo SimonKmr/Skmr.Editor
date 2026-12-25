@@ -226,9 +226,9 @@ fn mixed_left(work: &mut Work, slice: &Slice, index: usize) {
             let (sx, sy) = sps.shift(component);
             let is_luma = component == 0 || sps.chroma == Chroma::Yuv444;
             let count = 8 >> sy;
-            let line = if is_field { (y - lower) * 16 >> sy | lower } else { y * 16 >> sy } + if is_field { 2 * count * part } else { part };
+            let line = if is_field { ((y - lower) * 16) >> sy | lower } else { (y * 16) >> sy } + if is_field { 2 * count * part } else { part };
             let stride = work.stride[component];
-            let pos = line * stride + (x * 16 >> sx);
+            let pos = line * stride + ((x * 16) >> sx);
             let limits = limits(slice, component, work.mbs[index].qp, other_qp);
             // The strength for a line of the filter, where smaller planes have fewer lines
             let strength = |i: usize| match (is_field, sy) {
@@ -262,14 +262,14 @@ fn filter_edge(work: &mut Work, slice: &Slice, edge: Edge, strengths: Strengths,
         }
         let shift = if edge.is_vertical { sx } else { sy };
         // In smaller planes only every second edge is one between blocks.
-        if edge.number * 4 % (4 << shift) != 0 {
+        if !(edge.number * 4).is_multiple_of(4 << shift) {
             continue;
         }
-        let offset = edge.number * 4 >> shift;
+        let offset = (edge.number * 4) >> shift;
         let stride = work.stride[component];
         // First line of the macroblock, where the second field begins one line later
         let line = if edge.step == 2 { ((edge.first & !15) >> sy) + (edge.first & 15) } else { edge.first >> sy };
-        let start = line * stride + (edge.mb % width * 16 >> sx);
+        let start = line * stride + ((edge.mb % width * 16) >> sx);
         let step = edge.step * stride;
         let limits = limits(slice, component, qp, edge.other_qp);
         let plane = &mut work.planes[component];

@@ -148,7 +148,7 @@ impl Default for Coefficients {
 /// Width and height of a component in samples
 fn plane_size(sps: &Sps, component: usize, height: usize) -> (usize, usize) {
     let (sx, sy) = sps.shift(component);
-    if component < sps.components() { (sps.width_mbs * 16 >> sx, height >> sy) } else { (0, 0) }
+    if component < sps.components() { ((sps.width_mbs * 16) >> sx, height >> sy) } else { (0, 0) }
 }
 
 impl Work {
@@ -344,7 +344,7 @@ pub fn weave(fields: [&Picture; 2], timestamp: i64) -> Frame {
     let sps = &*fields[0].sps;
     let planes = (0..sps.components()).map(|i| {
         let (sx, sy) = sps.shift(i);
-        let w = sps.width_mbs * 16 >> sx;
+        let w = (sps.width_mbs * 16) >> sx;
         let (left, right) = (sps.crop[0] >> sx, w - (sps.crop[1] >> sx));
         let lines = sps.crop[2] >> sy..(sps.height_mbs * 16 - sps.crop[3]) >> sy;
         let mut data = Vec::with_capacity((right - left) * lines.len());

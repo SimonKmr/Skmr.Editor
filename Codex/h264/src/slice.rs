@@ -119,7 +119,7 @@ pub fn parse(bits: &mut Bits, is_idr: bool, is_reference: bool, params: &Params)
     let frame_num = bits.bits(sps.log2_max_frame_num);
     let structure = if sps.is_frame_only || !bits.flag() { Structure::Frame } else { Structure::field(bits.bits(1) as usize) };
     let is_mbaff = sps.has_mbaff && structure == Structure::Frame;
-    let mbs = sps.width_mbs * sps.height_mbs >> structure.is_field() as usize;
+    let mbs = (sps.width_mbs * sps.height_mbs) >> structure.is_field() as usize;
     let first_mb = first_mb.checked_mul(1 + is_mbaff as usize).filter(|&first| first < mbs).ok_or(Error::Invalid("a slice begins outside of the picture"))?;
     let idr_id = if is_idr { bits.ue_max(65535)? } else { 0 };
     let mut poc_lsb = 0;

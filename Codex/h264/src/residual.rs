@@ -45,7 +45,7 @@ impl SliceDecoder<'_> {
         let qp = self.quantizer(component);
         let is_inter = !self.mb.is(INTRA) as usize;
         let four = Scale { factors: &factors.four[component + 3 * is_inter][qp], shift: 4 };
-        let four = Some(four).filter(|_| !self.is_lossless);
+        let four = (!self.is_lossless).then_some(four);
         let scan = if self.is_field_scan { &FIELD_4X4 } else { &ZIGZAG_4X4 };
         let (mut kind, mut scan) = (LUMA_4X4, &scan[..]);
         if self.mb.is(INTRA_16X16) {
@@ -67,7 +67,7 @@ impl SliceDecoder<'_> {
             let first = quarter * 4;
             if self.mb.is(TRANSFORM_8X8) {
                 let eight = Scale { factors: &factors.eight[component * 2 + is_inter][qp], shift: 6 };
-                let eight = Some(eight).filter(|_| !self.is_lossless);
+                let eight = (!self.is_lossless).then_some(eight);
                 let mut total = 0;
                 if self.is_cabac {
                     let flags = if self.is_444 { Some(self.near_large_flags(component, BLOCKS[first])) } else { None };
@@ -110,7 +110,7 @@ impl SliceDecoder<'_> {
     fn near_large_flags(&self, component: usize, block: usize) -> [bool; 2] {
         let mut flags = self.near_flags(component, block, LUMA_8X8);
         let is_small = |mb: usize| mb != NONE && !self.work.mbs[mb].is(TRANSFORM_8X8 | PCM);
-        if block % 4 == 0 && is_small(self.near.left[block / 4].0) {
+        if block.is_multiple_of(4) && is_small(self.near.left[block / 4].0) {
             flags[0] = false;
         }
         if block < 4 && is_small(self.near.top) {
@@ -141,7 +141,7 @@ impl SliceDecoder<'_> {
         for component in 1..3 {
             let qp = self.quantizer(component);
             let scale = Scale { factors: &params.factors.four[component + 3 * is_inter][qp], shift: 4 };
-            let scale = Some(scale).filter(|_| !self.is_lossless);
+            let scale = (!self.is_lossless).then_some(scale);
             for i in 0..if is_422 { 8 } else { 4 } {
                 let block = i / 2 * 4 + i % 2;
                 let count = if self.is_cabac {

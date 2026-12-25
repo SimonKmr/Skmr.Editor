@@ -39,7 +39,7 @@ impl Near {
     /// The same where every second line of macroblocks belongs to the one before it.
     pub fn in_pairs(mbs: &[Mb], width: usize, mb: usize, slice: u32, is_field: bool) -> Self {
         let pairs = Pairs::new(mbs, width, mb, slice);
-        let lower = mb / width & 1;
+        let lower = (mb / width) & 1;
         // Line of the pair above, which has the same parity in fields
         let above = if is_field { 30 + lower } else { 31 };
         let mut near = Near { left: [0, 4, 8, 12].map(|line| pairs.left(line, is_field)), ..Near::EMPTY };
@@ -69,7 +69,7 @@ pub struct Pairs<'a> {
 impl<'a> Pairs<'a> {
     pub fn new(mbs: &'a [Mb], width: usize, mb: usize, slice: u32) -> Self {
         let x = mb % width;
-        let lower = mb / width & 1;
+        let lower = (mb / width) & 1;
         let pair = mb - lower * width;
         let get = |is_inside: bool, distance: usize| {
             if is_inside && pair >= distance && mbs[pair - distance].slice == slice { pair - distance } else { NONE }

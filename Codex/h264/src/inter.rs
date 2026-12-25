@@ -157,7 +157,7 @@ impl SliceDecoder<'_> {
                     Factors { factors: [one.factor, 0], offset: one.offset, shift: denom }
                 };
                 let is_normal = by.offset == 0 && by.factors[0] == 1 << denom && (!is_both || by.factors[1] == 1 << denom);
-                Some(by).filter(|_| !is_normal)
+                (!is_normal).then_some(by)
             });
         }
         if !is_both || self.slice.params.pps.weighted_b != 2 {
@@ -209,8 +209,8 @@ fn predict_chroma(reference: &Reference, structure: Structure, area: Area, mv: M
 fn fetch<'a>(reference: &'a Reference, structure: Structure, area: Area, buffer: &'a mut [u16; SOURCE]) -> (&'a [u16], usize) {
     let picture = &reference.pictures[0];
     let (_, sy) = picture.sps.shift(area.component);
-    let width = picture.sps.width_mbs * 16 >> picture.sps.shift(area.component).0;
-    let height = picture.sps.height_mbs * 16 >> (sy + structure.is_field() as u32);
+    let width = (picture.sps.width_mbs * 16) >> picture.sps.shift(area.component).0;
+    let height = (picture.sps.height_mbs * 16) >> (sy + structure.is_field() as u32);
     let clamp = |y: isize| y.clamp(0, height as isize - 1) as usize;
     let is_inside_x = area.x >= 0 && area.x as usize + area.w <= width;
     let rows = ROW >> sy;

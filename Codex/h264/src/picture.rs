@@ -118,7 +118,7 @@ pub struct Picture {
 
 impl Picture {
     pub fn new(sps: Arc<Sps>, structure: Structure, is_leading: bool) -> Self {
-        let height = sps.height_mbs * 16 >> structure.is_field() as usize;
+        let height = (sps.height_mbs * 16) >> structure.is_field() as usize;
         Picture {
             has_mbaff: sps.has_mbaff && !structure.is_field(),
             structure,
@@ -139,7 +139,7 @@ impl Picture {
     }
 
     pub fn height(&self) -> usize {
-        self.sps.height_mbs * 16 >> self.structure.is_field() as usize
+        (self.sps.height_mbs * 16) >> self.structure.is_field() as usize
     }
 
     pub fn row_count(&self) -> usize {
@@ -186,7 +186,7 @@ impl Picture {
                 let row = gray.take().unwrap_or_else(|| Arc::new(self.gray_row(lines, pool)));
                 let _ = cell.set(row.clone());
                 // The last row can be smaller
-                gray = Some(row).filter(|_| (y + 2) * ROW <= self.height());
+                gray = ((y + 2) * ROW <= self.height()).then_some(row);
             }
         }
         let _ = self.outcome.set(outcome);
@@ -198,7 +198,7 @@ impl Picture {
         let mut row = pool.row();
         for i in 0..sps.components() {
             let (sx, sy) = sps.shift(i);
-            row.planes[i].resize((sps.width_mbs * 16 >> sx) * (lines >> sy), 1 << (sps.bit_depth - 1));
+            row.planes[i].resize(((sps.width_mbs * 16) >> sx) * (lines >> sy), 1 << (sps.bit_depth - 1));
         }
         let mbs = sps.width_mbs * (lines / 16);
         row.motion.resize(mbs * if sps.is_motion_dense() { 16 } else { 4 }, OldMotion::INTRA);
@@ -215,7 +215,7 @@ impl Picture {
     #[inline]
     pub fn line(&self, component: usize, y: usize) -> &[u16] {
         let (sx, sy) = self.sps.shift(component);
-        let width = self.sps.width_mbs * 16 >> sx;
+        let width = (self.sps.width_mbs * 16) >> sx;
         let lines = ROW >> sy;
         &self.row(y / lines).planes[component][y % lines * width..][..width]
     }
