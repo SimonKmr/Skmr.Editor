@@ -1,4 +1,5 @@
 ﻿using Skmr.Editor.MotionGraphics.UI.ViewModels;
+using Skmr.Editor.MotionGraphics.UI.Views.Timeline.Sounds;
 using Skmr.Editor.UI.Components.Timeline;
 using System;
 using System.Collections.Generic;
@@ -6,12 +7,14 @@ using System.Linq;
 
 namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Videos
 {
-    /// <summary>Shows everything that the analyzer knows about the selected video.</summary>
+    /// <summary>Shows the sound of the selected video and everything that the analyzer knows about it.</summary>
     internal class VideoTimeline : ITimeline
     {
         private readonly VideosViewModel vm;
         private IReadOnlyList<AnalysisTrack> tracks = [];
         private ITimelineRow[] rows = [];
+        private VideoViewModel? shown;
+        private bool showsSound;
 
         public int Length => vm.Selected?.Length ?? 1;
         public int PositionsPerSecond => VideoViewModel.PositionsPerSecond;
@@ -29,17 +32,21 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Videos
             {
                 if (video == vm.Selected) Update();
             };
+            vm.SoundChanged += () => Update();
             Update();
         }
 
         private void Update(TimelineChange change = 0)
         {
-            var current = vm.Selected?.Tracks ?? [];
+            var video = vm.Selected;
+            var current = video?.Tracks ?? [];
+            var hasSound = video is { Waveform: not null } or { SoundError: not null };
             change |= TimelineChange.Position | TimelineChange.Content;
-            if (current != tracks)
+            if (video != shown || current != tracks || hasSound != showsSound)
             {
-                tracks = current;
-                rows = tracks.Select(x => new GraphRow(vm.Selected!, x)).ToArray();
+                (shown, tracks, showsSound) = (video, current, hasSound);
+                var graphs = tracks.Select(x => new GraphRow(video!, x));
+                rows = hasSound ? [new WaveformRow(() => video!.Waveform, PositionsPerSecond, 72, () => video!.SoundError), .. graphs] : [.. graphs];
                 change |= TimelineChange.Rows;
             }
             Changed?.Invoke(change);

@@ -20,7 +20,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Sounds
         public SoundTimeline(SoundsViewModel vm)
         {
             this.vm = vm;
-            Rows = [new WaveformRow(vm)];
+            Rows = [new WaveformRow(() => vm.Selected?.Waveform, SoundViewModel.PositionsPerSecond, 200)];
             vm.SelectionChanged += () => Changed?.Invoke(TimelineChange.Subject | TimelineChange.Position | TimelineChange.Content);
             vm.PositionChanged += () => Changed?.Invoke(TimelineChange.Position);
             vm.Changed += () => Changed?.Invoke(TimelineChange.Content);

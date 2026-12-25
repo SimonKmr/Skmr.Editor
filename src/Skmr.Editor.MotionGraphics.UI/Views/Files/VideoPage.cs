@@ -18,7 +18,7 @@ using System.Linq;
 
 namespace Skmr.Editor.MotionGraphics.UI.Views.Files
 {
-    /// <summary>Everything about the selected video: its format, a picture and the tracks of the analyzer</summary>
+    /// <summary>Everything about the selected video: its format, a picture its sound and the tracks of the analyzer</summary>
     internal class VideoPage : UserControl, IFilePage
     {
         private readonly VideosViewModel vm;
@@ -52,7 +52,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
             var error = new TextBlock { FontSize = 12, Foreground = Palette.Error, TextWrapping = TextWrapping.Wrap, Margin = new(8), VerticalAlignment = VerticalAlignment.Bottom };
             var noTracks = new TextBlock
             {
-                Text = "The tracks appear here after the analysis",
+                Text = "The tracks of the analyzer appear here after the analysis",
                 FontSize = 12,
                 Foreground = Palette.DimText,
                 HorizontalAlignment = HorizontalAlignment.Center,

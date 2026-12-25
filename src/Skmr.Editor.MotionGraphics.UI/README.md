@@ -31,7 +31,7 @@ There is a single list for all files. What is shown next to it depends on the ki
 | Kind | Page |
 |---|---|
 | Script (`.md`, `.txt`) | Its blocks, and the motion graphics that are made from them |
-| Video (`.mp4`, `.mkv`, `.mov`, `.m4v`) | A picture at the playhead, and the tracks of the analyzer |
+| Video (`.mp4`, `.mkv`, `.mov`, `.m4v`) | A picture at the playhead, its sound as a waveform, and the tracks of the analyzer |
 | Sound (`.wav`, `.m4a`) | Its waveform, can be played |
 | Picture | The picture |
 
@@ -71,7 +71,7 @@ A template is a composition in which `{text}` and `{picture}` are replaced by th
 
 `Analyze` measures the motion of a video, and searches for features such as health bars if a game is selected with `Search features of`. The videos are analyzed one after the other and the editor can be used meanwhile. The result is saved next to the video as `<video>.analysis.json`, `samples/AnalyzerSample` uses the same file.
 
-The timeline shows every track of the analysis as a curve, with the name that it has in the [rules of the director](../Skmr.Editor.Director/RULES.md). The highest value of each curve reaches the upper end of its row, the number next to the name is the value at the playhead.
+The first track is the sound of the video, if it has any. Below it, the timeline shows every track of the analysis as a curve, with the name that it has in the [rules of the director](../Skmr.Editor.Director/RULES.md). The highest value of each curve reaches the upper end of its row, the number next to the name is the value at the playhead.
 
 ## Compositions
 ![Template](Images/Template.png)
