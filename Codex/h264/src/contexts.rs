@@ -63,7 +63,8 @@ impl Contexts {
         for (out, &init) in out.iter_mut().zip(&INIT[table]) {
             *out = state(init);
         }
-        out[CODED_8X8..].copy_from_slice(&INIT_CODED_8X8[table].map(state));
+        // The flags of 8x8 blocks begin like the ones of 4x4 blocks.
+        out.copy_within(93..97, CODED_8X8);
         Contexts([out; 3])
     }
 }
@@ -109,13 +110,6 @@ const LPS: [[u8; 4]; 64] = [
     [12, 14, 17, 20], [11, 14, 16, 19], [11, 13, 15, 18], [10, 12, 15, 17], [10, 12, 14, 16], [9, 11, 13, 15],
     [9, 11, 12, 14], [8, 10, 12, 14], [8, 9, 11, 13], [7, 9, 11, 12], [7, 9, 10, 12], [7, 8, 10, 11],
     [6, 8, 9, 11], [6, 7, 9, 10], [6, 7, 8, 9], [2, 2, 2, 2],
-];
-
-static INIT_CODED_8X8: [[(i8, i8); 4]; 4] = [
-    [(-3, 70), (-8, 93), (-10, 90), (-30, 127)],
-    [(-3, 74), (-9, 92), (-8, 87), (-23, 126)],
-    [(-2, 73), (-12, 104), (-9, 91), (-31, 127)],
-    [(-3, 70), (-8, 93), (-10, 90), (-30, 127)],
 ];
 
 /// Slope and offset of the start values in tables 9-12 to 9-33 of the specification. These numbers were taken from the file
