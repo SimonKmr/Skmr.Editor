@@ -25,6 +25,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         /// <summary>Only used in the video</summary>
         public VideoTrack? Track { get; set; }
 
+        /// <summary>Clips with the same number are moved, trimmed, split and deleted together, 0 for none. Only used in the video.</summary>
+        public int Group { get; set; }
+
         /// <summary>Neither the layer nor its track is hidden</summary>
         public bool IsShown => IsVisible && Track?.IsVisible != false;
 

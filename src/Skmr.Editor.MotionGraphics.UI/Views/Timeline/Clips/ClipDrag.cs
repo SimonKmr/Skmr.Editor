@@ -148,6 +148,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
         {
             if (scale is null || vm.Document.Project != project) return;
             TrackRow.DrawNewClip(context, vm.Clips, clip, timeline.GetArea(track), scale);
+            if (vm.Clips.CreateSound(clip) is Layer sound) TrackRow.DrawNewClip(context, vm.Clips, sound, timeline.GetArea(vm.Clips.FindSoundTrack(sound)), scale);
             if (snapped is int frame) ClipTimeline.DrawSnapLine(context, scale, frame);
         }
     }

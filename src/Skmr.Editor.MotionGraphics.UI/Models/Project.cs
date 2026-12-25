@@ -238,15 +238,20 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
             return result;
         }
 
-        public static JObject SaveLayer(Layer layer) => new()
+        public static JObject SaveLayer(Layer layer)
         {
-            ["type"] = layer.Type,
-            ["name"] = layer.Name,
-            ["visible"] = layer.IsVisible,
-            ["start"] = layer.Start,
-            ["end"] = layer.End,
-            ["properties"] = new JObject(layer.Properties.Select(x => new JProperty(x.Name, SaveProperty(x)))),
-        };
+            var json = new JObject
+            {
+                ["type"] = layer.Type,
+                ["name"] = layer.Name,
+                ["visible"] = layer.IsVisible,
+                ["start"] = layer.Start,
+                ["end"] = layer.End,
+                ["properties"] = new JObject(layer.Properties.Select(x => new JProperty(x.Name, SaveProperty(x)))),
+            };
+            if (layer.Group != 0) json["group"] = layer.Group;
+            return json;
+        }
 
         /// <exception cref="FormatException">The text is not a project</exception>
         public static Project Load(string text)
@@ -298,6 +303,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
             layer.IsVisible = Get<bool>(json, "visible");
             layer.Start = Get<int>(json, "start");
             layer.End = Math.Max(layer.Start + 1, Get<int>(json, "end"));
+            layer.Group = (int?)json["group"] ?? 0;
 
             var properties = Get<JObject>(json, "properties");
             foreach (var property in layer.Properties)

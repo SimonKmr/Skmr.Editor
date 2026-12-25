@@ -89,6 +89,8 @@ The other areas always mean the video. Afterwards the area Motion Graphics conti
 
 The explorer at the left side shows everything that is already in the project, new files are added in the area Files. Drag something to a track, or double click to add it at the playhead. `Add from script` adds the motion graphics of all headings and pictures in the script one after the other, beginning at the playhead.
 
+A video with sound becomes two clips, one with the picture and one with the sound on an audio track. They are a group: moving, trimming, splitting, duplicating or deleting one of them does the same with the other one, so that they stay synchronous. `Volume` of the clip with the picture is 0 then, because the sound comes from the other one.
+
 Clips on upper tracks cover the ones below, clips on the same track never overlap. The video ends with its last clip. Everything about the selected clip is at the right side.
 
 | Action | Input |
@@ -97,6 +99,8 @@ Clips on upper tracks cover the ones below, clips on the same track never overla
 | Trim a clip | Drag its ends |
 | Snap to other clips and the playhead | `Snap` below the timeline, `Shift` does the opposite while dragging |
 | Split at the playhead | `S`, without a selection all clips there are split |
+| Select several clips | `Ctrl` + click |
+| Edit clips together, or separately again | `Ctrl` + `G`, `Ctrl` + `Shift` + `G`, or right click |
 | Duplicate, delete | `Ctrl` + `D`, `Delete` |
 | Edit a motion graphic | Double click on its clip, or `Edit in Motion Graphics` |
 | Hide or mute a track | The symbol next to its name |

@@ -51,7 +51,8 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             string[] before = old.Main.Layers.Select(Save).ToArray(), after = clips.Select(Save).ToArray();
             var index = Array.IndexOf(after, Save(Selected));
             if (index >= 0) return clips[index];
-            var changed = clips.Where((_, i) => !before.Contains(after[i])).ToArray();
+            // The others of its group changed as well
+            var changed = clips.Where((x, i) => x.Type == Selected.Type && x.Name == Selected.Name && !before.Contains(after[i])).ToArray();
             return changed.Length == 1 ? changed[0] : null;
 
             static string Save(Layer layer) => layer.Track!.Name + Project.SaveLayer(layer);

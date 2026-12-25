@@ -114,10 +114,11 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
         public void Draw(DrawingContext context, Rect area, TimelineScale scale)
         {
             using var opacity = context.PushOpacity(Track.IsVisible ? 1 : 0.35);
+            var selection = vm.Clips.Selection;
             foreach (var clip in vm.Clips.GetClips(Track))
             {
                 var bar = GetBar(clip, area, scale);
-                if (bar.Right > 0 && bar.Left < area.Width) DrawClip(context, vm.Clips, clip, bar, area.Width, scale, clip == vm.Clips.Selected);
+                if (bar.Right > 0 && bar.Left < area.Width) DrawClip(context, vm.Clips, clip, bar, area.Width, scale, selection.Contains(clip));
             }
         }
 
@@ -196,7 +197,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
 
         private static void DrawWaveform(DrawingContext context, MediaFile file, Layer clip, float start, ClipsViewModel vm, Rect visible, TimelineScale scale)
         {
-            if (file.Waveform is not Waveform waveform) return;
+            if (vm.GetWaveform(file) is not Waveform waveform) return;
             var partsPerFrame = Waveform.PartsPerSecond / (double)vm.FramesPerSecond;
             int GetPart(double x) => (int)Math.Floor(start * Waveform.PartsPerSecond + (scale.ToFrame(x) - clip.Start) * partsPerFrame);
 
@@ -240,7 +241,13 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
         public ITimelineDrag? Press(TimelinePointer pointer)
         {
             if (Find(pointer) is not var (clip, part)) return null;
-            vm.Layers.Select(clip);
+            // Shift is for snapping
+            if ((pointer.Modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0)
+            {
+                vm.Clips.Select(clip, isAdding: true);
+                return new NoDrag();
+            }
+            vm.Clips.Select(clip);
             if (pointer.ClickCount == 2 && clip.Element is Graphic graphic)
             {
                 vm.EditGraphic(graphic);
@@ -260,7 +267,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
         public ContextMenu? CreateMenu(TimelinePointer pointer)
         {
             if (Find(pointer) is not var (clip, _)) return null;
-            vm.Layers.Select(clip);
+            vm.Clips.Select(clip);
             var isAtPlayhead = clip.Start < vm.Playback.CurrentFrame && clip.End > vm.Playback.CurrentFrame;
             var menu = new ContextMenu
             {
@@ -268,6 +275,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
                 {
                     ClipTimeline.CreateItem("Split at playhead", "S", isAtPlayhead, vm.Clips.Split),
                     ClipTimeline.CreateItem("Duplicate", "Ctrl+D", true, vm.Clips.Duplicate),
+                    ClipTimeline.CreateItem("Group", "Ctrl+G", vm.Clips.CanGroup, vm.Clips.Group),
+                    ClipTimeline.CreateItem("Ungroup", "Ctrl+Shift+G", vm.Clips.CanUngroup, vm.Clips.Ungroup),
                     ClipTimeline.CreateItem("Delete", "Delete", true, vm.Clips.Delete),
                 },
             };
