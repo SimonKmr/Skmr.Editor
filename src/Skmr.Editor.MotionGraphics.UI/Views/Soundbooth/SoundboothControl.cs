@@ -111,6 +111,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
             };
             list.DropDownClosed += (_, _) => TopLevel.GetTopLevel(this)?.FocusManager?.ClearFocus();
             vm.Changed += Update;
+            vm.Webcam.Changed += Update;
             Update();
             return list;
         }
