@@ -62,8 +62,16 @@ pub fn satd(a: Source, b: Source, w: usize, h: usize) -> u32 {
         // SAFETY: the function only needs AVX2, and it was just checked that the processor has it.
         return unsafe { avx2::satd(a, b, w, h) };
     }
-    let blocks = (0..h).step_by(8).flat_map(|y| (0..w).step_by(8).map(move |x| (x, y)));
-    blocks.map(|(x, y)| satd_8(a.at(x, y), b.at(x, y))).sum()
+    satd_simple(a, b, w, h)
+}
+
+/// Two blocks next to each other are rounded together as with AVX2, so that the encoded video is the same on every computer.
+fn satd_simple(a: Source, b: Source, w: usize, h: usize) -> u32 {
+    let pairs = (0..h).step_by(8).flat_map(|y| (0..w).step_by(16).map(move |x| (x, y)));
+    pairs.map(|(x, y)| {
+        let sum: u32 = (x..w.min(x + 16)).step_by(8).map(|x| satd_8(a.at(x, y), b.at(x, y))).sum();
+        (sum + 2) >> 2
+    }).sum()
 }
 
 fn satd_4(a: Source, b: Source) -> u32 {
@@ -86,6 +94,7 @@ fn satd_4(a: Source, b: Source) -> u32 {
     (sum + 1) >> 1
 }
 
+/// Not divided yet
 fn satd_8(a: Source, b: Source) -> u32 {
     let mut d = [[0i32; 8]; 8];
     for y in 0..8 {
@@ -107,7 +116,7 @@ fn satd_8(a: Source, b: Source) -> u32 {
     for x in 0..8 {
         sum += turn(std::array::from_fn(|y| d[y][x])).map(i32::unsigned_abs).iter().sum::<u32>();
     }
-    (sum + 2) >> 2
+    sum
 }
 
 #[cfg(target_arch = "x86_64")]
@@ -278,10 +287,7 @@ mod tests {
             let pixels = || (0..size * size).map(|i| (a.data[i / size * 64 + i % size] as i64 - b.data[i / size * 64 + i % size] as i64).unsigned_abs());
             assert_eq!(sad(a, b, size, size) as u64, pixels().sum::<u64>());
             assert_eq!(sse(a, b, size, size), pixels().map(|value| value * value).sum::<u64>());
-            let blocks = (0..size).step_by(8).flat_map(|y| (0..size).step_by(8).map(move |x| (x, y)));
-            let expected: u32 = blocks.map(|(x, y)| satd_8(a.at(x, y), b.at(x, y))).sum();
-            // Pairs of blocks are rounded together
-            assert!(satd(a, b, size, size).abs_diff(expected) <= size as u32 * size as u32 / 128, "{size}");
+            assert_eq!(satd(a, b, size, size), satd_simple(a, b, size, size), "{size}");
         }
     }
 }

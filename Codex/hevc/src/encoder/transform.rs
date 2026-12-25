@@ -53,7 +53,7 @@ fn pass(input: &[i16], out: &mut [i16], size: usize, matrix: &[[i16; 32]; 32], s
     for x in 0..size {
         for k in 0..size {
             let sum: i32 = (0..size).map(|n| matrix[k][n] as i32 * input[n * size + x] as i32).sum();
-            out[x * size + k] = ((sum + round) >> shift) as i16;
+            out[x * size + k] = ((sum + round) >> shift).clamp(-32768, 32767) as i16;
         }
     }
 }
