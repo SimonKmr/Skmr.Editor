@@ -40,8 +40,9 @@
                 if (levels[i] > threshold) count++;
                 if (i >= length && levels[i - length] > threshold) count--;
                 if (i < length - 1 || count < length * MinimumDensity) continue;
-                if (first < 0) first = i - length + 1;
-                last = i + 1;
+                // Without the quiet parts at the borders
+                if (first < 0) first = Enumerable.Range(i - length + 1, length).First(x => levels[x] > threshold);
+                last = Enumerable.Range(i - length + 1, length).Last(x => levels[x] > threshold) + 1;
             }
             if (first < 0) return whole;
             return (Math.Max(0, first - (int)(SecondsBefore * levelsPerSecond)), Math.Min(levels.Count, last + (int)(SecondsAfter * levelsPerSecond)));
