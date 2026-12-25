@@ -12,7 +12,7 @@ using VideoElement = Skmr.Editor.MotionGraphics.Elements.Video;
 namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 {
     /// <summary>
-    /// The clips of the video and their tracks. A clip is a layer that belongs to a track. Clips that overlap on it fade into each other.
+    /// The clips of the video and their tracks. A clip is a layer that belongs to a track. Clips that overlap on it fade into each other, the others can fade in and out.
     /// The selected clip is the selected layer.
     /// </summary>
     public class ClipsViewModel(DocumentViewModel document, LayersViewModel layers, PlaybackViewModel playback, MediaViewModel media, ScriptBlocksViewModel blocks)
@@ -102,26 +102,79 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         private void SetGroup(int group)
         {
             document.CompleteInput();
-            foreach (var clip in Selection) clip.Group = group;
+            foreach (var clip in Selection)
+            {
+                KeepFade(clip, isStart: true);
+                KeepFade(clip, isStart: false);
+            }
+            foreach (var clip in Selection.ToArray()) clip.Group = group;
             marked.Clear();
             CompleteEdit();
         }
 
         #endregion
 
+        // It could come from the picture, which does not belong to the sound anymore
+        private void KeepFade(Layer clip, bool isStart)
+        {
+            var source = Video.GetFadeSource(clip, isStart);
+            if (source == clip || HasTransition(clip, isStart)) return;
+            var length = GetFadeLength(clip, isStart);
+            if (isStart) (clip.FadeInLength, clip.Fade) = (length, source.Fade);
+            else (clip.FadeOutLength, clip.FadeOut) = (length, source.FadeOut);
+        }
+
         public IEnumerable<Layer> GetClips(VideoTrack track) => Video.GetClips(track);
 
         /// <inheritdoc cref="Composition.GetFade"/>
         public (int First, int Last) GetFade(Layer clip) => Video.GetFade(clip);
 
-        /// <returns>How the clip fades at one of its ends, null if it does not</returns>
-        public Easing? GetFadeEasing(Layer clip, bool isStart) => Video.GetFadeOwner(clip, isStart)?.Fade;
+        /// <inheritdoc cref="Composition.GetFadeEasing"/>
+        public Easing? GetFadeEasing(Layer clip, bool isStart) => Video.GetFadeEasing(clip, isStart);
+
+        /// <summary>The clip fades into another one there, or its picture does. Otherwise <see cref="SetFadeLength"/> can be used.</summary>
+        public bool HasTransition(Layer clip, bool isStart) => Video.GetTransition(clip, isStart) is not null;
+
+        /// <returns>In frames, 0 without a fade</returns>
+        public int GetFadeLength(Layer clip, bool isStart)
+        {
+            var (first, last) = GetFade(clip);
+            return isStart ? first - clip.Start : clip.End - last;
+        }
+
+        /// <summary>Lets the picture and its sound fade in or out, as far as there is space beside the other fade. <see cref="CompleteEdit"/> has to follow.</summary>
+        public void SetFadeLength(Layer clip, bool isStart, int length)
+        {
+            if (HasTransition(clip, isStart)) return;
+            // The picture and its sound can have different lengths, a shorter sound does not limit its picture
+            var partners = Video.GetFadePartners(clip, isStart).Where(x => x == clip || !HasTransition(x, isStart)).ToArray();
+            var limiting = clip.Track?.IsAudio == true ? partners : [clip];
+            length = Math.Clamp(length, 0, Math.Max(0, limiting.Min(x => x.End - x.Start - GetFadeLength(x, !isStart))));
+            foreach (var x in limiting)
+            {
+                // It can have been shortened, it would become longer again otherwise
+                if (!HasTransition(x, !isStart)) Set(x, !isStart, GetFadeLength(x, !isStart));
+            }
+            foreach (var x in partners) Set(x, isStart, length);
+            document.Notify(Change.Values);
+
+            static void Set(Layer clip, bool isStart, int value)
+            {
+                if (isStart) clip.FadeInLength = value;
+                else clip.FadeOutLength = value;
+            }
+        }
 
         /// <summary>Changes the fade for the picture and its sound, <see cref="CompleteEdit"/> has to follow.</summary>
         public void SetFadeEasing(Layer clip, bool isStart, Easing easing)
         {
-            if (Video.GetFadeOwner(clip, isStart) is not Layer owner) return;
-            foreach (var other in AddGroups([owner]).Where(x => x.Start == owner.Start)) other.Fade = easing;
+            var later = Video.GetTransition(clip, isStart);
+            if (later is not null) (clip, isStart) = (later, true);
+            foreach (var other in Video.GetFadePartners(clip, isStart).Where(x => x == clip || later is not null || !HasTransition(x, isStart)).ToArray())
+            {
+                if (isStart) other.Fade = easing;
+                else other.FadeOut = easing;
+            }
             document.Notify(Change.Values);
         }
 
@@ -537,8 +590,8 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             clip.Start = start;
         }
 
-        // The parts would cover each other completely
-        private bool IsFading(Layer clip, int frame) => GetClips(clip.Track!)
+        // The parts would cover each other completely, or the fade would have to begin in the middle
+        private bool IsFading(Layer clip, int frame) => frame < GetFade(clip).First || frame > GetFade(clip).Last || GetClips(clip.Track!)
             .Any(x => x != clip && x.End > clip.Start && x.Start < clip.End && frame >= Math.Max(x.Start, clip.Start) && frame <= Math.Min(x.End, clip.End));
 
         /// <summary>Whether <see cref="Split"/> would do something</summary>
@@ -566,7 +619,9 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             foreach (var (clip, second) in copies)
             {
                 CutStart(second, frame);
-                second.Fade = Easing.Linear;
+                // Only the outer ends fade
+                second.Fade = clip.FadeOut = Easing.Linear;
+                second.FadeInLength = clip.FadeOutLength = 0;
                 clip.End = frame;
                 Video.Layers.Add(second);
             }

@@ -68,7 +68,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             {
                 var easing = vm.Clips.GetFadeEasing(clip, isStart);
                 editor.IsVisible = easing is not null;
-                if (easing is not null) editor.Show(isStart ? "From the previous clip to this one" : "From this clip to the next one", easing);
+                if (easing is not null) editor.Show(vm.Clips.HasTransition(clip, isStart) ? isStart ? "From the previous clip to this one" : "From this clip to the next one"
+                    : isStart ? "The clip fades in" : "The clip fades out", easing);
             }
             refreshActions.Add(Refresh);
             Refresh();
@@ -151,6 +152,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             }
             refreshActions.Add(Refresh);
             Refresh();
+            AddFadeLength(clip, isStart: true);
+            AddFadeLength(clip, isStart: false);
 
             if (clip.Element is not Graphic graphic) return;
             var edit = Palette.CreateButton("Edit in Motion Graphics", "Changes apply everywhere it is used", () => vm.EditGraphic(graphic));
@@ -160,11 +163,36 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             panel.Children.Add(edit);
         }
 
+        private void AddFadeLength(Layer clip, bool isStart)
+        {
+            var box = new TimeBox();
+            ToolTip.SetTip(box, "Hours, minutes, seconds and frames. You can also drag the handle in the upper corner of the clip");
+            box.Completed += x =>
+            {
+                vm.Clips.SetFadeLength(clip, isStart, x);
+                vm.Clips.CompleteEdit();
+            };
+            var row = AddRow(isStart ? "Fade in" : "Fade out", box);
+            void Refresh()
+            {
+                // The overlap decides how long a fade between two clips is
+                row.IsVisible = !vm.Clips.HasTransition(clip, isStart);
+                box.Show(vm.Clips.GetFadeLength(clip, isStart), vm.Document.Project.Fps);
+            }
+            refreshActions.Add(Refresh);
+            Refresh();
+        }
+
         // A graphic only shows the content for which there is a place in its composition
         private bool IsUsed(Layer layer, string placeholder) => layer.Element is not Graphic graphic
             || vm.Document.Project.FindTemplate(graphic.Composition) is Composition composition && TemplateContent.IsUsed(composition, placeholder);
 
-        private void AddRow(string name, Control editor) => panel.Children.Add(new PropertyRow(name, editor) { Margin = new(4, 0) });
+        private PropertyRow AddRow(string name, Control editor)
+        {
+            var row = new PropertyRow(name, editor) { Margin = new(4, 0) };
+            panel.Children.Add(row);
+            return row;
+        }
 
         private void AddAnimated(Layer layer, AnimatedProperty property)
         {

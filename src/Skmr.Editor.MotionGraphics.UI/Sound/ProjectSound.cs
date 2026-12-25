@@ -54,8 +54,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Sound
         {
             var (fadeEnd, fadeStart) = video.GetFade(clip);
             if (fadeEnd == clip.Start && fadeStart == clip.End) return null;
-            var start = video.GetFadeOwner(clip, isStart: true)?.Fade ?? Easing.Linear;
-            var end = video.GetFadeOwner(clip, isStart: false)?.Fade ?? Easing.Linear;
+            var start = video.GetFadeEasing(clip, isStart: true) ?? Easing.Linear;
+            var end = video.GetFadeEasing(clip, isStart: false) ?? Easing.Linear;
             return frame =>
             {
                 double volume = 1;

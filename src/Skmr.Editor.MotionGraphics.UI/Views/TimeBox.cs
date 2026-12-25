@@ -31,8 +31,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
 
         public void Show(int newFrames, int newFps)
         {
+            // What the user is typing stays, but an old value would be applied when the focus is lost
+            var isEdited = IsFocused && Text != Format(frames, fps);
             (frames, fps) = (newFrames, newFps);
-            if (!IsFocused) Text = Format(frames, fps);
+            if (!isEdited) Text = Format(frames, fps);
         }
 
         protected override void OnKeyDown(KeyEventArgs e)
