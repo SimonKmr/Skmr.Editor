@@ -114,6 +114,17 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         /// <inheritdoc cref="Composition.GetFade"/>
         public (int First, int Last) GetFade(Layer clip) => Video.GetFade(clip);
 
+        /// <returns>How the clip fades at one of its ends, null if it does not</returns>
+        public Easing? GetFadeEasing(Layer clip, bool isStart) => Video.GetFadeOwner(clip, isStart)?.Fade;
+
+        /// <summary>Changes the fade for the picture and its sound, <see cref="CompleteEdit"/> has to follow.</summary>
+        public void SetFadeEasing(Layer clip, bool isStart, Easing easing)
+        {
+            if (Video.GetFadeOwner(clip, isStart) is not Layer owner) return;
+            foreach (var other in AddGroups([owner]).Where(x => x.Start == owner.Start)) other.Fade = easing;
+            document.Notify(Change.Values);
+        }
+
         /// <summary>What a clip shows, for example the text of a title</summary>
         public string GetTitle(Layer clip)
         {
@@ -555,6 +566,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             foreach (var (clip, second) in copies)
             {
                 CutStart(second, frame);
+                second.Fade = Easing.Linear;
                 clip.End = frame;
                 Video.Layers.Add(second);
             }

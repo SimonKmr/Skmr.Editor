@@ -54,14 +54,18 @@ namespace Skmr.Editor.MotionGraphics.UI.Sound
         {
             var (fadeEnd, fadeStart) = video.GetFade(clip);
             if (fadeEnd == clip.Start && fadeStart == clip.End) return null;
+            var start = video.GetFadeOwner(clip, isStart: true)?.Fade ?? Easing.Linear;
+            var end = video.GetFadeOwner(clip, isStart: false)?.Fade ?? Easing.Linear;
             return frame =>
             {
                 double volume = 1;
-                if (frame < fadeEnd) volume *= Math.Sin((frame - clip.Start) / (double)(fadeEnd - clip.Start) * Math.PI / 2);
-                if (frame > fadeStart) volume *= Math.Max(0, Math.Cos((frame - fadeStart) / (double)(clip.End - fadeStart) * Math.PI / 2));
+                if (frame < fadeEnd) volume *= Math.Sin(GetWeight(start, (frame - clip.Start) / (double)(fadeEnd - clip.Start)) * Math.PI / 2);
+                if (frame > fadeStart) volume *= Math.Max(0, Math.Cos(GetWeight(end, (frame - fadeStart) / (double)(clip.End - fadeStart)) * Math.PI / 2));
                 return (float)volume;
             };
         }
+
+        private static double GetWeight(Easing fade, double time) => Math.Clamp(fade.GetValue(time), 0, 1);
 
         private static void AddClip(List<AudioClip> result, Project project, Layer layer, string path, float sourceStart, int offset, int first, int end, Func<int, float>? fade)
         {

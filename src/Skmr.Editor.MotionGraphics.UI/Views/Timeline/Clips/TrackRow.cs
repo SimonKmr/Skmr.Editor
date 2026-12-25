@@ -9,6 +9,7 @@ using Skmr.Editor.MotionGraphics.UI.Sound;
 using Skmr.Editor.MotionGraphics.UI.ViewModels;
 using Skmr.Editor.MotionGraphics.UI.Views.Timeline.Composition;
 using Skmr.Editor.UI.Components;
+using Skmr.Editor.UI.Components.Controls;
 using Skmr.Editor.UI.Components.Timeline;
 using System;
 using System.Globalization;
@@ -121,7 +122,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
                 var bar = GetBar(clip, area, scale);
                 if (bar.Right > 0 && bar.Left < area.Width) DrawClip(context, vm.Clips, clip, bar, area.Width, scale, selection.Contains(clip));
                 if (Track.IsAudio) DrawSingleFades(context, clip, bar, scale);
-                if (previous is not null && previous.End > clip.Start) DrawFade(context, bar.WithWidth(GetBar(previous, area, scale).Right - bar.Left));
+                if (previous is not null && previous.End > clip.Start) DrawFade(context, bar.WithWidth(GetBar(previous, area, scale).Right - bar.Left), clip.Fade);
                 previous = clip;
             }
         }
@@ -133,25 +134,36 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
             return new Rect(left, area.Top + 2, Math.Max(2, scale.ToX(clip.End) - left - 1), area.Height - 5);
         }
 
-        // Two lines as in other programs: one clip becomes less, the other one more
-        private static void DrawFade(DrawingContext context, Rect area)
+        // Two curves: one clip becomes less, the other one more
+        private static void DrawFade(DrawingContext context, Rect area, Easing easing)
         {
             if (area.Width < 1) return;
             context.FillRectangle(new SolidColorBrush(Colors.Black, 0.45), area);
             var pen = new Pen(Palette.Text, 1);
-            context.DrawLine(pen, area.TopLeft, area.BottomRight);
-            context.DrawLine(pen, area.BottomLeft, area.TopRight);
+            DrawCurve(context, area, easing, isFalling: true);
+            DrawCurve(context, area, easing, isFalling: false);
             context.DrawRectangle(null, pen, area.Deflate(0.5));
+        }
+
+        private static void DrawCurve(DrawingContext context, Rect area, Easing easing, bool isFalling)
+        {
+            using var clip = context.PushClip(area);
+            context.DrawGeometry(null, new Pen(Palette.Text, 1), CurveBox.CreateGeometry(area, new(easing.X1, easing.Y1), new(easing.X2, easing.Y2), easing.IsHold, isFalling: isFalling));
         }
 
         // The sound fades with its picture, although there is no other sound on this track
         private void DrawSingleFades(DrawingContext context, Layer clip, Rect bar, TimelineScale scale)
         {
             var (first, last) = vm.Clips.GetFade(clip);
-            var pen = new Pen(Palette.Text, 1);
             var clips = vm.Clips.GetClips(Track).Where(x => x != clip).ToArray();
-            if (first > clip.Start && !clips.Any(x => x.Start < clip.Start && x.End > clip.Start)) context.DrawLine(pen, bar.BottomLeft, new Point(scale.ToX(first), bar.Top));
-            if (last < clip.End && !clips.Any(x => x.Start > clip.Start && x.Start < clip.End)) context.DrawLine(pen, new Point(scale.ToX(last), bar.Top), bar.BottomRight);
+            if (first > clip.Start && !clips.Any(x => x.Start < clip.Start && x.End > clip.Start))
+            {
+                DrawCurve(context, bar.WithWidth(scale.ToX(first) - bar.Left), vm.Clips.GetFadeEasing(clip, isStart: true)!, isFalling: false);
+            }
+            if (last < clip.End && !clips.Any(x => x.Start > clip.Start && x.Start < clip.End))
+            {
+                DrawCurve(context, bar.WithX(scale.ToX(last)).WithWidth(Math.Max(0, bar.Right - scale.ToX(last))), vm.Clips.GetFadeEasing(clip, isStart: false)!, isFalling: true);
+            }
         }
 
         /// <summary>Also used for a clip that is not on a track yet.</summary>

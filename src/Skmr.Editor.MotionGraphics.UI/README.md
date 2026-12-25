@@ -120,6 +120,7 @@ Clips on upper tracks cover the ones below, clips on the same track fade into ea
 | Trim a clip | Drag its ends |
 | Snap to other clips and the playhead | `Snap` below the timeline, `Shift` does the opposite while dragging |
 | Fade from one clip to the next one | Drag a clip or its end over the end of its neighbour on the same track. The overlap is as long as the fade, the sounds of videos fade together with their pictures |
+| Change how a fade looks | Drag the handles of the curve in the settings of one of both clips, or choose one of the curves above it. The sounds follow the same curve |
 | Split at the playhead | `S`, without a selection all clips there are split |
 | Select several clips | `Ctrl` + click |
 | Edit clips together, or separately again | `Ctrl` + `G`, `Ctrl` + `Shift` + `G`, or right click |
@@ -154,7 +155,7 @@ In motion graphics:
 | Move keyframes | Drag, `Alt` + arrow keys for single frames |
 | Snap to other keyframes, layers or the playhead | Hold `Shift` while dragging |
 | Select several keyframes | Drag a rectangle, `Shift` or `Ctrl` + click, `Ctrl` + `A` |
-| Easing | Right click on a keyframe, `F9` for easy ease |
+| Easing | Select a keyframe and drag the handles of the curve at the right side, or choose one of the curves above it. It applies until the next keyframe. Also with a right click, `F9` for easy ease |
 | Copy, paste at the playhead, delete | `Ctrl` + `C`, `Ctrl` + `V`, `Delete` |
 | Move or trim a layer | Drag its bar or the ends of the bar sideways |
 | Change the order of the layers | Drag the name or the bar of a layer up or down, `Escape` to cancel |
@@ -166,4 +167,4 @@ In motion graphics:
 
 Numbers can be changed by dragging them sideways (`Shift` for larger steps, on Windows the cursor is hidden and stays in place) or by clicking on them and typing. A click on a color opens its separate numbers.
 
-The properties to the left of the preview are the same controls as in the timeline and can be used in the same way.
+The properties at the left side of the preview are the same controls as in the timeline and can be used in the same way.

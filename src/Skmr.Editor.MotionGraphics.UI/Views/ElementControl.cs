@@ -27,6 +27,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
         private readonly bool isClip;
         private readonly CompositionControl? format;
         private Layer? shown;
+        private bool isRebuilding;
         private string shownContent = "";
 
         /// <summary>Free space at the right side</summary>
@@ -54,9 +55,32 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             Rebuild();
         }
 
+        private void AddFade(Layer clip, bool isStart)
+        {
+            var editor = new EasingEditor(isStart ? "Fade at the start" : "Fade at the end", isFade: true);
+            editor.ValueChanged += x => vm.Clips.SetFadeEasing(clip, isStart, x);
+            // The values are already shown
+            editor.Completed += () =>
+            {
+                if (!isRebuilding) vm.Document.Commit();
+            };
+            void Refresh()
+            {
+                var easing = vm.Clips.GetFadeEasing(clip, isStart);
+                editor.IsVisible = easing is not null;
+                if (easing is not null) editor.Show(isStart ? "From the previous clip to this one" : "From this clip to the next one", easing);
+            }
+            refreshActions.Add(Refresh);
+            Refresh();
+            panel.Children.Add(editor);
+        }
+
         private void Rebuild()
         {
+            // A curve that is being dragged completes its edit when it is removed, which belongs to the one that is happening now
+            isRebuilding = true;
             panel.Children.Clear();
+            isRebuilding = false;
             refreshActions.Clear();
             shown = vm.Compositions.IsVideo == isClip ? vm.Layers.Selected : null;
 
@@ -86,7 +110,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                     case SettingProperty setting: AddRow(setting.Name, CreateSetting(shown, setting)); break;
                 }
             }
-            if (isClip) AddTimes(shown);
+            if (!isClip) return;
+            AddTimes(shown);
+            AddFade(shown, isStart: true);
+            AddFade(shown, isStart: false);
         }
 
         /// <returns>Everything that decides which controls there are</returns>

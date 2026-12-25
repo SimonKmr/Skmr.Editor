@@ -28,7 +28,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
 
             var (first, second) = (visible[0], visible[1]);
             // Between the first and the last picture of the overlap, so that both of them are never completely invisible
-            var weight = (byte)Math.Round((frame - second.Start + 1) * 255.0 / (first.End - second.Start + 1));
+            var time = (frame - second.Start + 1) / (double)(first.End - second.Start + 1);
+            var weight = (byte)Math.Round(Math.Clamp(second.Fade.GetValue(time), 0, 1) * 255);
             canvas.SaveLayer();
             DrawWeighted(first, frame, canvas, (byte)(255 - weight), SKBlendMode.SrcOver);
             // The sum of both, otherwise the background would be visible in the middle

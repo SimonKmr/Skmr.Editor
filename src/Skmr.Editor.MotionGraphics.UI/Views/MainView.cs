@@ -66,6 +66,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             var timeline = new TimelineControl(vm).Row(4).ColSpan(5);
             clipTimeline.Row(4).ColSpan(5);
             var clip = new ElementControl(vm, isClip: true) { Width = 340, Margin = new(1, 0, 0, 0) }.Row(2).Col(4);
+            var easing = new EasingControl(vm) { Width = 270, Margin = new(1, 0, 0, 0) }.Row(2).Col(4);
             var preview = new PreviewControl(vm).Row(2).Col(3);
             var areaBar = new AreaBar(vm, areas).Row(2).Col(0);
             Background = Palette.Border;
@@ -82,6 +83,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                     timeline,
                     clipTimeline,
                     clip,
+                    easing,
                     fullPanel.Row(2).RowSpan(3).Col(1).ColSpan(4),
                     areaBar,
                 },
@@ -99,6 +101,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 timeline.IsVisible = !isFullSize && !vm.Compositions.IsVideo;
                 clipTimeline.IsVisible = !isFullSize && vm.Compositions.IsVideo;
                 clip.IsVisible = clipTimeline.IsVisible && vm.OpenArea != Area.Export;
+                easing.IsVisible = timeline.IsVisible && vm.OpenArea != Area.Export;
                 vm.Explorer.IsActive = vm.OpenArea == Area.NonlinearEditor;
                 areaPanel.IsVisible = vm.OpenArea is not null && !isFullSize;
                 transport.IsVisible = !isFullSize;

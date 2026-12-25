@@ -4,7 +4,7 @@ Building blocks for user interfaces with [Avalonia](https://avaloniaui.net). The
 | Namespace | Content |
 |---|---|
 | `Skmr.Editor.UI.Components` | `Palette` with colors and small controls, `Dialogs` |
-| `….Controls` | `NumberBox`, `ColorBox`, `PropertyRow`, `SkiaImage` for pictures drawn with Skia |
+| `….Controls` | `NumberBox`, `ColorBox`, `CurveBox` for Bezier curves, `PropertyRow`, `SkiaImage` for pictures drawn with Skia |
 | `….Timeline` | `TimelineView` with ruler, playhead, zoom and scrolling. What it shows is an `ITimeline` with an `ITimelineRow` for each row |
 | `….Text` | `TextEditor` for text and code, `TextDocument` with the text and its undo steps |
 | `….Text.Markdown` | `MarkdownLanguage` for the editor, `MarkdownParser`, `MarkdownView` for the formatted text |
