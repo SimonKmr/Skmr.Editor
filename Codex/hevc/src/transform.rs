@@ -5,7 +5,7 @@ use crate::simd::wide;
 /// Upper left part of the matrix for 32x32, the smaller ones are contained in it. Every line is a basis function,
 /// the second half follows from the symmetry.
 #[rustfmt::skip]
-static MATRIX: [[i16; 16]; 32] = [
+pub static MATRIX: [[i16; 16]; 32] = [
     [64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64],
     [90, 90, 88, 85, 82, 78, 73, 67, 61, 54, 46, 38, 31, 22, 13, 4],
     [90, 87, 80, 70, 57, 43, 25, 9, -9, -25, -43, -57, -70, -80, -87, -90],

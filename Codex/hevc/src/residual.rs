@@ -20,7 +20,7 @@ pub fn chroma_qp(index: i32, chroma: Chroma) -> i32 {
 }
 
 /// Contexts for `sig_coeff_flag` in a block of 4x4, by `y * 4 + x`
-const CONTEXTS_4: [u8; 16] = [0, 1, 4, 5, 2, 3, 4, 5, 6, 6, 8, 8, 7, 7, 8, 8];
+pub const CONTEXTS_4: [u8; 16] = [0, 1, 4, 5, 2, 3, 4, 5, 6, 6, 8, 8, 7, 7, 8, 8];
 
 /// The same for larger blocks. First index is whether the groups to the right (1) and below (2) have coefficients.
 const CONTEXTS: [[u8; 16]; 4] = [
@@ -31,7 +31,7 @@ const CONTEXTS: [[u8; 16]; 4] = [
 ];
 
 /// All of them by `Order` and the index in this order. The last of the five is for blocks of 4x4.
-static ORDERED: [[[u8; 16]; 5]; 3] = {
+pub static ORDERED: [[[u8; 16]; 5]; 3] = {
     let scans = [&DIAGONAL_4, &HORIZONTAL_4, &VERTICAL_4];
     let mut out = [[[0; 16]; 5]; 3];
     let mut i = 0;

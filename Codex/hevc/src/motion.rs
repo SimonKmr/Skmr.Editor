@@ -3,16 +3,27 @@
 use crate::contexts as ctx;
 use crate::ctu::{Block, Part, SliceDecoder};
 use crate::picture::{Mv, OldMotion, Picture};
-use crate::slice::SliceType;
+use crate::slice::{Header, SliceType};
 use crate::work::*;
 
 /// A prediction block
 #[derive(Clone, Copy)]
-struct Area {
-    x: usize,
-    y: usize,
-    w: usize,
-    h: usize,
+pub struct Area {
+    pub x: usize,
+    pub y: usize,
+    pub w: usize,
+    pub h: usize,
+}
+
+/// Derives the candidates for motion from neighbours and other pictures. Decoder and encoder find the neighbours in different ways,
+/// therefore they are passed as a function from a position to the motion there.
+pub struct Rules<'a> {
+    pub job: &'a Job,
+    pub header: &'a Header,
+    /// For both lists the index in `Job::references`
+    pub lists: &'a [Vec<u8>; 2],
+    /// No picture in the lists comes after the current one
+    pub is_low_delay: bool,
 }
 
 impl SliceDecoder<'_> {
@@ -95,7 +106,8 @@ impl SliceDecoder<'_> {
         }
         for list in 0..2 {
             if used[list] {
-                let base = self.predict_mv(block, area, index, list, motion.picture[list], choice[list] as usize);
+                let find = |x: isize, y: isize| self.neighbour(block, area, index, x, y);
+                let base = self.rules().predict_mv(find, area, list, motion.picture[list], choice[list] as usize);
                 motion.mv[list] = Mv { x: base.x.wrapping_add(difference[list].x), y: base.y.wrapping_add(difference[list].y) };
             }
         }
@@ -171,22 +183,30 @@ impl SliceDecoder<'_> {
             part = Part::Whole;
             common.part = part;
         }
-        let mut motion = self.merge_candidate(&common, area, index, part, wanted);
+        let find = |x: isize, y: isize| self.neighbour(&common, area, index, x, y);
+        let mut motion = self.rules().merge(find, area, index, part, wanted);
         if is_small && motion.is_used(0) && motion.is_used(1) {
             motion.clear(1);
         }
         motion
     }
 
-    fn merge_candidate(&self, block: &Block, area: Area, index: usize, part: Part, wanted: usize) -> Motion {
-        let level = self.pps.log2_merge_level;
+    fn rules(&self) -> Rules<'_> {
+        Rules { job: self.job, header: self.header, lists: &self.segment.lists, is_low_delay: self.is_low_delay }
+    }
+}
+
+impl Rules<'_> {
+    /// The merge candidate with the index `wanted`. `index` is the one of the part in the block.
+    pub fn merge(&self, neighbour: impl Fn(isize, isize) -> Option<Motion>, area: Area, index: usize, part: Part, wanted: usize) -> Motion {
+        let level = self.job.params.pps.log2_merge_level;
         let (x, y) = (area.x as isize, area.y as isize);
         let (right, bottom) = (x + area.w as isize, y + area.h as isize);
         let find = |nx: isize, ny: isize| {
             if x >> level == nx >> level && y >> level == ny >> level {
                 return None;
             }
-            self.neighbour(block, area, index, nx, ny)
+            neighbour(nx, ny)
         };
         let mut list = [Motion::NONE; 5];
         let mut count = 0;
@@ -221,7 +241,7 @@ impl SliceDecoder<'_> {
         if count < max && self.header.temporal_mvp {
             let mut motion = Motion::NONE;
             for side in 0..if is_b { 2 } else { 1 } {
-                let picture = self.segment.lists[side][0];
+                let picture = self.lists[side][0];
                 if let Some(mv) = self.temporal_mv(area, side, picture) {
                     motion.mv[side] = mv;
                     motion.index[side] = 0;
@@ -258,7 +278,7 @@ impl SliceDecoder<'_> {
         let mut motion = Motion::NONE;
         for side in 0..if is_b { 2 } else { 1 } {
             motion.index[side] = reference as i8;
-            motion.picture[side] = self.segment.lists[side][reference];
+            motion.picture[side] = self.lists[side][reference];
         }
         motion
     }
@@ -272,7 +292,7 @@ impl SliceDecoder<'_> {
     }
 
     /// Prediction for a motion vector that points to `target`.
-    fn predict_mv(&self, block: &Block, area: Area, index: usize, list: usize, target: u8, choice: usize) -> Mv {
+    pub fn predict_mv(&self, neighbour: impl Fn(isize, isize) -> Option<Motion>, area: Area, list: usize, target: u8, choice: usize) -> Mv {
         let (x, y) = (area.x as isize, area.y as isize);
         let (right, bottom) = (x + area.w as isize, y + area.h as isize);
         let sides = [list, 1 - list];
@@ -284,14 +304,14 @@ impl SliceDecoder<'_> {
             Some(if is_long_term { mv } else { scale(mv, self.poc_distance(motion.picture[side]), self.poc_distance(target)) })
         };
 
-        let left = [self.neighbour(block, area, index, x - 1, bottom), self.neighbour(block, area, index, x - 1, bottom - 1)];
+        let left = [neighbour(x - 1, bottom), neighbour(x - 1, bottom - 1)];
         let has_left = left.iter().any(Option::is_some);
         let mut a = left.iter().flatten().find_map(exact).or_else(|| left.iter().flatten().find_map(scaled));
 
         let above = [
-            self.neighbour(block, area, index, right, y - 1),
-            self.neighbour(block, area, index, right - 1, y - 1),
-            self.neighbour(block, area, index, x - 1, y - 1),
+            neighbour(right, y - 1),
+            neighbour(right - 1, y - 1),
+            neighbour(x - 1, y - 1),
         ];
         let mut b = above.iter().flatten().find_map(exact);
         if !has_left {
@@ -319,11 +339,11 @@ impl SliceDecoder<'_> {
 
     /// Motion of an earlier picture at the same place
     fn temporal_mv(&self, area: Area, list: usize, target: u8) -> Option<Mv> {
-        let source = self.segment.lists[self.header.collocated_list][self.header.collocated_index];
+        let source = self.lists[self.header.collocated_list][self.header.collocated_index];
         let source = &*self.job.references[source as usize].picture;
         let (right, bottom) = (area.x + area.w, area.y + area.h);
-        let is_same_row = area.y >> self.sps.log2_ctb == bottom >> self.sps.log2_ctb;
-        if is_same_row && right < self.sps.width && bottom < self.sps.height {
+        let is_same_row = area.y >> self.job.params.sps.log2_ctb == bottom >> self.job.params.sps.log2_ctb;
+        if is_same_row && right < self.job.params.sps.width && bottom < self.job.params.sps.height {
             if let Some(mv) = self.old_mv(source, right, bottom, list, target) {
                 return Some(mv);
             }
@@ -332,9 +352,9 @@ impl SliceDecoder<'_> {
     }
 
     fn old_mv(&self, source: &Picture, x: usize, y: usize, list: usize, target: u8) -> Option<Mv> {
-        let row = source.row(y >> self.sps.log2_ctb);
-        let line = (y & ((1 << self.sps.log2_ctb) - 1)) >> 4;
-        let motion: &OldMotion = row.motion.get(line * self.sps.width.div_ceil(16) + (x >> 4))?;
+        let row = source.row(y >> self.job.params.sps.log2_ctb);
+        let line = (y & ((1 << self.job.params.sps.log2_ctb) - 1)) >> 4;
+        let motion: &OldMotion = row.motion.get(line * self.job.params.sps.width.div_ceil(16) + (x >> 4))?;
         let side = match motion.is_used {
             [false, false] => return None,
             [true, false] => 0,

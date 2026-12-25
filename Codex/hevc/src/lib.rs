@@ -17,6 +17,7 @@ mod ctu;
 mod deblock;
 mod decoder;
 mod dpb;
+mod encoder;
 mod inter;
 mod interpolate;
 mod intra;
@@ -37,3 +38,4 @@ mod work;
 mod workers;
 
 pub use decoder::HevcDecoder;
+pub use encoder::{config_box, length_prefixed, HevcEncoder, Rate, Settings, Speed};

@@ -15,7 +15,7 @@ static ANGLES: [i32; 33] =
 static INVERSE: [i32; 15] = [-4096, -1638, -910, -630, -482, -390, -315, -256, -315, -390, -482, -630, -910, -1638, -4096];
 
 /// The samples around a block: from the lower left upwards to the corner, and then to the right. For a size of n the corner has the index 2n.
-type Border = [u16; 129];
+pub type Border = [u16; 129];
 
 impl SliceDecoder<'_> {
     /// Predicts a block, the position is in samples of the component.
@@ -131,7 +131,7 @@ impl SliceDecoder<'_> {
     }
 }
 
-fn smooth(border: &mut Border, size: usize, can_be_strong: bool, bit_depth: u32) {
+pub fn smooth(border: &mut Border, size: usize, can_be_strong: bool, bit_depth: u32) {
     let last = 4 * size;
     let (start, corner, end) = (border[0] as i32, border[2 * size] as i32, border[last] as i32);
     if can_be_strong {
@@ -151,7 +151,7 @@ fn smooth(border: &mut Border, size: usize, can_be_strong: bool, bit_depth: u32)
     }
 }
 
-fn planar(out: &mut [u16], stride: usize, border: &Border, log2: u32) {
+pub fn planar(out: &mut [u16], stride: usize, border: &Border, log2: u32) {
     let size = 1usize << log2;
     let top = &border[2 * size + 1..][..size];
     let (right, below) = (border[3 * size + 1] as u32, border[size - 1] as u32);
@@ -167,7 +167,7 @@ fn planar(out: &mut [u16], stride: usize, border: &Border, log2: u32) {
     }
 }
 
-fn dc(out: &mut [u16], stride: usize, border: &Border, log2: u32, has_edge: bool) {
+pub fn dc(out: &mut [u16], stride: usize, border: &Border, log2: u32, has_edge: bool) {
     let size = 1usize << log2;
     let left = &border[size..2 * size];
     let top = &border[2 * size + 1..][..size];
@@ -185,7 +185,7 @@ fn dc(out: &mut [u16], stride: usize, border: &Border, log2: u32, has_edge: bool
     }
 }
 
-fn angular(out: &mut [u16], stride: usize, border: &Border, size: usize, mode: usize, has_edge: bool, bit_depth: u32) {
+pub fn angular(out: &mut [u16], stride: usize, border: &Border, size: usize, mode: usize, has_edge: bool, bit_depth: u32) {
     let angle = ANGLES[mode - 2];
     let is_vertical = mode >= 18;
     // `line[size]` is the corner, after it the samples along the main direction follow, before it those from the other side.

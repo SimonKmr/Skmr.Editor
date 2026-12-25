@@ -9,6 +9,7 @@ pub const BLA_W_LP: u8 = 16;
 pub const BLA_N_LP: u8 = 18;
 pub const IDR_W_RADL: u8 = 19;
 pub const IDR_N_LP: u8 = 20;
+pub const VPS: u8 = 32;
 pub const SPS: u8 = 33;
 pub const PPS: u8 = 34;
 pub const END_OF_SEQUENCE: u8 = 36;

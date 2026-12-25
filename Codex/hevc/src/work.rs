@@ -201,7 +201,7 @@ impl Work {
         self.published += 1;
     }
 
-    fn old_motion(&self, job: &Job, y: usize, row: &mut Row) {
+    pub fn old_motion(&self, job: &Job, y: usize, row: &mut Row) {
         let sps = &*job.params.sps;
         let w = sps.width.div_ceil(16);
         let top = (y << sps.log2_ctb) / 4;
