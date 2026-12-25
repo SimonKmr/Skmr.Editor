@@ -141,7 +141,8 @@ pub fn read(data: &[u8], state: &mut Persistent, sizes: &[Option<(usize, usize)>
             h.refresh = r.bits(8)? as u8;
             for i in 0..3 {
                 h.references[i] = r.bits(3)? as usize;
-                h.sign_bias[i + 1] = r.bit()?;
+                // Not in the specification, but the usual decoders ignore the bit in error resilient frames.
+                h.sign_bias[i + 1] = r.bit()? && !h.is_error_resilient;
             }
             (h.width, h.height) = read_size_with_references(r, &h.references, sizes)?;
             skip_render_size(r)?;
