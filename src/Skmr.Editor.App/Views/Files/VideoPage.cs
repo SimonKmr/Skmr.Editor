@@ -9,6 +9,7 @@ using Skmr.Editor.App.Files;
 using Skmr.Editor.App.Videos;
 using Skmr.Editor.App.ViewModels;
 using Skmr.Editor.App.Views.Element;
+using Skmr.Editor.App.Views.Timeline.Notes;
 using Skmr.Editor.App.Views.Timeline.Videos;
 using Skmr.Editor.UI.Components;
 using Skmr.Editor.UI.Components.Controls;
@@ -22,6 +23,7 @@ namespace Skmr.Editor.App.Views.Files
     internal class VideoPage : UserControl, IFilePage
     {
         private readonly VideosViewModel vm;
+        private readonly NotesViewModel notes;
         private readonly SkiaImage image = new();
         private BackgroundVideoSource? source;
         private string? sourcePath;
@@ -29,9 +31,9 @@ namespace Skmr.Editor.App.Views.Files
         public FileKind Kind => FileKind.Video;
         Control IFilePage.Content => this;
 
-        public VideoPage(FilesViewModel files, VideosViewModel vm, FileDetailsViewModel details)
+        public VideoPage(FilesViewModel files, VideosViewModel vm, NotesViewModel notes, FileDetailsViewModel details)
         {
-            this.vm = vm;
+            (this.vm, this.notes) = (vm, notes);
 
             var game = Palette.CreateComboBox();
             game.ItemsSource = VideosViewModel.Games.Select(x => x.Name);
@@ -56,7 +58,9 @@ namespace Skmr.Editor.App.Views.Files
                 FontSize = 12,
                 Foreground = Palette.DimText,
                 HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Bottom,
+                // Below the rows that every video has
+                Margin = new(0, 0, 0, TimelineView.BarHeight + 40),
                 IsHitTestVisible = false,
             };
 
@@ -74,11 +78,11 @@ namespace Skmr.Editor.App.Views.Files
                         {
                             new Panel { Background = Palette.Track, Children = { new Border { Child = image, Margin = new(8) }, error } }.Col(0),
                             // Not next to the timeline, which needs the complete width
-                            new DetailsView(details, isBelow: false).Col(1),
+                            new DetailsView(details, notes, isBelow: false).Col(1),
                         },
                     }.Row(2),
                     new GridSplitter { Background = Palette.Border, ResizeDirection = GridResizeDirection.Rows, Focusable = false }.Row(3),
-                    new Panel { Children = { new TimelineView(new VideoTimeline(vm), 280), noTracks } }.Row(4),
+                    new Panel { Children = { new TimelineView(new VideoTimeline(vm, notes), 280), noTracks } }.Row(4),
                 },
             };
             Background = Palette.Track;
@@ -129,7 +133,7 @@ namespace Skmr.Editor.App.Views.Files
                 Key.Right => () => vm.GoTo(video.Position + step),
                 Key.Home => () => vm.GoTo(0),
                 Key.End => () => vm.GoTo(video.Length - 1),
-                _ => null,
+                _ => NoteRows.GetCommand(notes, key, video.Time),
             };
         }
 

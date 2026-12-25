@@ -27,8 +27,8 @@ namespace Skmr.Editor.App.Views.Files
             this.main = main;
             vm = main.Files;
             var listPanel = new ContentControl();
-            listPanel.Content = list = new ExplorerView(new FileExplorer(vm, main.Videos, listPanel), ExplorerLayout.Rows);
-            pages = [new ScriptPage(main), new VideoPage(vm, main.Videos, main.Details), new AudioPage(vm, main.Sounds, main.Details), new PicturePage(vm, main.Details)];
+            listPanel.Content = list = new ExplorerView(new FileExplorer(vm, main.Videos, main.Notes, listPanel), ExplorerLayout.Rows);
+            pages = [new ScriptPage(main), new VideoPage(vm, main.Videos, main.Notes, main.Details), new AudioPage(vm, main.Sounds, main.Notes, main.Details), new PicturePage(vm, main.Notes, main.Details)];
 
             var hint = new TextBlock
             {

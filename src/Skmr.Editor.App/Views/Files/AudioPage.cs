@@ -5,6 +5,7 @@ using Avalonia.Markup.Declarative;
 using Avalonia.Media;
 using Skmr.Editor.App.Files;
 using Skmr.Editor.App.ViewModels;
+using Skmr.Editor.App.Views.Timeline.Notes;
 using Skmr.Editor.App.Views.Timeline.Sounds;
 using Skmr.Editor.UI.Components;
 using Skmr.Editor.UI.Components.Timeline;
@@ -16,13 +17,14 @@ namespace Skmr.Editor.App.Views.Files
     internal class AudioPage : UserControl, IFilePage
     {
         private readonly SoundsViewModel vm;
+        private readonly NotesViewModel notes;
 
         public FileKind Kind => FileKind.Audio;
         Control IFilePage.Content => this;
 
-        public AudioPage(FilesViewModel files, SoundsViewModel vm, FileDetailsViewModel details)
+        public AudioPage(FilesViewModel files, SoundsViewModel vm, NotesViewModel notes, FileDetailsViewModel details)
         {
-            this.vm = vm;
+            (this.vm, this.notes) = (vm, notes);
             var play = Palette.CreateButton("", "Play or stop (Space)", vm.TogglePlaying);
             play.Background = Palette.Item;
             var problem = new TextBlock { FontSize = 11, Foreground = Palette.DimText, VerticalAlignment = VerticalAlignment.Center };
@@ -35,13 +37,13 @@ namespace Skmr.Editor.App.Views.Files
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
             };
-            var timeline = new TimelineView(new SoundTimeline(vm), 160);
+            var timeline = new TimelineView(new SoundTimeline(vm, notes), 160);
 
             Background = Palette.Track;
             Content = new Grid
             {
                 RowDefinitions = new RowDefinitions("Auto,1,*,Auto"),
-                Children = { header.Row(0), new Panel { Children = { timeline, error } }.Row(2), new DetailsView(details, isBelow: true).Row(3) },
+                Children = { header.Row(0), new Panel { Children = { timeline, error } }.Row(2), new DetailsView(details, notes, isBelow: true).Row(3) },
             };
 
             void Update()
@@ -77,7 +79,7 @@ namespace Skmr.Editor.App.Views.Files
                 Key.Right => () => vm.GoTo(sound.Position + step),
                 Key.Home => () => vm.GoTo(0),
                 Key.End => () => vm.GoTo(sound.Length - 1),
-                _ => null,
+                _ => NoteRows.GetCommand(notes, key, TimeSpan.FromSeconds(sound.Position / (double)SoundViewModel.PositionsPerSecond)),
             };
         }
     }

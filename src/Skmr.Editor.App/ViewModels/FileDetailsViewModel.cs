@@ -34,6 +34,11 @@ namespace Skmr.Editor.App.ViewModels
             };
         }
 
+        public void Show()
+        {
+            if (!IsVisible) Toggle();
+        }
+
         public void Toggle()
         {
             IsVisible = !IsVisible;

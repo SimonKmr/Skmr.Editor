@@ -8,11 +8,12 @@ using Avalonia.Media;
 using Skmr.Editor.App.Files;
 using Skmr.Editor.App.ViewModels;
 using Skmr.Editor.UI.Components;
+using System.Linq;
 
 namespace Skmr.Editor.App.Views.Files
 {
     /// <summary>
-    /// The metadata of the opened file. The sections are next to each other if there is enough space, otherwise it can be scrolled.
+    /// What the user wrote down about the opened file, and its metadata. The sections are next to each other if there is enough space, otherwise it can be scrolled.
     /// </summary>
     internal class DetailsView : UserControl
     {
@@ -22,9 +23,24 @@ namespace Skmr.Editor.App.Views.Files
         private string? clicked;
 
         /// <param name="isBelow">Whether it is below the page and as wide as it, or at the right side of a picture</param>
-        public DetailsView(FileDetailsViewModel vm, bool isBelow)
+        public DetailsView(FileDetailsViewModel vm, NotesViewModel notes, bool isBelow)
         {
             var sections = new WrapPanel { ItemWidth = SectionWidth, Margin = new(0, 0, 0, 12) };
+            // They stay the same, because something can be typed in them
+            var error = new TextBlock { FontSize = 11, Foreground = Palette.Error, TextWrapping = TextWrapping.Wrap, Margin = new(12, 4, 8, 4) };
+            var tags = CreateSection("Tags", error, new TagEditor(notes));
+            var times = CreateSection("Segments and markers", new NoteList(notes));
+            sections.Children.AddRange([tags, times]);
+            void UpdateNotes()
+            {
+                tags.IsVisible = notes.Path is not null;
+                times.IsVisible = notes.Path is not null && FileKinds.Get(notes.Path) is FileKind.Video or FileKind.Audio;
+                error.Text = notes.Error;
+                error.IsVisible = notes.Error is not null;
+            }
+            notes.OpenedChanged += UpdateNotes;
+            UpdateNotes();
+
             var copy = new MenuItem { Header = "Copy" };
             copy.Click += async (_, _) =>
             {
@@ -50,7 +66,7 @@ namespace Skmr.Editor.App.Views.Files
                 IsVisible = vm.IsVisible;
                 // It would close without the row. Opening it completes an input, which can change the values
                 if (menu.IsOpen && vm.IsVisible) return;
-                sections.Children.Clear();
+                sections.Children.RemoveRange(2, sections.Children.Count - 2);
                 if (!vm.IsVisible) return;
                 if (vm.Sections is null) sections.Children.Add(new TextBlock { Text = "Loading…", FontSize = 11, Foreground = Palette.DimText, Margin = new(12) });
                 else foreach (var section in vm.Sections) sections.Children.Add(CreateSection(section));
@@ -64,7 +80,7 @@ namespace Skmr.Editor.App.Views.Files
         /// <summary>Shows or hides the details of all pages.</summary>
         public static Button CreateButton(FileDetailsViewModel vm)
         {
-            var button = Palette.CreateButton("Details", "Metadata of the file, for example when and with what it was recorded", vm.Toggle);
+            var button = Palette.CreateButton("Details", "Tags and notes, and when and with what the file was recorded", vm.Toggle);
             button.Background = Palette.Item;
             void Update() => Palette.SetAccent(button, vm.IsVisible);
             vm.VisibilityChanged += Update;
@@ -72,12 +88,14 @@ namespace Skmr.Editor.App.Views.Files
             return button;
         }
 
-        private StackPanel CreateSection(DetailSection section)
+        private StackPanel CreateSection(DetailSection section) => CreateSection(section.Title, [.. section.Rows.Select(CreateRow)]);
+
+        private static StackPanel CreateSection(string name, params Control[] content)
         {
-            var title = Palette.CreateTitle(section.Title);
+            var title = Palette.CreateTitle(name);
             title.Margin = new(12, 12, 8, 4);
             var result = new StackPanel { VerticalAlignment = VerticalAlignment.Top, Children = { title } };
-            foreach (var row in section.Rows) result.Children.Add(CreateRow(row));
+            result.Children.AddRange(content);
             return result;
         }
 

@@ -54,8 +54,14 @@ namespace Skmr.Editor.App.ViewModels
         /// <summary><see cref="Selected"/> changed, or only its values</summary>
         public event Action? SelectionChanged;
 
-        /// <summary>A marker or segment was added, its name can be typed now</summary>
+        /// <summary>A marker or segment was added</summary>
         public event Action? Added;
+
+        /// <summary>The name of the selected one shall be typed now</summary>
+        public event Action? NameRequested;
+
+        /// <summary>The playhead shall move there</summary>
+        public event Action<TimeSpan>? TimeRequested;
 
         /// <summary>The saved notes of any file changed</summary>
         public event Action? Changed;
@@ -188,6 +194,10 @@ namespace Skmr.Editor.App.ViewModels
             Selected = note;
             SelectionChanged?.Invoke();
         }
+
+        public void EditName() => NameRequested?.Invoke();
+
+        public void GoTo(TimeNote note) => TimeRequested?.Invoke(note.Start);
 
         public void AddMarker(TimeSpan time) => Add(new TimeNote(time, null, "Marker", NoteColor.Orange));
 

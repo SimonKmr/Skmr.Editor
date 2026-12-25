@@ -3,6 +3,7 @@ using Avalonia.Platform.Storage;
 using Skmr.Editor.App.Files;
 using Skmr.Editor.App.ViewModels;
 using Skmr.Editor.App.Views.Explorer;
+using Skmr.Editor.Data.Notes;
 using Skmr.Editor.UI.Components.Explorer;
 using System;
 using System.Collections.Generic;
@@ -15,6 +16,7 @@ namespace Skmr.Editor.App.Views.Files
     {
         private readonly FilesViewModel vm;
         private readonly VideosViewModel videos;
+        private readonly NotesViewModel notes;
         private readonly ProjectSection project;
         private FolderSection? folder;
 
@@ -25,15 +27,19 @@ namespace Skmr.Editor.App.Views.Files
         public string? Hint => vm.ProjectFiles.Count > 0 || folder is not null ? null : "Drop videos, sounds, pictures or scripts here, or open a folder, for example your vault of Obsidian.";
         public string? Error => vm.Error;
 
+        public IReadOnlyList<string> Tags { get; private set; } = [];
+
         public event Action? Changed;
+        public event Action? TagsChanged;
         public event Action? DetailsChanged;
         public event Action? SelectionChanged;
 
         /// <param name="owner">Belongs to the window that shows the dialogs</param>
-        public FileExplorer(FilesViewModel vm, VideosViewModel videos, Control owner)
+        public FileExplorer(FilesViewModel vm, VideosViewModel videos, NotesViewModel notes, Control owner)
         {
             this.vm = vm;
             this.videos = videos;
+            this.notes = notes;
             project = new(this);
             Commands =
             [
@@ -45,15 +51,29 @@ namespace Skmr.Editor.App.Views.Files
             {
                 project.Update();
                 Changed?.Invoke();
+                UpdateTags();
             };
             vm.FolderChanged += () =>
             {
                 UpdateFolder();
                 Changed?.Invoke();
+                UpdateTags();
             };
             vm.ErrorChanged += () => Changed?.Invoke();
             vm.OpenedChanged += () => SelectionChanged?.Invoke();
             videos.VideoChanged += _ => DetailsChanged?.Invoke();
+            notes.Changed += () =>
+            {
+                UpdateTags();
+                DetailsChanged?.Invoke();
+            };
+        }
+
+        private void UpdateTags()
+        {
+            Tags = [.. vm.ProjectFiles.Concat(vm.Folder?.Files ?? []).Select(x => x.Path).Distinct(FilesViewModel.PathComparer).SelectMany(x => notes.Get(x).Tags)
+                .GroupBy(x => x, FileNotes.NameComparer).OrderByDescending(x => x.Count()).ThenBy(x => x.Key, FileNotes.NameComparer).Select(x => x.Key)];
+            TagsChanged?.Invoke();
         }
 
         private void UpdateFolder() => folder = vm.Folder is null ? null : new(this, vm.Folder);
@@ -98,7 +118,7 @@ namespace Skmr.Editor.App.Views.Files
                 Update();
             }
 
-            public void Update() => Items = [.. explorer.vm.ProjectFiles.Select(x => new FileItem(x, IsInProject: true, explorer.vm, explorer.videos))];
+            public void Update() => Items = [.. explorer.vm.ProjectFiles.Select(x => new FileItem(x, IsInProject: true, explorer.vm, explorer.videos, explorer.notes))];
         }
 
         private class FolderSection : IExplorerSection
@@ -126,7 +146,7 @@ namespace Skmr.Editor.App.Views.Files
                     GetChildren(end < 0 ? "" : path[..end]).Add(new FolderItem(path[(end + 1)..], children));
                     return children;
                 }
-                foreach (var file in source.Files) GetChildren(file.Folder).Add(new FileItem(file, IsInProject: false, explorer.vm, explorer.videos));
+                foreach (var file in source.Files) GetChildren(file.Folder).Add(new FileItem(file, IsInProject: false, explorer.vm, explorer.videos, explorer.notes));
                 foreach (var children in folders.Values)
                 {
                     var sorted = children.OrderBy(x => x is FileItem).ThenBy(x => (x as FileItem)?.File.Kind).ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
@@ -144,10 +164,12 @@ namespace Skmr.Editor.App.Views.Files
             public IReadOnlyList<IExplorerItem> Items => items;
         }
 
-        private record FileItem(SourceFile File, bool IsInProject, FilesViewModel Files, VideosViewModel Videos) : IExplorerItem
+        private record FileItem(SourceFile File, bool IsInProject, FilesViewModel Files, VideosViewModel Videos, NotesViewModel Notes) : IExplorerItem
         {
             public string Name => File == FilesViewModel.ProjectScript ? "Script" : File.Name;
             public ExplorerCategory? Category => ExplorerCategories.Get(File.Kind);
+
+            public IReadOnlyList<string> Tags => Notes.Get(File.Path).Tags;
 
             // The videos of a folder are not loaded
             public bool HasPicture => IsInProject && File.Kind == FileKind.Video;
@@ -158,15 +180,17 @@ namespace Skmr.Editor.App.Views.Files
             public ExplorerDetails GetDetails()
             {
                 if (File == FilesViewModel.ProjectScript) return new();
-                if (!HasPicture || Videos.Find(File.Path) is not { } video) return new(ToolTip: File.Path);
+                var tags = string.Join(", ", Tags);
+                var toolTip = tags == "" ? File.Path : $"{File.Path}\nTags: {tags}";
+                if (!HasPicture || Videos.Find(File.Path) is not { } video) return new(ToolTip: toolTip);
                 var problem = video.Error ?? video.AnalysisError;
                 return new(
                     video.Thumbnail,
-                    State: video.Error ?? (video.Info is null ? "Loading" : VideoTexts.GetState(video)),
+                    State: video.Error ?? (video.Info is null ? "Loading" : VideoTexts.GetState(video)) + (tags == "" ? "" : ", " + tags),
                     Progress: video.State == AnalysisState.Running ? video.Progress : null,
                     HasProblem: problem is not null,
                     // Only the beginning is visible in the narrow list
-                    ToolTip: problem is null ? File.Path : $"{File.Path}\n{problem}");
+                    ToolTip: problem is null ? toolTip : $"{toolTip}\n{problem}");
             }
         }
     }

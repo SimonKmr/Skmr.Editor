@@ -27,7 +27,7 @@ namespace Skmr.Editor.App.Views.Files
         public FileKind Kind => FileKind.Picture;
         Control IFilePage.Content => this;
 
-        public PicturePage(FilesViewModel vm, FileDetailsViewModel details)
+        public PicturePage(FilesViewModel vm, NotesViewModel notes, FileDetailsViewModel details)
         {
             this.vm = vm;
             header = new FileHeader(vm, details);
@@ -40,7 +40,7 @@ namespace Skmr.Editor.App.Views.Files
                 {
                     header.Row(0).ColSpan(2),
                     new Panel { Children = { image, error } }.Row(2).Col(0),
-                    new DetailsView(details, isBelow: false).Row(2).Col(1),
+                    new DetailsView(details, notes, isBelow: false).Row(2).Col(1),
                 },
             };
             vm.OpenedChanged += Load;

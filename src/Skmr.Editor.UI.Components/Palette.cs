@@ -91,6 +91,18 @@ namespace Skmr.Editor.UI.Components
             return button;
         }
 
+        /// <summary>A small round button for something with a name that the user has chosen, such as a tag</summary>
+        public static Button CreateChip(string text, string? toolTip, Action click)
+        {
+            var button = CreateButton(text, toolTip, click);
+            button.Background = Popup;
+            button.FontSize = 11;
+            button.CornerRadius = new(10);
+            button.Padding = new(8, 2);
+            button.Margin = new(0, 0, 4, 4);
+            return button;
+        }
+
         private static Control CreateContent(string text, string icon)
         {
             var path = new Path { Data = Geometry.Parse("M0,0 M20,20 " + icon), Width = 20, Height = 20, StrokeThickness = 1.6 };

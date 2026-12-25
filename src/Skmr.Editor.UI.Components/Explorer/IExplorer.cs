@@ -24,6 +24,12 @@ namespace Skmr.Editor.UI.Components.Explorer
         /// <summary>Empty ones are only visible if they want to. The same object has to be used as long as it means the same.</summary>
         IReadOnlyList<IExplorerSection> Sections { get; }
 
+        /// <summary>Each has a button to show only the items with this tag</summary>
+        IReadOnlyList<string> Tags => [];
+
+        /// <summary><see cref="Tags"/> or the tags of items changed</summary>
+        event Action? TagsChanged { add { } remove { } }
+
         /// <summary>Next to the title</summary>
         IReadOnlyList<ExplorerCommand> Commands => [];
 
@@ -78,6 +84,9 @@ namespace Skmr.Editor.UI.Components.Explorer
 
         /// <summary>null for folders</summary>
         ExplorerCategory? Category { get; }
+
+        /// <summary>The search finds them like the name</summary>
+        IReadOnlyList<string> Tags => [];
 
         /// <summary>The content of a folder. Tiles do not show folders.</summary>
         IReadOnlyList<IExplorerItem> Items => [];
