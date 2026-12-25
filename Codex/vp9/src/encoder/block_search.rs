@@ -110,13 +110,8 @@ impl Search<'_, '_> {
         let default_filter = if frame.header.filter == SWITCHABLE { 0 } else { frame.header.filter };
         let level = 3 - WIDTH_8[at.size].max(HEIGHT_8[at.size]).ilog2() as usize;
         let is_square = WIDTH_8[at.size] == HEIGHT_8[at.size];
-        let is_similar = if is_square { [true; 4] } else { self.levels[level].is_similar };
-        let is_known = !is_square || level > 0;
-        let range = shared.effort.motion_range >> if is_known { shared.effort.range_shift } else { 0 };
         for reference in 1..=3i8 {
-            if frame.references[reference as usize - 1].is_none() || !shared.uses_reference[reference as usize - 1]
-                || !is_similar[reference as usize]
-            {
+            if frame.references[reference as usize - 1].is_none() || !shared.uses_reference[reference as usize - 1] {
                 continue;
             }
             let found = self.tile.find_mvs(at, reference, None);
@@ -156,18 +151,13 @@ impl Search<'_, '_> {
             motions[reference as usize] = ReferenceMotion {
                 near,
                 context: context as u8,
-                found: self.find_motion(at, reference, near.nearest, &starts, range),
+                found: self.find_motion(at, reference, near.nearest, &starts, shared.effort.motion_range),
                 new: None,
             };
         }
         // The fraction is only searched for the most similar references.
         let costs = motions.iter().flat_map(|motion| motion.found).map(|found| found.cost);
-        let min = costs.fold(f32::INFINITY, f32::min);
-        let max = min * shared.effort.max_reference_cost;
-        if is_square {
-            let max = min * shared.effort.max_similar_cost;
-            self.levels[level].is_similar = motions.map(|motion| motion.found.is_some_and(|found| found.cost <= max));
-        }
+        let max = costs.fold(f32::INFINITY, f32::min) * shared.effort.max_reference_cost;
         for (mut leaf, mode_size) in nears {
             let reference = leaf.block.references[0];
             let motion = &mut motions[reference as usize];
@@ -388,4 +378,3 @@ impl Search<'_, '_> {
         64.0 * sse(self.source_view(at, plane), block, width >> shift, height >> shift) as f32
     }
 }
-

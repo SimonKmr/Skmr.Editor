@@ -79,12 +79,17 @@ fn sad_row(a: &[u16], b: &[u16]) -> u32 {
 
 #[inline(always)]
 fn sse_row(a: &[u16], b: &[u16]) -> u64 {
-    let mut sum = 0;
-    for i in 0..a.len().min(b.len()) {
-        let difference = (a[i] as i16 - b[i] as i16) as i32;
-        sum += (difference * difference) as u32;
+    let mut all = 0;
+    // The sum of 1024 values with 10 bits fits in 32 bits.
+    for (a, b) in a.chunks(1024).zip(b.chunks(1024)) {
+        let mut sum = 0;
+        for i in 0..a.len().min(b.len()) {
+            let difference = (a[i] as i16 - b[i] as i16) as i32;
+            sum += (difference * difference) as u32;
+        }
+        all += sum as u64;
     }
-    sum as u64
+    all
 }
 
 vectorized! {
@@ -403,8 +408,7 @@ mod tests {
             }
             let size = if height % 8 == 0 && width % 8 == 0 { 8 } else { 4 };
             for (x, y) in (0..height).step_by(size).flat_map(|y| (0..width).step_by(size).map(move |x| (x, y))) {
-                expected.2 +=
-                    if size == 8 { hadamard_block::<8>(a, b, x, y) } else { hadamard_block::<4>(a, b, x, y) };
+                expected.2 += if size == 8 { hadamard_block::<8>(a, b, x, y) } else { hadamard_block::<4>(a, b, x, y) };
             }
             let satd = satd(a, b, width, height);
             expected.2 = expected.2.div_ceil(size as u32 / 2);

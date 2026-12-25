@@ -63,7 +63,8 @@ fn quality(a: &[Frame], b: &[Frame]) -> f64 {
     let (mut sum, mut count) = (0.0, 0);
     for (a, b) in a.iter().zip(b) {
         assert_eq!((a.width, a.height, a.bit_depth, a.timestamp), (b.width, b.height, b.bit_depth, b.timestamp));
-        sum += a.planes[0].data.iter().zip(&b.planes[0].data).map(|(&a, &b)| (a as f64 - b as f64).powi(2)).sum::<f64>();
+        sum +=
+            a.planes[0].data.iter().zip(&b.planes[0].data).map(|(&a, &b)| (a as f64 - b as f64).powi(2)).sum::<f64>();
         count += a.planes[0].data.len();
     }
     let max = (1 << a[0].bit_depth) as f64 - 1.0;

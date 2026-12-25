@@ -78,12 +78,6 @@ struct Effort {
     motion_range: i32,
     /// Only references whose rough cost is less than this many times the best one are searched exactly.
     max_reference_cost: f32,
-    /// Only references whose rough cost is less than this many times the best one are used for the halves of a block.
-    max_similar_cost: f32,
-    /// How much smaller the first step of the search is for the parts of a block, as a shift
-    range_shift: u32,
-    /// If the parts of a block cost less than this many times the whole, halves are not tried.
-    min_split_gain: f32,
     /// How many modes are really tried after a rough estimate
     inter_modes: usize,
     intra_modes: usize,
@@ -131,9 +125,6 @@ impl Effort {
             chooses_filter: true,
             motion_range: 16,
             max_reference_cost: 1.3,
-            max_similar_cost: 9.0,
-            range_shift: 0,
-            min_split_gain: 0.8,
             inter_modes: 2,
             intra_modes: 3,
             intra_modes_beside_inter: 1,

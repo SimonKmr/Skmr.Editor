@@ -292,7 +292,10 @@ mod tests {
                         crate::transform::add(&mut slices, 0, &mut coefs, tx, kind, &extent, max);
                         for (row, expected) in rows.iter().zip(&expected) {
                             for (a, b) in row.iter().zip(expected) {
-                                assert!(a.abs_diff(*b) <= 2 * tx.max(1) as u16, "{a} instead of {b}, size {size} {kind:?} {bit_depth}");
+                                assert!(
+                                    a.abs_diff(*b) <= 2 * tx.max(1) as u16,
+                                    "{a} instead of {b}, size {size} {kind:?} {bit_depth}"
+                                );
                             }
                         }
                     }

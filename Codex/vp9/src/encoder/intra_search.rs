@@ -202,8 +202,8 @@ impl Search<'_, '_> {
                 syntax.is_inter(cost, false, references(around));
             }
         });
-        let skip_sizes = [false, true]
-            .map(|is_skipped| self.size(|syntax, cost| syntax.skip(cost, is_skipped, references(around))));
+        let skip_sizes =
+            [false, true].map(|is_skipped| self.size(|syntax, cost| syntax.skip(cost, is_skipped, references(around))));
         rd.rate += rate + skip_sizes[0];
         for plane in 1..3 {
             if !self.code_intra_plane(at, &leaf.block, plane, &mut rd, best.cost.min(limit), &mut levels) {

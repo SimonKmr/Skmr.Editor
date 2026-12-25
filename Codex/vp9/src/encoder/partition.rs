@@ -15,8 +15,6 @@ pub struct Level {
     contexts: Contexts,
     /// Vectors that were found for the whole block, by reference
     pub vectors: [Option<Mv>; 4],
-    /// References that are similar enough to be tried for the halves of the block too
-    pub is_similar: [bool; 4],
 }
 
 /// Everything around a square block that is changed by coding it
@@ -167,7 +165,6 @@ impl Search<'_, '_> {
         let mut whole_cost = f32::INFINITY;
         let mut may_split = true;
         self.levels[at.level()].vectors = [None; 4];
-        self.levels[at.level()].is_similar = [true; 4];
 
         if has_rows && has_cols {
             let tried = self.search_block(self.position(row, col, size), best - sizes[PARTITION_NONE]);
@@ -194,7 +191,7 @@ impl Search<'_, '_> {
                 is_current = false;
             }
             // If the parts are much better than the whole, half of it is not good either.
-            let may_be_better = !(has_rows && has_cols) || best > whole_cost * self.shared.effort.min_split_gain;
+            let may_be_better = !(has_rows && has_cols) || best > whole_cost * 0.8;
             for partition in [PARTITION_HORIZONTAL, PARTITION_VERTICAL] {
                 let is_possible = if partition == PARTITION_HORIZONTAL { has_cols } else { has_rows };
                 if size == BLOCK_8X8 || !self.shared.effort.uses_rectangles || !is_possible || !may_be_better {

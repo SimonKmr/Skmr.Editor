@@ -189,8 +189,15 @@ impl Stream {
             }
         };
         let mut offset = self.filter_offsets[kind];
-        let level =
-            choose_filter_level(&mut picture, source, quantizer, &mut offset, self.effort.filter_tries, self.threads, filter);
+        let level = choose_filter_level(
+            &mut picture,
+            source,
+            quantizer,
+            &mut offset,
+            self.effort.filter_tries,
+            self.threads,
+            filter,
+        );
 
         let tx_mode = frame.tx_mode;
         h.filter_level = level;

@@ -131,7 +131,8 @@ impl RateControl {
         let others = &frames[1..];
         let weights: f64 = others.iter().map(|frame| Self::weight(Kind::LAST, frame)).sum();
         let weight = if others.is_empty() { 0.5 } else { weights / others.len() as f64 };
-        self.planned = (1..KINDS).map(|i| Planned { kind: Kind(i), weight, count: SHARES[i] * (count - 1.0) }).collect();
+        self.planned =
+            (1..KINDS).map(|i| Planned { kind: Kind(i), weight, count: SHARES[i] * (count - 1.0) }).collect();
         self.planned.push(Planned { kind: Kind::KEY, weight: Self::weight(Kind::KEY, &frames[0]), count: 1.0 });
         self.target = (budget * count + self.saved).max(budget * count * 0.3);
         self.step = self.solve(self.target);

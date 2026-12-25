@@ -287,4 +287,3 @@ pub fn parts(size: usize) -> impl Iterator<Item = usize> {
     };
     list.iter().copied()
 }
-

@@ -167,7 +167,11 @@ impl Search<'_, '_> {
         // As if the cost would rise by the same amount in both directions
         let fraction = |before: f32, after: f32| {
             let offset = (before - after) / (before.max(after) - found.cost).max(1.0) * 2.0;
-            if offset.is_finite() { offset.clamp(-2.0, 2.0).round() as i16 * 2 } else { 0 }
+            if offset.is_finite() {
+                offset.clamp(-2.0, 2.0).round() as i16 * 2
+            } else {
+                0
+            }
         };
         let guess = Mv { row: whole.row + fraction(sides[0], sides[3]), col: whole.col + fraction(sides[1], sides[2]) };
         Some(Found { mv: if has_fraction { found_start } else { whole }, cost: found.cost, has_fraction, guess })

@@ -218,7 +218,16 @@ mod tests {
                 let mut cost = Cost::default();
                 let steps = scan(1, TxType::Dct);
                 let levels = [level as i32, 1];
-                write_coefs(&mut cost, &probs.coef[1][0][1], |c| &mut c.coef[1][0][1], steps, &levels, 0, &mut [0; 1024], bit_depth);
+                write_coefs(
+                    &mut cost,
+                    &probs.coef[1][0][1],
+                    |c| &mut c.coef[1][0][1],
+                    steps,
+                    &levels,
+                    0,
+                    &mut [0; 1024],
+                    bit_depth,
+                );
                 // The first coefficient is the neighbor of both that follow.
                 let next = context_of(level) as usize;
                 let expected = block.tokens[0][0].has_more[1]

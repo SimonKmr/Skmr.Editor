@@ -164,9 +164,8 @@ fn best_change(old: u8, counts: [u32; 2], bits: impl Fn(u8) -> Option<u32>) -> O
         return None;
     }
     let ideal = ((counts[0] as u64 * 256 + sum / 2) / sum).clamp(1, 255) as u8;
-    let size = |prob: u8| {
-        counts[0] as u64 * bit_cost(false, prob) as u64 + counts[1] as u64 * bit_cost(true, prob) as u64
-    };
+    let size =
+        |prob: u8| counts[0] as u64 * bit_cost(false, prob) as u64 + counts[1] as u64 * bit_cost(true, prob) as u64;
     let before = size(old);
     let update = bit_cost(true, UPDATE) - bit_cost(false, UPDATE);
     if size(ideal) + (update + 5 * BIT) as u64 >= before {

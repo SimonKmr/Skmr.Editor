@@ -25,9 +25,15 @@ struct Slot {
 
 /// The frames are numbers inside of the group.
 enum Step {
-    Encode { index: usize, level: usize, is_shown: bool },
+    Encode {
+        index: usize,
+        level: usize,
+        is_shown: bool,
+    },
     /// Shows a frame that was coded before.
-    Show { index: usize },
+    Show {
+        index: usize,
+    },
 }
 
 /// Adds the frames from `start` to `last`: first the last one, then the others between.
@@ -225,8 +231,13 @@ impl Groups {
     /// The oldest one, but not those that are still needed: future ones, and the last ones with the best quality
     fn replaceable_slot(&self, time: usize) -> usize {
         let is_double = |i: usize| self.slots[..i].iter().flatten().any(|slot| Some(slot.time) == self.time_of(i));
-        let mut best_times: Vec<_> =
-            self.slots.iter().flatten().filter(|slot| slot.level == 0 && slot.time < time).map(|slot| slot.time).collect();
+        let mut best_times: Vec<_> = self
+            .slots
+            .iter()
+            .flatten()
+            .filter(|slot| slot.level == 0 && slot.time < time)
+            .map(|slot| slot.time)
+            .collect();
         best_times.sort_unstable();
         best_times.dedup();
         let kept = &best_times[best_times.len().saturating_sub(2)..];

@@ -152,7 +152,7 @@ impl PlaneLayout {
         let tx = if plane > 0 { block.uv_tx(1, 1) } else { block.tx } as usize;
         let size = (block.size as usize).max(BLOCK_8X8);
         let (width, height) = (WIDTH_4[size] >> shift, HEIGHT_4[size] >> shift);
-        let visible = (((frame.cols - col) * 2 >> shift).min(width), ((frame.rows - row) * 2 >> shift).min(height));
+        let visible = ((((frame.cols - col) * 2) >> shift).min(width), (((frame.rows - row) * 2) >> shift).min(height));
         PlaneLayout { tx, shift, width, height, visible }
     }
 
