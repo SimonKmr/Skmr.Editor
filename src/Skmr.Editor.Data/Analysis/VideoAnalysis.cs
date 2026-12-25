@@ -1,4 +1,6 @@
-﻿using System.Text.Json;
+﻿using Skmr.Editor.Data.Notes;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Skmr.Editor.Data.Analysis
 {
@@ -13,11 +15,16 @@ namespace Skmr.Editor.Data.Analysis
         /// <summary>What was searched for, even if nothing was found</summary>
         public IReadOnlyList<DataInfo> Data { get; init; } = [];
 
+        /// <summary>What the user wrote down about the video. It has its own file, and changes without another analysis</summary>
+        [JsonIgnore]
+        public FileNotes Notes { get; init; } = FileNotes.Empty;
+
         /// <summary>Where the analysis of a video is saved, next to the video</summary>
         public static string GetPath(string videoPath) => videoPath + ".analysis.json";
 
         /// <returns>One value for every frame: a measurement, or how many features are visible. null if it is unknown</returns>
-        public IReadOnlyList<float?> GetValues(DataInfo info) => info.Kind == DataKind.Feature
+        public IReadOnlyList<float?> GetValues(DataInfo info) => info.IsNote ? Notes.GetValues(info, Frames)
+            : info.Kind == DataKind.Feature
             ? Frames.Select(x => (float?)x.Features.Count(y => y.Name == info.Name)).ToArray()
             : Frames.Select(x => x.Measurements.TryGetValue(info.Name, out var value) ? value : (float?)null).ToArray();
 

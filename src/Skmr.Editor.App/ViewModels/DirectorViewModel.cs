@@ -71,7 +71,7 @@ namespace Skmr.Editor.App.ViewModels
             Playback = new(Example);
             Clips = new(Example, new LayersViewModel(Example), Playback, media, blocks, notes);
             Pictures = new(document);
-            Rules = new(document, videos);
+            Rules = new(document, videos, notes);
             update = new DispatcherTimer(TimeSpan.FromMilliseconds(UpdateDelay), DispatcherPriority.Background, (_, _) => UpdateExample());
             update.Stop();
 

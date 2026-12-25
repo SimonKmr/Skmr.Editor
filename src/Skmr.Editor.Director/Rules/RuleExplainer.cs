@@ -64,7 +64,7 @@ namespace Skmr.Editor.Director.Rules
             {
                 foreach (var (reference, value) in GetReferences(source))
                 {
-                    if (data.FirstOrDefault(x => reference == x.FullName || reference == $"count({x.FullName})") is not { } info) Add(reference, level);
+                    if ((data.FirstOrDefault(x => reference == x.FullName || reference == $"count({x.FullName})") ?? DataInfo.FindNote(reference)) is not { } info) Add(reference, level);
                     else if (known.Add(reference)) sources.Add(new(ExplanationKind.Data, reference, reference, Format(value.GetValue(video, picture))) { Data = info, Value = ToNumber(value.GetValue(video, picture)) });
                 }
             }

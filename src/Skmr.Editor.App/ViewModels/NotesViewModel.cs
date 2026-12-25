@@ -162,8 +162,9 @@ namespace Skmr.Editor.App.ViewModels
         private void SetKnown(string path, FileNotes notes)
         {
             var old = Get(path);
+            if (old.Tags.SequenceEqual(notes.Tags) && old.Times.SequenceEqual(notes.Times)) return;
             known[path] = notes;
-            if (!old.Tags.SequenceEqual(notes.Tags) || !old.Times.SequenceEqual(notes.Times)) Changed?.Invoke();
+            Changed?.Invoke();
         }
 
         #endregion

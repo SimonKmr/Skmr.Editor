@@ -24,6 +24,9 @@ namespace Skmr.Editor.App.ViewModels
         private readonly DocumentViewModel document;
         private readonly VideosViewModel videos;
         private readonly Dictionary<VideoViewModel, VideoRules> results = [];
+        private readonly NotesViewModel notes;
+
+        // Together with the notes
         private readonly Dictionary<VideoViewModel, VideoAnalysis?> analyses = [];
 
         // Of the files that were read, null if this was not possible
@@ -58,9 +61,9 @@ namespace Skmr.Editor.App.ViewModels
         /// <summary>Other parts of the videos can be used</summary>
         public event Action? ResultsChanged;
 
-        public RulesViewModel(DocumentViewModel document, VideosViewModel videos)
+        public RulesViewModel(DocumentViewModel document, VideosViewModel videos, NotesViewModel notes)
         {
-            (this.document, this.videos) = (document, videos);
+            (this.document, this.videos, this.notes) = (document, videos, notes);
             source = Source;
             File = RuleFile.Parse(Plan.Rules.Text, Data);
             Valid = File.Problems.Count == 0 ? File : null;
@@ -83,20 +86,24 @@ namespace Skmr.Editor.App.ViewModels
             videos.VideosChanged += UpdateData;
             videos.VideoChanged += video =>
             {
-                if (!analyses.TryGetValue(video, out var known) || known != video.Analysis) UpdateData();
+                if (!IsKnown(video)) UpdateData();
             };
+            notes.Changed += UpdateData;
         }
+
+        private bool IsKnown(VideoViewModel video) => analyses.TryGetValue(video, out var known) && known?.Frames == video.Analysis?.Frames && (known is null || ReferenceEquals(known.Notes, notes.Get(video.Path)));
 
         private void UpdateData()
         {
-            var isChanged = videos.Videos.Count != analyses.Count || videos.Videos.Any(x => !analyses.TryGetValue(x, out var known) || known != x.Analysis);
-            if (!isChanged) return;
+            // The notes can also be used before the analysis
+            var data = GetData();
+            var isDifferent = !data.SequenceEqual(Data);
+            if (!isDifferent && videos.Videos.Count == analyses.Count && videos.Videos.All(IsKnown)) return;
             analyses.Clear();
-            foreach (var video in videos.Videos) analyses[video] = video.Analysis;
+            foreach (var video in videos.Videos) analyses[video] = AddNotes(video);
             foreach (var video in results.Keys.Where(x => !analyses.ContainsKey(x)).ToArray()) results.Remove(video);
 
-            DataInfo[] data = [.. videos.Videos.SelectMany(x => x.Analysis?.Data ?? []).Prepend(motion).Distinct()];
-            if (!data.SequenceEqual(Data))
+            if (isDifferent)
             {
                 Data = data;
                 Parse();
@@ -105,6 +112,15 @@ namespace Skmr.Editor.App.ViewModels
             Changed?.Invoke();
             ResultsChanged?.Invoke();
         }
+
+        // First what the analyzer found
+        private DataInfo[] GetData() => [.. videos.Videos.SelectMany(x => x.Analysis?.Data ?? []).Prepend(motion).Distinct(),
+            .. videos.Videos.SelectMany(x => notes.Get(x.Path).GetData()).DistinctBy(x => x.FullName, StringComparer.OrdinalIgnoreCase).OrderBy(x => x.Kind).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase)];
+
+        /// <returns>With what the user wrote down, null if the video was not analyzed</returns>
+        public VideoAnalysis? GetAnalysis(VideoViewModel video) => IsKnown(video) ? analyses[video] : AddNotes(video);
+
+        private VideoAnalysis? AddNotes(VideoViewModel video) => video.Analysis is null ? null : video.Analysis with { Notes = notes.Get(video.Path) };
 
         private void Parse()
         {
@@ -123,8 +139,8 @@ namespace Skmr.Editor.App.ViewModels
         /// <returns>null if the video was not analyzed, or if the rules never were without problems. Everything can be used then</returns>
         public VideoRules? Get(VideoViewModel video)
         {
-            if (video.Analysis is not { } analysis || Valid is null) return null;
-            if (results.TryGetValue(video, out var known) && known.Analysis == analysis) return known;
+            if (GetAnalysis(video) is not { } analysis || Valid is null) return null;
+            if (results.TryGetValue(video, out var known) && ReferenceEquals(known.Analysis, analysis)) return known;
             return results[video] = VideoRules.Create(Valid, analysis);
         }
 

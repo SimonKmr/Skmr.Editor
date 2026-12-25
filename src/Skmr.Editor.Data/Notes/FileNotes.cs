@@ -1,4 +1,5 @@
-﻿using System.Text.Encodings.Web;
+﻿using Skmr.Editor.Data.Analysis;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 
 namespace Skmr.Editor.Data.Notes
@@ -23,6 +24,59 @@ namespace Skmr.Editor.Data.Notes
 
         /// <param name="segment">Only the ones in it, null for all</param>
         public IEnumerable<TimeNote> GetMarkers(TimeNote? segment = null) => Times.Where(x => !x.IsSegment && (segment is null || x.Start >= segment.Start && x.Start < segment.End));
+
+        #region Rules
+
+        /// <returns>As it is written in a rule file, which has no spaces in its names</returns>
+        public static string GetRuleName(string name)
+        {
+            var result = string.Concat(name.Select(x => char.IsLetterOrDigit(x) ? x : '_'));
+            return result == "" || char.IsDigit(result[0]) ? "_" + result : result;
+        }
+
+        private static DataInfo GetInfo(TimeNote note) => new(GetRuleName(note.Name), note.IsSegment ? DataKind.Segment : DataKind.Marker);
+
+        /// <summary>What can be used in rules, every name once</summary>
+        public IEnumerable<DataInfo> GetData() => Tags.Select(x => new DataInfo(GetRuleName(x), DataKind.Tag)).Concat(Times.Where(x => x.Name != "").Select(GetInfo).OrderBy(x => x.Kind))
+            .DistinctBy(x => x.FullName, StringComparer.OrdinalIgnoreCase);
+
+        /// <returns>1 for every picture to which it applies, otherwise 0</returns>
+        internal IReadOnlyList<float?> GetValues(DataInfo info, IReadOnlyList<FrameInfo> frames)
+        {
+            bool IsSame(DataInfo other) => other.Kind == info.Kind && string.Equals(other.Name, info.Name, StringComparison.OrdinalIgnoreCase);
+
+            var values = new float?[frames.Count];
+            Array.Fill(values, info.Kind == DataKind.Tag && GetData().Any(IsSame) ? 1 : 0);
+            if (frames.Count == 0) return values;
+            foreach (var note in Times.Where(x => IsSame(GetInfo(x))))
+            {
+                // A marker, and a segment between two pictures, belong to the one that is visible
+                var next = FindNext(frames, note.Start);
+                var isBetween = next == frames.Count || note.End is not TimeSpan end || frames[next].Time >= end;
+                // Exactly at a picture it is this one
+                if (isBetween && (next == frames.Count || frames[next].Time > note.Start)) next--;
+                values[Math.Max(0, next)] = 1;
+                for (int i = next + 1; i < frames.Count && frames[i].Time < note.End; i++) values[i] = 1;
+            }
+            return values;
+        }
+
+        /// <returns>Index of the first picture that is not earlier</returns>
+        private static int FindNext(IReadOnlyList<FrameInfo> frames, TimeSpan time)
+        {
+            // The playhead can be slightly earlier than the picture it shows
+            time -= TimeSpan.FromMilliseconds(1);
+            var (low, high) = (0, frames.Count);
+            while (low < high)
+            {
+                var middle = (low + high) / 2;
+                if (frames[middle].Time < time) low = middle + 1;
+                else high = middle;
+            }
+            return low;
+        }
+
+        #endregion
 
         /// <summary>Where the notes of a file are saved, next to the file</summary>
         public static string GetPath(string file) => file + Extension;

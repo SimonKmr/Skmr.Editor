@@ -18,12 +18,13 @@ namespace Skmr.Editor.App.Views.Director
     /// <param name="Picture">The analyzed picture that is visible there</param>
     internal record CurveExplanation(VideoViewModel Video, VideoAnalysis Analysis, RuleExplainer? Explainer, string Name, int Picture, bool? IsUsable, string? Reason)
     {
+        /// <param name="analysis">With the notes</param>
         /// <param name="name">Of the scene or curve below the mouse. A curve is explained together with the first scene that needs it</param>
         /// <param name="seconds">Time in the video</param>
         /// <returns>null if nothing is known there</returns>
-        public static CurveExplanation? Create(VideoViewModel video, VideoRules? rules, string name, double seconds)
+        public static CurveExplanation? Create(VideoViewModel video, VideoAnalysis? analysis, VideoRules? rules, string name, double seconds)
         {
-            if (video.Analysis is not { } analysis || video.GetFrameIndex(TimeSpan.FromSeconds(seconds)) is not (>= 0 and var picture)) return null;
+            if (analysis is null || video.GetFrameIndex(TimeSpan.FromSeconds(seconds)) is not (>= 0 and var picture)) return null;
             if (rules is null) return new(video, analysis, null, name, picture, null, null);
 
             var isScene = rules.Explainer.IsScene(name);
@@ -75,6 +76,18 @@ namespace Skmr.Editor.App.Views.Director
         public string GetNote(ExplanationStep step)
         {
             if (step.Data is not { } data) return "";
+            if (data.IsNote)
+            {
+                return (data.Kind, step.Value > 0) switch
+                {
+                    (DataKind.Tag, true) => "a tag of this video",
+                    (DataKind.Tag, false) => "not a tag of this video",
+                    (DataKind.Marker, true) => "a marker is here",
+                    (DataKind.Marker, false) => "no marker is here",
+                    (_, true) => "inside of a segment",
+                    (_, false) => "outside of the segments",
+                };
+            }
             if (data.Kind == DataKind.Feature) return step.Value > 0 ? "found in this picture" : "not found in this picture";
             if (data.Name != Skmr.Editor.Analyzer.Video.Motion.MeasurementName) return "measured";
             if (step.Value is null) return Picture == 0 ? "the first picture can not be compared with another one" : "not measured";

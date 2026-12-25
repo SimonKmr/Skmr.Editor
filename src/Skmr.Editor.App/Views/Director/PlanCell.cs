@@ -73,7 +73,7 @@ namespace Skmr.Editor.App.Views.Director
             var filling = isAutomatic && content is null ? vm.GetFilling(passage, column) : null;
             if (filling is not null) content = new(PlanContentKind.File, filling.VideoPath, Start: filling.VideoStart);
 
-            string? problem = null;
+            string? problem = null, description = null;
             Bitmap? bitmap = null;
             detail.Text = null;
             switch (content?.Kind)
@@ -99,7 +99,10 @@ namespace Skmr.Editor.App.Views.Director
                     if (content.End is double end)
                     {
                         var time = $"{VideoTexts.GetDuration(TimeSpan.FromSeconds(content.Start))} – {VideoTexts.GetDuration(TimeSpan.FromSeconds(end))}";
-                        detail.Text = vm.FindSegment(content) is { } segment ? $"{segment.Name}, {time}" : time;
+                        var segment = vm.FindSegment(content)?.Name;
+                        // There is not enough space for the end next to a name
+                        detail.Text = segment is null ? time : $"{segment}, {VideoTexts.GetDuration(TimeSpan.FromSeconds(content.Start))}";
+                        description = $"{name.Text}\n{(segment is null ? "" : segment + ", ")}{time}";
                     }
                     else if (FileKinds.Get(content.Source) == FileKind.Video) detail.Text = VideoTexts.GetDuration(TimeSpan.FromSeconds(content.Start));
                     break;
@@ -119,7 +122,7 @@ namespace Skmr.Editor.App.Views.Director
             sign.Text = content is not null ? "" : isAutomatic ? "+" : "Nothing";
             picture.Background = content is null ? null : Palette.Item;
             picture.BorderBrush = IsSelected ? Palette.Accent : Brushes.Transparent;
-            ToolTip.SetTip(this, problem ?? (content?.End is not null ? $"{name.Text}\n{detail.Text}" : filling is not null ? $"{name.Text} fills the gap" : content is null ? "Choose what is shown during this passage"
+            ToolTip.SetTip(this, problem ?? description ?? (filling is not null ? $"{name.Text} fills the gap" : content is null ? "Choose what is shown during this passage"
                 : isAutomatic ? $"{name.Text}, comes from the script" : name.Text));
         }
 

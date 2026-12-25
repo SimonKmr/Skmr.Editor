@@ -10,6 +10,9 @@
             return new RuleException(position, suggestion is null ? message : $"{message}, did you mean '{suggestion}'?", suggestion);
         }
 
+        /// <summary>For something that can be right, but probably is not</summary>
+        public static Problem CreateWarning(Position position, string message, string name, IEnumerable<string> known) => CreateProblem(position, message, name, known).Problem;
+
         /// <returns>null if nothing is similar</returns>
         private static string? Find(string name, IEnumerable<string> known)
         {

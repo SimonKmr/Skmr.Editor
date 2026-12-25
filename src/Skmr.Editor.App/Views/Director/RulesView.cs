@@ -75,8 +75,8 @@ namespace Skmr.Editor.App.Views.Director
             fix.Click += (_, _) => Fix();
             status.PointerPressed += (_, e) =>
             {
-                if (vm.File.Problems.Count == 0) return;
-                editor.MoveTo(GetRange(vm.File.Problems[0]).Start);
+                if (Problems.Count == 0) return;
+                editor.MoveTo(GetRange(Problems[0]).Start);
                 editor.Focus();
                 e.Handled = true;
             };
@@ -285,7 +285,7 @@ namespace Skmr.Editor.App.Views.Director
 
         private void Fix()
         {
-            if (vm.File.Problems is not [{ Suggestion: { } suggestion } problem, ..]) return;
+            if (Problems is not [{ Suggestion: { } suggestion } problem, ..]) return;
             editor.Document.EndTyping();
             editor.MoveTo(editor.Document.Replace(GetRange(problem), suggestion));
             editor.Focus();
@@ -295,9 +295,13 @@ namespace Skmr.Editor.App.Views.Director
 
         #region Results
 
+        // Errors are more important
+        private IReadOnlyList<Problem> Problems => vm.File.Problems.Count > 0 ? vm.File.Problems : vm.File.Warnings;
+
         private void UpdateStatus()
         {
-            var problems = vm.File.Problems;
+            var problems = Problems;
+            var isWarning = vm.File.Problems.Count == 0;
             fix.IsVisible = problems is [{ Suggestion: not null }, ..];
             status.Inlines!.Clear();
             if (problems.Count == 0)
@@ -313,7 +317,7 @@ namespace Skmr.Editor.App.Views.Director
                 fix.Content = suggestion;
                 message = message[..message.LastIndexOf($" '{suggestion}'", StringComparison.Ordinal)];
             }
-            status.Inlines.Add(new Run(problems.Count == 1 ? "1 error" : $"{problems.Count} errors") { Foreground = Palette.Error });
+            status.Inlines.Add(new Run((isWarning ? "warning" : "error") is var kind && problems.Count == 1 ? $"1 {kind}" : $"{problems.Count} {kind}s") { Foreground = isWarning ? Palette.Snap : Palette.Error });
             status.Inlines.Add(new Run($"   {position}  {message}") { Foreground = Palette.Text });
             status.Cursor = new Cursor(StandardCursorType.Hand);
             ToolTip.SetTip(status, string.Join("\n", problems));
