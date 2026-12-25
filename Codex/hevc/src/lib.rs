@@ -24,6 +24,7 @@ mod pps;
 mod residual;
 mod sao;
 mod scaling;
+mod simd;
 mod slice;
 mod sps;
 mod tables;

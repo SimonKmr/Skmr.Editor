@@ -184,20 +184,28 @@ impl SliceDecoder<'_> {
         }
 
         let size = 1usize << log2;
-        let coeffs = &mut self.coeffs[..size * size];
-        if block.is_lossless {
-        } else if is_skipped {
-            transform::skip(coeffs, bit_depth);
-        } else if log2 == 2 && block.is_intra && !is_chroma {
-            transform::dst(coeffs, bit_depth);
-        } else if last_x == 0 && last_y == 0 {
-            transform::dc(coeffs, bit_depth);
-        } else {
-            transform::dct(coeffs, log2, bit_depth, columns, rows);
-        }
         let stride = self.work.stride[component];
-        transform::add(&mut self.work.planes[component][y * stride + x..], stride, coeffs, size, bit_depth);
-        coeffs.fill(0);
+        let plane = &mut self.work.planes[component][y * stride + x..];
+        let is_dst = log2 == 2 && block.is_intra && !is_chroma;
+        if block.is_lossless || is_skipped || is_dst {
+            let coeffs = &mut self.coeffs[..size * size];
+            if is_skipped {
+                transform::skip(coeffs, bit_depth);
+            } else if !block.is_lossless {
+                transform::dst(coeffs, bit_depth);
+            }
+            transform::add(plane, stride, coeffs, size, bit_depth);
+            coeffs.fill(0);
+        } else if last_x == 0 && last_y == 0 {
+            transform::dc(self.coeffs[0], plane, stride, size, bit_depth);
+            self.coeffs[0] = 0;
+        } else {
+            let coeffs = transform::Coeffs { values: &self.coeffs, log2, columns, rows };
+            transform::dct(&coeffs, &mut self.middle, plane, stride, bit_depth);
+            for line in self.coeffs.chunks_exact_mut(size).take(rows) {
+                line[..columns].fill(0);
+            }
+        }
     }
 
     fn last_position(&mut self, log2: u32, is_chroma: bool) -> (u32, u32) {

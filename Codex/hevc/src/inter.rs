@@ -1,7 +1,7 @@
 //! Prediction from other pictures.
 
 use crate::ctu::SliceDecoder;
-use crate::interpolate::{self as filter, LINE};
+use crate::interpolate::{self as filter, Middle, Shape, LINE};
 use crate::picture::{Mv, Picture};
 use crate::slice::Weights;
 use crate::work::Motion;
@@ -11,13 +11,14 @@ const SOURCE: usize = (64 + 7) * (64 + 8);
 
 pub struct Buffers {
     source: [u16; SOURCE],
+    middle: Middle,
     /// Prediction from both lists with 14 bits
     parts: [[i16; 64 * LINE]; 2],
 }
 
 impl Buffers {
     pub fn new() -> Box<Self> {
-        Box::new(Buffers { source: [0; SOURCE], parts: [[0; 64 * LINE]; 2] })
+        Box::new(Buffers { source: [0; SOURCE], middle: [0; (64 + 7) * LINE], parts: [[0; 64 * LINE]; 2] })
     }
 }
 
@@ -44,8 +45,8 @@ impl SliceDecoder<'_> {
             for list in 0..2 {
                 if motion.is_used(list) {
                     let picture = &*job.references[motion.picture[list] as usize].picture;
-                    let Buffers { source, parts } = &mut *self.buffers;
-                    interpolate(picture, area, motion.mv[list], (sx, sy), source, &mut parts[count]);
+                    let Buffers { source, middle, parts } = &mut *self.buffers;
+                    interpolate(picture, area, motion.mv[list], (sx, sy), source, middle, &mut parts[count]);
                     lists[count] = list;
                     count += 1;
                 }
@@ -79,7 +80,7 @@ impl SliceDecoder<'_> {
 }
 
 /// Reads a moved block with a precision of 14 bits.
-fn interpolate(picture: &Picture, area: Area, mv: Mv, (sx, sy): (u32, u32), buffer: &mut [u16; SOURCE], out: &mut [i16; 64 * LINE]) {
+fn interpolate(picture: &Picture, area: Area, mv: Mv, (sx, sy): (u32, u32), buffer: &mut [u16; SOURCE], middle: &mut Middle, out: &mut [i16; 64 * LINE]) {
     let bit_depth = picture.sps.bit_depth;
     let is_luma = area.component == 0;
     // Chroma is always filtered in steps of 1/8
@@ -100,10 +101,11 @@ fn interpolate(picture: &Picture, area: Area, mv: Mv, (sx, sy): (u32, u32), buff
         ..area
     };
     let (source, stride) = fetch(picture, source, sy, buffer);
+    let shape = Shape { w: area.w, h: area.h, x: part_x, y: part_y, bit_depth };
     if is_luma {
-        filter::luma(source, stride, out, area.w, area.h, part_x, part_y, bit_depth);
+        filter::luma(source, stride, middle, out, shape);
     } else {
-        filter::chroma(source, stride, out, area.w, area.h, part_x, part_y, bit_depth);
+        filter::chroma(source, stride, middle, out, shape);
     }
 }
 

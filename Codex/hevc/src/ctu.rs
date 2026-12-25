@@ -8,6 +8,7 @@ use crate::scaling::Scaling;
 use crate::slice::{Header, SliceType};
 use crate::sps::Sps;
 use crate::tables::Z_ORDER;
+use crate::transform::Middle;
 use crate::work::*;
 use codex_common::{Error, Result};
 
@@ -88,7 +89,9 @@ pub struct SliceDecoder<'a> {
     /// Prediction for the current group
     qp_base: i32,
     is_qp_coded: bool,
+    /// Always 0 between the blocks
     pub coeffs: Box<[i16; 1024]>,
+    pub middle: Box<Middle>,
     pub buffers: Box<Buffers>,
 }
 
@@ -133,6 +136,7 @@ pub fn decode(job: &Job, index: usize, work: &mut Work, carry: &mut Carry) -> Re
         qp_base: 0,
         is_qp_coded: false,
         coeffs: Box::new([0; 1024]),
+        middle: Box::new([0; 1024]),
         buffers: Buffers::new(),
     };
     let end = decoder.segment(index, &fresh, carry)?;

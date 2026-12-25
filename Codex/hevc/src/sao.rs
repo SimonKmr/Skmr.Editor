@@ -1,6 +1,7 @@
 //! Sample adaptive offset, the last filter.
 
 use crate::picture::Row;
+use crate::simd::wide;
 use crate::work::*;
 
 /// The area of a CTU in one component. `end_x` and `end_y` are not part of it.
@@ -30,16 +31,8 @@ impl Work {
                 match ctb.sao[i] {
                     Sao::Off => continue,
                     Sao::Band { first, offsets } => {
-                        let mut table = [0; 32];
-                        for (k, offset) in offsets.into_iter().enumerate() {
-                            table[(first as usize + k) & 31] = offset;
-                        }
-                        let max = (1 << sps.bit_depth) - 1;
                         for line in out.chunks_exact_mut(w) {
-                            for sample in &mut line[area.x..area.end_x] {
-                                let offset = table[(*sample >> (sps.bit_depth - 5)) as usize & 31];
-                                *sample = (*sample as i16 + offset).clamp(0, max) as u16;
-                            }
+                            band_line(&mut line[area.x..area.end_x], first as i16, offsets, sps.bit_depth);
                         }
                     }
                     Sao::Edge { class, offsets } => self.sao_edge(job, address, i, area, class, offsets, out),
@@ -69,8 +62,6 @@ impl Work {
         let w = self.stride[component];
         let plane = &self.planes[component];
         let max = (1 << sps.bit_depth) - 1;
-        // Offsets for a minimum, a corner below, nothing, a corner above and a maximum
-        let table = [offsets[0], offsets[1], 0, offsets[2], offsets[3]];
         let (dx, dy): (isize, isize) = [(-1, 0), (0, -1), (-1, -1), (1, -1)][class as usize & 3];
 
         // Whether the samples of the neighbours can be used, with the position relative to the CTU
@@ -103,7 +94,7 @@ impl Work {
                     if is_free(x) {
                         let at = (base + x) as isize;
                         let sample = plane[base + x];
-                        out[line + x] = apply(sample, plane[(at + distance) as usize], plane[(at - distance) as usize], &table, max);
+                        out[line + x] = apply(sample, plane[(at + distance) as usize], plane[(at - distance) as usize], offsets, max);
                     }
                 };
                 single(start);
@@ -117,7 +108,7 @@ impl Work {
             let samples = &plane[base + start..base + end];
             let before = &plane[((base + start) as isize + distance) as usize..][..samples.len()];
             let after = &plane[((base + start) as isize - distance) as usize..][..samples.len()];
-            edge_line(&mut out[line + start..line + end], samples, before, after, &table, max);
+            edge_line(&mut out[line + start..line + end], samples, before, after, offsets, max);
         }
     }
 
@@ -143,15 +134,34 @@ impl Work {
     }
 }
 
+/// The offsets are for a minimum, a corner below, a corner above and a maximum.
 #[inline(always)]
-fn apply(sample: u16, before: u16, after: u16, table: &[i16; 5], max: i16) -> u16 {
+fn apply(sample: u16, before: u16, after: u16, offsets: [i16; 4], max: i16) -> u16 {
     let compare = |other: u16| (sample > other) as i16 - (sample < other) as i16;
-    let index = compare(before) + compare(after) + 2;
-    (sample as i16 + table[index as usize]).clamp(0, max) as u16
+    let sum = compare(before) + compare(after);
+    // Without a table, so that several samples can be calculated at once
+    let select = |value: i16, offset: i16| if sum == value { offset } else { 0 };
+    let offset = select(-2, offsets[0]) | select(-1, offsets[1]) | select(1, offsets[2]) | select(2, offsets[3]);
+    (sample as i16 + offset).clamp(0, max) as u16
 }
 
-fn edge_line(out: &mut [u16], samples: &[u16], before: &[u16], after: &[u16], table: &[i16; 5], max: i16) {
-    for (out, (&sample, (&before, &after))) in out.iter_mut().zip(samples.iter().zip(before.iter().zip(after))) {
-        *out = apply(sample, before, after, table, max);
+wide! {
+    pub fn edge_line(out: &mut [u16], samples: &[u16], before: &[u16], after: &[u16], offsets: [i16; 4], max: i16) {
+        for (out, (&sample, (&before, &after))) in out.iter_mut().zip(samples.iter().zip(before.iter().zip(after))) {
+            *out = apply(sample, before, after, offsets, max);
+        }
+    }
+}
+
+wide! {
+    /// Four of 32 ranges of the values have an offset, starting with the range `first`.
+    pub fn band_line(line: &mut [u16], first: i16, offsets: [i16; 4], bit_depth: u32) {
+        let max = (1 << bit_depth) - 1;
+        for sample in line {
+            let band = ((*sample >> (bit_depth - 5)) as i16 - first) & 31;
+            let select = |value: i16, offset: i16| if band == value { offset } else { 0 };
+            let offset = select(0, offsets[0]) | select(1, offsets[1]) | select(2, offsets[2]) | select(3, offsets[3]);
+            *sample = (*sample as i16 + offset).clamp(0, max) as u16;
+        }
     }
 }
