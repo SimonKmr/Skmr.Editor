@@ -78,7 +78,7 @@ impl MacroblockModes {
 
 /// What the macroblocks right of it and below need to know.
 #[derive(Clone)]
-struct Neighbor {
+pub struct Neighbor {
     reference: u8,
     is_split: bool,
     mv: Mv,
@@ -127,6 +127,14 @@ impl Surroundings {
         };
         self.left = side([3, 7, 11, 15]);
         self.above_left = std::mem::replace(&mut self.above[column], side([12, 13, 14, 15]));
+    }
+
+    pub fn above(&self, column: usize) -> &Neighbor {
+        &self.above[column]
+    }
+
+    pub fn set_above(&mut self, column: usize, neighbor: Neighbor) {
+        self.above[column] = neighbor;
     }
 
     /// Modes of the 4x4 blocks above and on the left of block `i`

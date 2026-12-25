@@ -11,6 +11,7 @@ mod metrics;
 mod motion_search;
 mod quantize;
 mod rate;
+mod rows;
 mod syntax;
 mod transform;
 
@@ -39,11 +40,13 @@ pub struct Settings {
     /// Largest distance between keyframes, there are more of them when the scene changes.
     pub keyframe_interval: u32,
     pub speed: Speed,
+    /// 0 for as many as the computer has. The result is always the same.
+    pub threads: usize,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { rate: Rate::Quality(40), frame_rate: 30.0, keyframe_interval: 250, speed: Speed::Good }
+        Settings { rate: Rate::Quality(40), frame_rate: 30.0, keyframe_interval: 250, speed: Speed::Good, threads: 0 }
     }
 }
 
@@ -62,6 +65,8 @@ pub(crate) struct Effort {
     luma_modes: usize,
     /// For blocks of 4x4
     block_modes: usize,
+    /// How many of last, golden and altref are used
+    references: usize,
     inter_modes: usize,
     has_split: bool,
     /// Distance in pixels with which the search for motion starts
@@ -73,9 +78,9 @@ pub(crate) struct Effort {
 impl Speed {
     fn effort(self) -> Effort {
         match self {
-            Speed::Best => Effort { chroma_modes: 4, luma_modes: 4, block_modes: 10, inter_modes: 6, has_split: true, search_step: 32, other_search_step: 32 },
-            Speed::Good => Effort { chroma_modes: 2, luma_modes: 2, block_modes: 3, inter_modes: 3, has_split: true, search_step: 16, other_search_step: 2 },
-            Speed::Fast => Effort { chroma_modes: 1, luma_modes: 1, block_modes: 1, inter_modes: 1, has_split: false, search_step: 8, other_search_step: 1 },
+            Speed::Best => Effort { chroma_modes: 4, luma_modes: 4, block_modes: 10, references: 3, inter_modes: 6, has_split: true, search_step: 32, other_search_step: 32 },
+            Speed::Good => Effort { chroma_modes: 2, luma_modes: 2, block_modes: 3, references: 3, inter_modes: 3, has_split: true, search_step: 16, other_search_step: 2 },
+            Speed::Fast => Effort { chroma_modes: 1, luma_modes: 1, block_modes: 1, references: 2, inter_modes: 1, has_split: false, search_step: 8, other_search_step: 1 },
         }
     }
 }
@@ -130,10 +135,14 @@ impl Encoder for Vp8Encoder {
             _ => Kind::Normal,
         };
         let effort = self.settings.speed.effort();
+        let threads = match self.settings.threads {
+            0 => std::thread::available_parallelism().map_or(1, |count| count.get()),
+            threads => threads,
+        };
         let mut quantizer = self.rate.quantizer(kind);
         let mut data = None;
         if kind != Kind::Key {
-            data = stream.encode(kind, quantizer, effort)?;
+            data = stream.encode(kind, quantizer, effort, threads)?;
         }
         let data = match data {
             Some(data) => {
@@ -143,10 +152,10 @@ impl Encoder for Vp8Encoder {
             None => {
                 kind = Kind::Key;
                 quantizer = self.rate.quantizer(kind);
-                let mut data = stream.encode(kind, quantizer, effort)?;
+                let mut data = stream.encode(kind, quantizer, effort, threads)?;
                 if self.rate.add(kind, quantizer, data.as_ref().map_or(0, Vec::len)) {
                     quantizer = self.rate.quantizer(kind);
-                    data = stream.encode(kind, quantizer, effort)?;
+                    data = stream.encode(kind, quantizer, effort, threads)?;
                     self.rate.add(kind, quantizer, data.as_ref().map_or(0, Vec::len));
                 }
                 data.expect("keyframes are always possible")

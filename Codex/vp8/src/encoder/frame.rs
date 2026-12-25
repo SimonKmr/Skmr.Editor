@@ -6,19 +6,17 @@ use codex_common::{Error, Frame, Result};
 
 use crate::filter::{filter_row, Strength};
 use crate::header::{FilterDeltas, FilterHeader, Probs, Quantizers, Segmentation};
-use crate::modes::{MacroblockModes, Mv, Surroundings};
+use crate::modes::{MacroblockModes, Surroundings};
 use crate::picture::{Picture, Pixels};
-use crate::reconstruct::RowAbove;
 use crate::tables::AC_QUANT;
 use crate::tokens::{Context, Factors};
 
 use super::cost::{token_costs, MvCosts};
 use super::header::{best_prob, choose_probs, write_header, HeaderSettings};
-use super::inter_search::InterSearch;
-use super::intra_search::IntraSearch;
-use super::macroblock::{Candidate, Coder, FrameSettings, Levels, Position};
+use super::macroblock::FrameSettings;
 use super::metrics::sse_plane;
 use super::quantize::Lambda;
+use super::rows::{self, Macroblock, Size};
 use super::syntax::{write_block, write_modes, Count, Counter, ModeProbs, Sink, Writer};
 use super::Effort;
 
@@ -34,12 +32,6 @@ pub enum Kind {
     /// Also becomes the golden frame
     Golden,
     Normal,
-}
-
-/// How a macroblock is stored
-struct Macroblock {
-    modes: MacroblockModes,
-    levels: Levels,
 }
 
 struct References {
@@ -98,13 +90,14 @@ impl Stream {
     }
 
     /// None if the frame would be better as keyframe because the scene changed.
-    pub fn encode(&mut self, kind: Kind, quantizer: u8, effort: Effort) -> Result<Option<Vec<u8>>> {
+    pub fn encode(&mut self, kind: Kind, quantizer: u8, effort: Effort, threads: usize) -> Result<Option<Vec<u8>>> {
         let is_keyframe = kind == Kind::Key;
-        let (mut picture, novelty) = self.decide(is_keyframe, quantizer, effort);
+        let rows::Decision { mut picture, macroblocks, novelty } = self.decide(is_keyframe, quantizer, effort, threads);
         // With a lot of noise the prediction never helps, therefore only a sudden change counts
         if !is_keyframe && self.novelty.is_some_and(|before| novelty > 0.85_f64.max(before + 0.15)) {
             return Ok(None);
         }
+        self.macroblocks = macroblocks;
         self.novelty = (!is_keyframe).then_some(novelty);
         self.choose_filter(&mut picture, is_keyframe, quantizer);
         let data = self.write(kind, quantizer)?;
@@ -124,13 +117,11 @@ impl Stream {
         Ok(Some(data))
     }
 
-    /// Chooses modes and coefficients for all macroblocks, and returns the picture before the loop filter
-    /// and how large the difference to the last frames is, from 0 to 1. That is what remains after the prediction,
-    /// compared to a prediction only from the same frame.
-    fn decide(&mut self, is_keyframe: bool, quantizer: u8, effort: Effort) -> (Picture, f64) {
+    /// Chooses modes and coefficients for all macroblocks.
+    fn decide(&self, is_keyframe: bool, quantizer: u8, effort: Effort, threads: usize) -> rows::Decision {
         let mut references: Vec<(u8, &Picture)> = Vec::new();
         if let (Some(all), false) = (&self.references, is_keyframe) {
-            for (number, picture) in [(1, &all.last), (2, &all.golden), (3, &all.altref)] {
+            for (number, picture) in [(1, &all.last), (2, &all.golden), (3, &all.altref)].into_iter().take(effort.references) {
                 let picture: &Picture = picture;
                 if !references.iter().any(|(_, other)| std::ptr::eq(*other, picture)) {
                     references.push((number, picture));
@@ -151,54 +142,7 @@ impl Stream {
             effort,
         };
 
-        let mut picture = Picture::new(self.columns, self.rows);
-        let mut surroundings = Surroundings::new(self.columns, self.rows);
-        let mut row_above = RowAbove::new(self.columns);
-        let mut contexts = vec![Context::default(); self.columns];
-        let (mut coder, mut intra, mut inter) = (Coder::new(), IntraSearch::new(), InterSearch::new());
-        let mut best = Candidate::new();
-        let mut macroblocks = Vec::with_capacity(self.columns * self.rows);
-        let (mut inter_sum, mut intra_sum) = (0, 0);
-        for row in 0..self.rows {
-            surroundings.start_row();
-            let mut left = Context::default();
-            for column in 0..self.columns {
-                let position =
-                    Position { column, row, surroundings: &surroundings, above: contexts[column], left, row_above: &row_above };
-                best.cost = u64::MAX;
-                let mut with_blocks = true;
-                let mut with_intra = true;
-                if !frame.references.is_empty() {
-                    let before = self.vectors_before(column, row);
-                    let estimate = inter.search(&frame, &position, &mut coder, &mut best, &before);
-                    let intra_estimate = intra.estimate(&frame, &position, &picture);
-                    inter_sum += estimate.min(intra_estimate);
-                    intra_sum += intra_estimate;
-                    with_intra = !best.modes.is_skipped || intra_estimate < estimate;
-                    with_blocks = intra_estimate < estimate * 2;
-                }
-                if with_intra {
-                    intra.search(&frame, &position, &mut coder, &mut picture, &mut best, with_blocks);
-                }
-
-                let has_y2 = best.modes.has_y2();
-                best.levels.update_contexts(&mut contexts[column], &mut left, has_y2);
-                store(&best.picture, &mut picture, column, row);
-                surroundings.remember(column, &best.modes);
-                macroblocks.push(Macroblock { modes: best.modes.clone(), levels: best.levels.clone() });
-            }
-            row_above.save(&picture, row);
-        }
-        self.macroblocks = macroblocks;
-        (picture, inter_sum as f64 / intra_sum.max(1) as f64)
-    }
-
-    /// Vectors of the last frame at the same place, and right and below where the current frame has none yet
-    fn vectors_before(&self, column: usize, row: usize) -> [Mv; 3] {
-        [(0, 0), (1, 0), (0, 1)].map(|(x, y)| {
-            let (column, row) = ((column + x).min(self.columns - 1), (row + y).min(self.rows - 1));
-            self.macroblocks.get(row * self.columns + column).map_or(Mv::ZERO, |macroblock| macroblock.modes.mvs[0])
-        })
+        rows::decide(&frame, &Size { columns: self.columns, rows: self.rows }, &self.macroblocks, threads)
     }
 
     /// Applies the loop filter with the level that comes closest to the source.
@@ -349,15 +293,6 @@ impl Stream {
                     write(16 + i, 2, &mut above.0[plane + i % 2], &mut left.0[plane + i / 2 % 2]);
                 }
             }
-        }
-    }
-}
-
-/// Copies a macroblock into the picture.
-fn store(from: &Picture, to: &mut Picture, column: usize, row: usize) {
-    for (from, to) in from.planes.iter().zip(to.macroblock(column, row)) {
-        for (from, to) in from.data.chunks_exact(from.width).zip(to.data.chunks_mut(to.stride)) {
-            to[..from.len()].copy_from_slice(from);
         }
     }
 }

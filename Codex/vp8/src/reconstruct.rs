@@ -21,6 +21,20 @@ impl RowAbove {
         RowAbove([16, 8, 8].map(|size| vec![ABOVE; columns * size + 5]))
     }
 
+    /// Has to be called before `set` in all rows except the first one.
+    pub fn start_row(&mut self) {
+        self.0.iter_mut().for_each(|above| above[0] = LEFT);
+    }
+
+    /// Sets the pixels above one macroblock. All of them have to be set from left to right.
+    pub fn set(&mut self, column: usize, y: &[u8; 16], uv: &[[u8; 8]; 2]) {
+        for (above, pixels) in self.0.iter_mut().zip([&y[..], &uv[0], &uv[1]]) {
+            let size = pixels.len();
+            above[column * size + 1..][..size].copy_from_slice(pixels);
+            above[(column + 1) * size + 1..][..4].fill(pixels[size - 1]);
+        }
+    }
+
     /// Before the loop filter of the row
     pub fn save(&mut self, picture: &Picture, row: usize) {
         for ((above, plane), size) in self.0.iter_mut().zip(&picture.planes).zip([16, 8, 8]) {
@@ -69,13 +83,14 @@ pub fn inter_macroblock(
 }
 
 fn intra_plane<const N: usize>(mode: u8, plane: &mut Pixels, above: &[u8], column: usize, row: usize) {
-    let edges = edges::<N>(plane, above, column, row);
+    let edges = edges::<N>(plane, above, column, row, row > 0);
     let target = plane.from(column * N, row * N);
     intra::predict(mode, &edges, target.data, target.stride);
 }
 
-pub fn edges<const N: usize>(plane: &Pixels, above: &[u8], column: usize, row: usize) -> Edges<N> {
-    let mut edges = Edges { above: [0; N], left: [LEFT; N], corner: above[column * N], has_above: row > 0, has_left: column > 0 };
+/// `row` is only the position in `plane`, which can also be a part of the picture.
+pub fn edges<const N: usize>(plane: &Pixels, above: &[u8], column: usize, row: usize, has_above: bool) -> Edges<N> {
+    let mut edges = Edges { above: [0; N], left: [LEFT; N], corner: above[column * N], has_above, has_left: column > 0 };
     edges.above.copy_from_slice(&above[column * N + 1..][..N]);
     if column > 0 {
         let start = row * N * plane.width + column * N;

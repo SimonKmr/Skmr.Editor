@@ -41,7 +41,7 @@ impl IntraSearch {
 
     /// All 16x16 modes with their rough costs, the best one first
     fn rank_luma(&self, frame: &FrameSettings, position: &Position, picture: &Picture) -> [(u64, u8); 4] {
-        let edges = edges::<16>(&picture.planes[0], &position.row_above.0[0], position.column, position.row);
+        let edges = edges::<16>(&picture.planes[0], &position.row_above.0[0], position.column, 0, position.row > 0);
         let (source, stride) = from(&frame.source.planes[0], position.column * 16, position.row * 16);
         let mut pixels = [0; 256];
         let mut ranking = [DC, VERTICAL, HORIZONTAL, TRUE_MOTION].map(|mode| {
@@ -52,7 +52,7 @@ impl IntraSearch {
         ranking
     }
 
-    /// Replaces `result` if there is a cheaper intra mode. `picture` contains the macroblocks before,
+    /// Replaces `result` if there is a cheaper intra mode. `picture` contains the row of macroblocks,
     /// the brightness of the current one is overwritten.
     pub fn search(
         &mut self,
@@ -70,7 +70,7 @@ impl IntraSearch {
         let mut chroma_cost = u64::MAX;
         for mode in rank_chroma(frame, position, picture).into_iter().take(frame.effort.chroma_modes) {
             for plane in [1, 2] {
-                let edges = edges::<8>(&picture.planes[plane], &position.row_above.0[plane], position.column, position.row);
+                let edges = edges::<8>(&picture.planes[plane], &position.row_above.0[plane], position.column, 0, position.row > 0);
                 predict(mode, &edges, &mut trial.picture.planes[plane].data, 8);
             }
             let part = coder.chroma(frame, position, trial);
@@ -90,7 +90,7 @@ impl IntraSearch {
 
         let ranking = self.rank_luma(frame, position, picture);
         let IntraSearch { trial, best } = self;
-        let edges = edges::<16>(&picture.planes[0], &position.row_above.0[0], position.column, position.row);
+        let edges = edges::<16>(&picture.planes[0], &position.row_above.0[0], position.column, 0, position.row > 0);
         let mut luma = Part::default();
         let mut luma_cost = u64::MAX;
         for (_, mode) in ranking.into_iter().take(frame.effort.luma_modes) {
@@ -140,7 +140,7 @@ fn chroma_mode_bits(frame: &FrameSettings, mode: u8) -> u32 {
 fn rank_chroma(frame: &FrameSettings, position: &Position, picture: &Picture) -> [u8; 4] {
     let mut costs = [DC, VERTICAL, HORIZONTAL, TRUE_MOTION].map(|mode| (0, mode));
     for plane in [1, 2] {
-        let edges = edges::<8>(&picture.planes[plane], &position.row_above.0[plane], position.column, position.row);
+        let edges = edges::<8>(&picture.planes[plane], &position.row_above.0[plane], position.column, 0, position.row > 0);
         let (source, stride) = from(&frame.source.planes[plane], position.column * 8, position.row * 8);
         let mut pixels = [0; 64];
         for (cost, mode) in &mut costs {
@@ -166,7 +166,7 @@ fn blocks(frame: &FrameSettings, position: &Position, picture: &mut Picture, tri
     trial.levels.ends[24] = 0;
     for i in 0..16 {
         let source = &source[i / 4 * 4 * stride + i % 4 * 4..];
-        let edge = block_edge(plane, &position.row_above.0[0], position.column, position.row, i);
+        let edge = block_edge(plane, &position.row_above.0[0], position.column, 0, i);
         let mode_costs = if is_keyframe {
             let (above, left) = position.surroundings.b_modes(position.column, &trial.modes, i);
             &B_MODE_COSTS.1[above as usize][left as usize]
@@ -208,12 +208,12 @@ fn blocks(frame: &FrameSettings, position: &Position, picture: &mut Picture, tri
         if frame.lambda.cost(part.error, part.bits) >= limit {
             return None;
         }
-        let target = plane.from(position.column * 16 + i % 4 * 4, position.row * 16 + i / 4 * 4);
+        let target = plane.from(position.column * 16 + i % 4 * 4, i / 4 * 4);
         for (row, pixels) in target.data.chunks_mut(target.stride).zip(best.1.chunks_exact(4)) {
             row[..4].copy_from_slice(pixels);
         }
     }
-    let (pixels, stride) = from(plane, position.column * 16, position.row * 16);
+    let (pixels, stride) = from(plane, position.column * 16, 0);
     for (row, pixels) in trial.picture.planes[0].data.chunks_exact_mut(16).zip(pixels.chunks(stride)) {
         row.copy_from_slice(&pixels[..16]);
     }
