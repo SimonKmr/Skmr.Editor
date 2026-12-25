@@ -6,22 +6,20 @@ using Avalonia.Media;
 using Skmr.Editor.MotionGraphics.UI.ViewModels;
 using Skmr.Editor.MotionGraphics.UI.Views.Files;
 using Skmr.Editor.UI.Components;
-using Skmr.Editor.UI.Components.Controls;
-using Skmr.Editor.UI.Components.Explorer;
 using Skmr.Editor.UI.Components.Timeline;
 using System;
 using System.IO;
 
 namespace Skmr.Editor.MotionGraphics.UI.Views.Director
 {
-    /// <summary>The material to the left, the plan in the middle and the settings to the right. Below them is an example of the video, and the source of its selected clip.</summary>
-    internal class DirectorControl : UserControl
+    /// <summary>An example of the video that the plan creates, and below it the source of its selected clip</summary>
+    internal class ExampleControl : UserControl
     {
         private const double HeaderWidth = 160;
 
         private readonly DirectorViewModel vm;
 
-        public DirectorControl(MainViewModel main)
+        public ExampleControl(MainViewModel main)
         {
             vm = main.Director;
             var analysis = new AnalysisTimeline(main);
@@ -47,33 +45,15 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Director
             Focusable = false;
             Content = new Grid
             {
-                RowDefinitions = new RowDefinitions("1.08*,4,*"),
+                RowDefinitions = new RowDefinitions("30,1.2*,30,*"),
                 Children =
                 {
-                    new Grid
-                    {
-                        ColumnDefinitions = new ColumnDefinitions("300,1,*,1,290"),
-                        Children =
-                        {
-                            new ExplorerView(new DirectorExplorer(main), ExplorerLayout.Rows).Col(0),
-                            new PlanView(main).Col(2),
-                            new DirectorSettings(main).Col(4),
-                        },
-                    }.Row(0),
-                    new GridSplitter { Background = Palette.Border, ResizeDirection = GridResizeDirection.Rows, Focusable = false }.Row(1),
-                    new Grid
-                    {
-                        RowDefinitions = new RowDefinitions("30,1.2*,30,*"),
-                        Children =
-                        {
-                            CreateBar("Video", videoDetails, play).Row(0),
-                            video.Row(1),
-                            CreateBar("Analysis", sourceDetails, analyze).Row(2),
-                            new Border { Background = Palette.Background, Child = hint }.Row(3),
-                            source.Row(3),
-                            new SourceBand(vm, analysis, video, source, HeaderWidth).Row(0).RowSpan(4),
-                        },
-                    }.Row(2),
+                    CreateBar("Video", videoDetails, play).Row(0),
+                    video.Row(1),
+                    CreateBar("Analysis", sourceDetails, analyze).Row(2),
+                    new Border { Background = Palette.Background, Child = hint }.Row(3),
+                    source.Row(3),
+                    new SourceBand(vm, analysis, video, source, HeaderWidth).Row(0).RowSpan(4),
                 },
             };
 
@@ -125,16 +105,25 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Director
                 Key.Right or Key.PageDown => () => vm.Playback.GoTo(vm.Playback.CurrentFrame + step),
                 Key.Home => () => vm.Playback.GoTo(0),
                 Key.End => () => vm.Playback.GoTo(vm.Example.Project.Length - 1),
+                _ => GetPlanCommand(vm, key),
+            };
+        }
+
+        /// <summary>The plan and the example show the same selected passage.</summary>
+        public static Action? GetPlanCommand(DirectorViewModel vm, Key key)
+        {
+            return key switch
+            {
                 Key.Up => () => SelectNext(-1),
                 Key.Down => () => SelectNext(1),
                 _ => null,
             };
-        }
 
-        private void SelectNext(int offset)
-        {
-            var index = (vm.SelectedPassage?.Number ?? 0) - 1 + offset;
-            if (index >= 0 && index < vm.Passages.Count) vm.Select(vm.Passages[index], vm.SelectedColumn);
+            void SelectNext(int offset)
+            {
+                var index = (vm.SelectedPassage?.Number ?? 0) - 1 + offset;
+                if (index >= 0 && index < vm.Passages.Count) vm.Select(vm.Passages[index], vm.SelectedColumn);
+            }
         }
     }
 }

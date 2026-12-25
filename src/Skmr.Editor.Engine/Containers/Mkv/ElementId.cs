@@ -26,6 +26,8 @@
         Duration = 0x4489,
         MuxingApp = 0x4D80,
         WritingApp = 0x5741,
+        DateUtc = 0x4461,
+        Title = 0x7BA9,
 
         Tracks = 0x1654AE6B,
         TrackEntry = 0xAE,
@@ -42,6 +44,9 @@
         SeekPreRoll = 0x56BB,
         Video = 0xE0,
         PixelWidth = 0xB0,
+        Colour = 0x55B0,
+        MatrixCoefficients = 0x55B1,
+        TransferCharacteristics = 0x55BA,
         PixelHeight = 0xBA,
         Audio = 0xE1,
         SamplingFrequency = 0xB5,
@@ -70,6 +75,15 @@
 
         Chapters = 0x1043A770,
         Tags = 0x1254C367,
+        Tag = 0x7373,
+        Targets = 0x63C0,
+        TagTrackUid = 0x63C5,
+        TagEditionUid = 0x63C9,
+        TagChapterUid = 0x63C4,
+        TagAttachmentUid = 0x63C6,
+        SimpleTag = 0x67C8,
+        TagName = 0x45A3,
+        TagString = 0x4487,
         Attachments = 0x1941A469,
     }
 }

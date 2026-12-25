@@ -27,7 +27,7 @@ namespace Skmr.Editor.Engine.Containers.Mp4
         }
 
         // Skips everything else, especially the media data
-        private static byte[] ReadMovie(Stream stream)
+        public static byte[] ReadMovie(Stream stream)
         {
             var header = new byte[16];
             while (stream.Position + 8 <= stream.Length)
@@ -62,6 +62,17 @@ namespace Skmr.Editor.Engine.Containers.Mp4
         private static List<Range> FindAll(ReadOnlySpan<byte> parent, string type)
         {
             var result = new List<Range>();
+            foreach (var atom in GetAtoms(parent))
+            {
+                if (atom.Type == type) result.Add(atom.Content);
+            }
+            return result;
+        }
+
+        /// <returns>All atoms in this one, the content is without their headers</returns>
+        public static List<(string Type, Range Content)> GetAtoms(ReadOnlySpan<byte> parent)
+        {
+            var result = new List<(string, Range)>();
             for (int position = 0; position + 8 <= parent.Length;)
             {
                 long size = BinaryPrimitives.ReadUInt32BigEndian(parent[position..]);
@@ -69,13 +80,13 @@ namespace Skmr.Editor.Engine.Containers.Mp4
                 if (size < 8 || size > parent.Length - position) break;
 
                 var end = position + (int)size;
-                if (Encoding.ASCII.GetString(parent.Slice(position + 4, 4)) == type) result.Add((position + 8)..end);
+                result.Add((Encoding.Latin1.GetString(parent.Slice(position + 4, 4)), (position + 8)..end));
                 position = end;
             }
             return result;
         }
 
-        private static ReadOnlySpan<byte> Find(ReadOnlySpan<byte> parent, params string[] path)
+        public static ReadOnlySpan<byte> Find(ReadOnlySpan<byte> parent, params string[] path)
         {
             foreach (var type in path)
             {
@@ -98,17 +109,52 @@ namespace Skmr.Editor.Engine.Containers.Mp4
 
             var result = new Mp4SourceTrack
             {
+                Rotation = ReadRotation(Find(track, "tkhd")),
+                Duration = ReadDuration(header, timeScale),
                 Handler = Encoding.ASCII.GetString(Find(media, "hdlr").Slice(8, 4)),
-                Frames = ReadFrames(table, timeScale, ReadOffset(Find(track, "edts", "elst"), timeScale, movieTimeScale)),
             };
             ReadSampleEntry(Find(table, "stsd"), result);
+            var offset = ReadOffset(Find(track, "edts", "elst"), timeScale, movieTimeScale);
+            result.Frames = (result.IsAudio ? ReadUncompressedFrames(result.SampleEntry, table, timeScale, offset) : null) ?? ReadFrames(table, timeScale, offset);
+            // Rates above 65535 Hz do not fit into the entry
+            if (result.IsAudio && result.SamplingFrequency == 0) result.SamplingFrequency = timeScale;
             return result;
+        }
+
+        /// <summary>Phones store the pictures as the sensor delivers them, and how the phone was held in a matrix.</summary>
+        private static int ReadRotation(ReadOnlySpan<byte> header)
+        {
+            if (header.IsEmpty) return 0;
+            var matrix = header[0] == 1 ? 52 : 40;
+            if (header.Length < matrix + 20) return 0;
+
+            // Where the right side of the picture points to
+            var x = BinaryPrimitives.ReadInt32BigEndian(header[matrix..]);
+            var y = BinaryPrimitives.ReadInt32BigEndian(header[(matrix + 4)..]);
+            var isMirrored = x < 0 && BinaryPrimitives.ReadInt32BigEndian(header[(matrix + 16)..]) > 0;
+            return (x, y) switch
+            {
+                (0, > 0) => 90,
+                ( < 0, 0) when !isMirrored => 180,
+                (0, < 0) => 270,
+                _ => 0,
+            };
         }
 
         // mvhd and mdhd have the same structure
         private static uint ReadTimeScale(ReadOnlySpan<byte> header)
         {
             return BinaryPrimitives.ReadUInt32BigEndian(header[(header[0] == 1 ? 20 : 12)..]);
+        }
+
+        private static TimeSpan ReadDuration(ReadOnlySpan<byte> header, uint timeScale)
+        {
+            var isLarge = header[0] == 1;
+            if (header.Length < (isLarge ? 32 : 20)) return TimeSpan.Zero;
+            var duration = isLarge ? BinaryPrimitives.ReadUInt64BigEndian(header[24..]) : BinaryPrimitives.ReadUInt32BigEndian(header[16..]);
+            // All bits are set if it is not known
+            return duration == (isLarge ? ulong.MaxValue : uint.MaxValue) || duration / timeScale > (ulong)TimeSpan.MaxValue.TotalSeconds - 1
+                ? TimeSpan.Zero : TimeSpan.FromSeconds(duration / (double)timeScale);
         }
 
         /// <summary>Reads how much later the track starts, usually negative to skip the beginning.</summary>
@@ -142,33 +188,87 @@ namespace Skmr.Editor.Engine.Containers.Mp4
             var entry = descriptions[descriptionHeader..];
             track.SampleEntry = Encoding.ASCII.GetString(entry.Slice(4, 4));
 
-            if (track.IsAudio) track.Configuration = ReadAudioConfiguration(entry);
+            if (track.IsAudio)
+            {
+                (track.ObjectType, track.Configuration) = ReadAudioConfiguration(entry);
+                ReadSoundFormat(entry, track);
+            }
             if (!track.IsVideo || entry.Length < atomHeader + videoFields) return;
-            track.Configuration = Find(entry[(atomHeader + videoFields)..], "avcC").ToArray();
+            track.Width = BinaryPrimitives.ReadUInt16BigEndian(entry[32..]);
+            track.Height = BinaryPrimitives.ReadUInt16BigEndian(entry[34..]);
+            var children = entry[(atomHeader + videoFields)..];
+            var configuration = Find(children, "avcC");
+            track.Configuration = (configuration.IsEmpty ? Find(children, "hvcC") : configuration).ToArray();
+            track.Color = ReadColor(children);
+            track.DolbyVision = ReadDolbyVision(children);
+            var descriptors = Find(children, "esds");
+            if (descriptors.Length >= 4) track.ObjectType = ReadDecoderConfiguration(descriptors[4..]).ObjectType;
         }
 
-        private static byte[] ReadAudioConfiguration(ReadOnlySpan<byte> entry)
+        private static void ReadSoundFormat(ReadOnlySpan<byte> entry, Mp4SourceTrack track)
+        {
+            if (entry.Length < 36) return;
+            var version = BinaryPrimitives.ReadUInt16BigEndian(entry[16..]);
+            if (version == 2)
+            {
+                if (entry.Length < 52) return;
+                track.SamplingFrequency = BinaryPrimitives.ReadDoubleBigEndian(entry[40..]);
+                track.Channels = BinaryPrimitives.ReadInt32BigEndian(entry[48..]);
+                if (entry.Length >= 60) track.BitsPerSample = BinaryPrimitives.ReadInt32BigEndian(entry[56..]);
+                return;
+            }
+            track.SamplingFrequency = BinaryPrimitives.ReadUInt32BigEndian(entry[32..]) / 65536.0;
+            track.Channels = BinaryPrimitives.ReadUInt16BigEndian(entry[24..]);
+            track.BitsPerSample = BinaryPrimitives.ReadUInt16BigEndian(entry[26..]);
+        }
+
+        // Version, profile with 7 bits, level and flags, and to which other format the video is compatible
+        private static string? ReadDolbyVision(ReadOnlySpan<byte> children)
+        {
+            var configuration = Find(children, "dvcC");
+            if (configuration.IsEmpty) configuration = Find(children, "dvvC");
+            if (configuration.Length < 5) return null;
+            var (profile, compatibility) = (configuration[2] >> 1, configuration[4] >> 4);
+            return compatibility == 0 ? $"{profile}" : $"{profile}.{compatibility}";
+        }
+
+        private static VideoColor ReadColor(ReadOnlySpan<byte> children)
+        {
+            // Type, primaries, transfer and matrix. Other types contain a profile.
+            var color = Find(children, "colr");
+            if (color.Length >= 10 && Encoding.ASCII.GetString(color[..4]) is "nclx" or "nclc")
+            {
+                return new VideoColor(BinaryPrimitives.ReadUInt16BigEndian(color[6..]), BinaryPrimitives.ReadUInt16BigEndian(color[8..]));
+            }
+
+            // Version, profile, level, bits, primaries, transfer and matrix
+            var vp9 = Find(children, "vpcC");
+            return vp9.Length >= 10 ? new VideoColor(vp9[8], vp9[9]) : new VideoColor();
+        }
+
+        private static (int ObjectType, byte[] Configuration) ReadAudioConfiguration(ReadOnlySpan<byte> entry)
         {
             const int atomHeader = 8, versionOffset = 16, audioFields = 28;
-            if (entry.Length < atomHeader + audioFields) return [];
+            if (entry.Length < atomHeader + audioFields) return (0, []);
 
             // QuickTime adds fields and can store the configuration one level deeper
             var version = BinaryPrimitives.ReadUInt16BigEndian(entry[versionOffset..]);
             var fields = audioFields + (version == 1 ? 16 : version == 2 ? 36 : 0);
-            if (entry.Length < atomHeader + fields) return [];
+            if (entry.Length < atomHeader + fields) return (0, []);
 
             var children = entry[(atomHeader + fields)..];
             var descriptors = Find(children, "esds");
             if (descriptors.IsEmpty) descriptors = Find(children, "wave", "esds");
-            return descriptors.Length < 4 ? [] : ReadDecoderConfiguration(descriptors[4..]);
+            return descriptors.Length < 4 ? (0, []) : ReadDecoderConfiguration(descriptors[4..]);
         }
 
         // ISO/IEC 14496-1, each descriptor consists of a tag, its size and the content
-        private static byte[] ReadDecoderConfiguration(ReadOnlySpan<byte> data)
+        private static (int ObjectType, byte[] Configuration) ReadDecoderConfiguration(ReadOnlySpan<byte> data)
         {
             const int elementaryStream = 3, decoderConfig = 4, decoderSpecificInfo = 5;
             const byte mpeg4Audio = 0x40, mpeg2LowComplexity = 0x67;
 
+            var objectType = 0;
             while (data.Length >= 2)
             {
                 var tag = data[0];
@@ -181,7 +281,7 @@ namespace Skmr.Editor.Engine.Containers.Mp4
                 } while ((value & 0x80) != 0 && position < data.Length && position < 5);
 
                 data = data[position..];
-                if (size > data.Length) return [];
+                if (size > data.Length) return (objectType, []);
 
                 switch (tag)
                 {
@@ -194,17 +294,53 @@ namespace Skmr.Editor.Engine.Containers.Mp4
                         data = data[skip..];
                         break;
                     case decoderConfig:
-                        if (data[0] is not (mpeg4Audio or mpeg2LowComplexity)) return []; // for example MP3
+                        if (data.Length < 13) return (objectType, []);
+                        objectType = data[0];
+                        if (objectType is not (mpeg4Audio or mpeg2LowComplexity)) return (objectType, []); // for example MP3
                         data = data[13..];
                         break;
                     case decoderSpecificInfo:
-                        return data[..size].ToArray();
+                        return (objectType, data[..size].ToArray());
                     default:
                         data = data[size..];
                         break;
                 }
             }
-            return [];
+            return (objectType, []);
+        }
+
+        /// <summary>
+        /// Every sample of uncompressed sound is a frame of its own, which would be hundreds of millions in long recordings.
+        /// The ones that are stored together become a single frame.
+        /// </summary>
+        /// <returns>null for all other codecs, and if the frames are not equal</returns>
+        private static Mp4Frame[]? ReadUncompressedFrames(string codec, ReadOnlySpan<byte> table, uint timeScale, TimeSpan offset)
+        {
+            if (codec is not ("sowt" or "twos" or "lpcm" or "ipcm" or "fpcm" or "in24" or "in32" or "fl32" or "fl64" or "raw " or "ulaw" or "alaw")) return null;
+
+            var sizes = Find(table, "stsz");
+            var durations = ReadTable(Find(table, "stts"), 2);
+            if (sizes.Length < 12 || durations.Length != 2 || !Find(table, "ctts").IsEmpty) return null;
+            var (size, count) = (BinaryPrimitives.ReadInt32BigEndian(sizes[4..]), (long)BinaryPrimitives.ReadUInt32BigEndian(sizes[8..]));
+            if (size <= 0) return null;
+
+            var chunks = ReadChunks(table);
+            var groups = ReadTable(Find(table, "stsc"), 3); // first chunk, frames per chunk, description
+            var result = new List<Mp4Frame>(chunks.Length);
+            long sample = 0;
+            for (int i = 0; i < groups.Length; i += 3)
+            {
+                var end = i + 3 < groups.Length ? groups[i + 3] - 1L : chunks.Length;
+                for (long chunk = groups[i] - 1L; chunk >= 0 && chunk < Math.Min(end, chunks.Length) && sample < count; chunk++)
+                {
+                    var length = Math.Min(groups[i + 1], count - sample);
+                    if (length == 0 || length * size > int.MaxValue) return null;
+                    var time = TimeSpan.FromTicks((long)((Int128)sample * durations[1] * TimeSpan.TicksPerSecond / timeScale));
+                    result.Add(new Mp4Frame(offset + time, true, chunks[chunk], (int)(length * size)));
+                    sample += length;
+                }
+            }
+            return sample < count ? throw new InvalidDataException("The index of the MP4 file is incomplete") : result.ToArray();
         }
 
         private static Mp4Frame[] ReadFrames(ReadOnlySpan<byte> table, uint timeScale, TimeSpan offset)

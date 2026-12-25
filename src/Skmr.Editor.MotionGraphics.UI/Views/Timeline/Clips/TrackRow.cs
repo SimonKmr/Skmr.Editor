@@ -34,6 +34,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
         private readonly DockPanel header;
         private readonly TextBlock name;
         private readonly Button visibility;
+        private readonly Button ripple;
 
         public VideoTrack Track { get; }
         public double Height => GetHeight(Track);
@@ -53,7 +54,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
                 VerticalAlignment = VerticalAlignment.Center,
                 TextTrimming = TextTrimming.CharacterEllipsis,
             };
-            header = new DockPanel { Background = Brushes.Transparent, Children = { visibility, name } };
+            ripple = Palette.CreateButton("", "Whether the clips of this track follow with Ripple. Sounds always follow their pictures while they are in a group", () => vm.Clips.ToggleRippling(track), ClipTimelineControl.RippleIcon);
+            ripple.Margin = new(3, 0);
+            DockPanel.SetDock(ripple, Dock.Right);
+            header = new DockPanel { Background = Brushes.Transparent, Children = { visibility, ripple, name } };
             header.PointerPressed += (_, e) =>
             {
                 if (e.ClickCount == 2 && e.GetCurrentPoint(header).Properties.IsLeftButtonPressed) Rename();
@@ -112,6 +116,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
             name.Text = Track.Name;
             name.Foreground = Track.IsVisible ? Palette.Text : Palette.DimText;
             visibility.Foreground = Track.IsVisible ? Palette.Text : Palette.Border;
+            ripple.IsVisible = vm.Clips.IsRippling;
+            ripple.Foreground = Track.IsRippling ? Palette.Accent : Palette.Text;
+            // The color is a different one below the mouse
+            ((Control)ripple.Content!).Opacity = Track.IsRippling ? 1 : 0.3;
         }
 
         #region Drawing
@@ -134,7 +142,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
                     DrawSingleFades(context, clip, bar, scale, previous is not null, i + 1 < clips.Length && ClipTrack.IsOverlapping(clip, clips[i + 1]));
                 }
                 if (previous is not null) DrawFade(context, bar.WithWidth(GetBar(previous, area, scale).Right - bar.Left), clip.Fade);
-                if (isVisible && isSelected) DrawHandles(context, clip, bar, scale);
+                if (isVisible && isSelected && vm.Clips.Tool == ClipTool.Edit) DrawHandles(context, clip, bar, scale);
             }
         }
 
@@ -355,11 +363,13 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
             return result;
         }
 
-        public StandardCursorType? GetCursor(TimelinePointer pointer) => FindHandle(pointer) is not null ? StandardCursorType.Hand : Find(pointer)?.Part is LayerPart.Start or LayerPart.End ? StandardCursorType.SizeWestEast : null;
+        public StandardCursorType? GetCursor(TimelinePointer pointer) => vm.Clips.Tool == ClipTool.Select ? null : FindHandle(pointer) is not null ? StandardCursorType.Hand : Find(pointer)?.Part is LayerPart.Start or LayerPart.End ? StandardCursorType.SizeWestEast : null;
 
         public ITimelineDrag? Press(TimelinePointer pointer)
         {
             const KeyModifiers adding = KeyModifiers.Control | KeyModifiers.Meta;
+            // The timeline selects, but a motion graphic can still be opened
+            if (vm.Clips.Tool == ClipTool.Select && (pointer.ClickCount != 2 || pointer.IsAdding || Find(pointer)?.Clip.Element is not Graphic)) return null;
             if (FindHandle(pointer) is var (faded, isStart) && (pointer.Modifiers & adding) == 0 && (pointer.ClickCount != 2 || faded.Element is not Graphic))
             {
                 vm.Clips.Select(faded);

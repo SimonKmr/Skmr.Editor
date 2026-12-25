@@ -29,7 +29,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
         public FileKind Kind => FileKind.Video;
         Control IFilePage.Content => this;
 
-        public VideoPage(FilesViewModel files, VideosViewModel vm)
+        public VideoPage(FilesViewModel files, VideosViewModel vm, FileDetailsViewModel details)
         {
             this.vm = vm;
 
@@ -60,14 +60,23 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
                 IsHitTestVisible = false,
             };
 
-            var header = new FileHeader(files, state, gameName, game, analyze, analyzeAll);
+            var header = new FileHeader(files, details, state, gameName, game, analyze, analyzeAll);
             var content = new Grid
             {
                 RowDefinitions = new RowDefinitions("Auto,1,*,4,300"),
                 Children =
                 {
                     header.Row(0),
-                    new Panel { Background = Palette.Track, Children = { new Border { Child = image, Margin = new(8) }, error } }.Row(2),
+                    new Grid
+                    {
+                        ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+                        Children =
+                        {
+                            new Panel { Background = Palette.Track, Children = { new Border { Child = image, Margin = new(8) }, error } }.Col(0),
+                            // Not next to the timeline, which needs the complete width
+                            new DetailsView(details, isBelow: false).Col(1),
+                        },
+                    }.Row(2),
                     new GridSplitter { Background = Palette.Border, ResizeDirection = GridResizeDirection.Rows, Focusable = false }.Row(3),
                     new Panel { Children = { new TimelineView(new VideoTimeline(vm), 280), noTracks } }.Row(4),
                 },

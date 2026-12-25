@@ -19,7 +19,7 @@ mod quantize;
 mod rate;
 mod scene;
 mod search;
-mod sink;
+pub mod sink;
 mod syntax;
 #[cfg(test)]
 mod tests;
@@ -28,6 +28,8 @@ mod write;
 
 use crate::frame::Picture;
 use crate::header::Format;
+#[cfg(test)]
+pub use boolwriter::BoolWriter;
 use codex_common::{Chroma, Encoder, Error, Frame, Packet, Result};
 use group::Groups;
 

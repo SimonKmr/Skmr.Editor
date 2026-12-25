@@ -56,7 +56,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             edit.VerticalContentAlignment = VerticalAlignment.Center;
             edit.Margin = new(12);
             DockPanel.SetDock(edit, Dock.Bottom);
-            Content = new DockPanel { Children = { edit, new ScrollViewer { Content = panel } } };
+            Content = new DockPanel { Children = { edit, new ScrollViewer { Content = LimitWidth(panel) } } };
 
             vm.Document.Changed += change =>
             {
@@ -68,6 +68,13 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             };
             Rebuild();
         }
+
+        /// <summary>In wide panels the values stay close to their names.</summary>
+        public static Grid LimitWidth(Control content) => new()
+        {
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star) { MaxWidth = 436 } },
+            Children = { content },
+        };
 
         private void AddFade(Layer clip, bool isStart)
         {
@@ -153,7 +160,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             };
             duration.Completed += x =>
             {
-                vm.Clips.Trim(clip, end: clip.Start + Math.Max(1, x));
+                var end = clip.Start + Math.Max(1, x);
+                if (vm.Clips.IsRippling && vm.Clips.CreateRippleTrim(clip, isStart: false) is RippleTrim ripple) vm.Clips.Trim(ripple, end);
+                else vm.Clips.Trim(clip, end: end);
                 vm.Clips.CompleteEdit();
             };
             ToolTip.SetTip(start, "Hours, minutes, seconds and frames");

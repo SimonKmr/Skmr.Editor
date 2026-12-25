@@ -106,7 +106,9 @@ impl Vp9Decoder {
 
         let index = self.reset_contexts(&h);
         let mut probs = self.contexts[index].clone();
-        let (tx_mode, reference_mode) = read_compressed_header(&mut BoolReader::new(compressed)?, &h, &mut probs);
+        let mut reader = BoolReader::new(compressed)?;
+        let (tx_mode, reference_mode) = read_compressed_header(&mut reader, &h, &mut probs);
+        reader.check_end()?;
         let segmentation = &self.persistent.segmentation;
         let frame = FrameContext {
             header: &h,

@@ -49,6 +49,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         /// <summary>Of the current composition, the first one is in front</summary>
         public List<Layer> Layers => Current.Layers;
 
+        /// <summary>The file with the arrangement of the panels, null for the default one. Several projects can use the same.</summary>
+        public string? Layout { get; set; }
+
         /// <summary>What is said in the video, as Markdown</summary>
         public string Script { get; set; } = "";
 
@@ -207,6 +210,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
             var json = CreateJson();
             if (ScriptPath is not null) json["scriptPath"] = ScriptPath;
             if (scriptHash is not null) json["scriptHash"] = scriptHash;
+            if (Layout is not null) json["layout"] = Layout;
             if (Plan.Save() is JObject plan) json["plan"] = plan;
             if (Recordings.Count > 0) json["recordings"] = new JArray(Recordings.Select(SaveRecording));
             return json.ToString();
@@ -267,12 +271,17 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         }
 
         /// <summary>The whole content of the video</summary>
-        public static JArray SaveTracks(Composition video) => new(video.Tracks.Select(track => new JObject
+        public static JArray SaveTracks(Composition video) => new(video.Tracks.Select(track =>
         {
-            ["name"] = track.Name,
-            ["kind"] = track.Kind.ToString(),
-            ["visible"] = track.IsVisible,
-            ["clips"] = new JArray(video.GetClips(track).Select(SaveLayer)),
+            var json = new JObject
+            {
+                ["name"] = track.Name,
+                ["kind"] = track.Kind.ToString(),
+                ["visible"] = track.IsVisible,
+            };
+            if (!track.IsRippling) json["ripple"] = false;
+            json["clips"] = new JArray(video.GetClips(track).Select(SaveLayer));
+            return json;
         }));
 
         private void LoadTracks(JArray tracks)
@@ -280,7 +289,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
             Main.Tracks.Clear();
             foreach (var json in tracks)
             {
-                var track = new VideoTrack(Get<string>(json, "name"), Enum.Parse<TrackKind>(Get<string>(json, "kind"))) { IsVisible = Get<bool>(json, "visible") };
+                var track = new VideoTrack(Get<string>(json, "name"), Enum.Parse<TrackKind>(Get<string>(json, "kind"))) { IsVisible = Get<bool>(json, "visible"), IsRippling = (bool?)json["ripple"] ?? true };
                 Main.Tracks.Add(track);
                 foreach (var clip in Get<JArray>(json, "clips"))
                 {
@@ -372,6 +381,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
                 project.ScriptFolder = (string?)json["scriptFolder"];
                 project.ScriptPath = (string?)json["scriptPath"];
                 project.scriptHash = (string?)json["scriptHash"];
+                project.Layout = (string?)json["layout"];
                 LoadNames(json["scriptFiles"], project.ScriptFiles);
                 LoadNames(json["blockTemplates"], project.BlockTemplates);
                 LoadNames(json["itemTemplates"], project.ItemTemplates);

@@ -21,6 +21,9 @@ namespace Skmr.Editor.Engine.Containers.Mkv
         private readonly List<Block> blocks = new();
         private ulong timestampScale = 1_000_000;
         private double duration;
+        private readonly Dictionary<string, string> tags = new(StringComparer.OrdinalIgnoreCase);
+        private DateTimeOffset? date;
+        private string? title, writingApp;
 
         public IReadOnlyList<MkvTrack> Tracks => tracks;
 
@@ -29,6 +32,9 @@ namespace Skmr.Editor.Engine.Containers.Mkv
 
         /// <summary>Zero if the file does not contain it</summary>
         public TimeSpan Duration { get; }
+
+        /// <summary>Date, device and position of the recording</summary>
+        public RecordingInfo Recording { get; }
 
         public MkvReader(string path) : this(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
         {
@@ -45,6 +51,15 @@ namespace Skmr.Editor.Engine.Containers.Mkv
                 ReadFile();
                 Frames = CreateFrames();
                 Duration = ToTimeSpan(duration);
+                try
+                {
+                    Recording = CreateRecording();
+                }
+                catch (Exception e) when (e is FormatException or ArgumentException or OverflowException)
+                {
+                    // The video can be used without it
+                    Recording = new RecordingInfo();
+                }
             }
             catch
             {
@@ -128,6 +143,7 @@ namespace Skmr.Editor.Engine.Containers.Mkv
                 {
                     case ElementId.Info: ReadInfo(element); break;
                     case ElementId.Tracks: ReadTracks(element); break;
+                    case ElementId.Tags: ReadTags(element); break;
                     case ElementId.Cluster:
                         ReadCluster(element);
                         continue; // sets the position itself, because the size can be unknown
@@ -144,8 +160,78 @@ namespace Skmr.Editor.Engine.Containers.Mkv
                 {
                     case ElementId.TimestampScale: timestampScale = reader.ReadUInt(element); break;
                     case ElementId.Duration: duration = reader.ReadFloat(element); break;
+                    case ElementId.DateUtc: date = ReadDate(element); break;
+                    case ElementId.Title: title = reader.ReadText(element); break;
+                    case ElementId.WritingApp: writingApp = reader.ReadText(element); break;
                 }
             }
+        }
+
+        // Nanoseconds since 2001
+        private DateTimeOffset? ReadDate(EbmlElement element)
+        {
+            if (element.Size != 8) return null;
+            var start = new DateTimeOffset(2001, 1, 1, 0, 0, 0, TimeSpan.Zero);
+            return start.AddTicks((long)reader.ReadUInt(element) / NanosecondsPerTimeSpanTick).ToLocalTime();
+        }
+
+        // Only of the complete file, for example the encoder of every track has the same name as the program
+        private void ReadTags(EbmlElement parent)
+        {
+            try
+            {
+                ReadTagElements(parent);
+            }
+            catch (Exception e) when (e is InvalidDataException or EndOfStreamException)
+            {
+                // The video can be used without them
+            }
+        }
+
+        private void ReadTagElements(EbmlElement parent)
+        {
+            foreach (var tag in reader.ReadChildren(parent))
+            {
+                if (tag.Id != ElementId.Tag) continue;
+                var values = new List<(string, string)>();
+                var isPart = false;
+                foreach (var element in reader.ReadChildren(tag))
+                {
+                    if (element.Id == ElementId.Targets)
+                    {
+                        foreach (var x in reader.ReadChildren(element))
+                        {
+                            var isUid = x.Id is ElementId.TagTrackUid or ElementId.TagEditionUid or ElementId.TagChapterUid or ElementId.TagAttachmentUid;
+                            isPart |= isUid && reader.ReadUInt(x) != 0;
+                        }
+                    }
+                    if (element.Id != ElementId.SimpleTag) continue;
+
+                    string name = "", value = "";
+                    foreach (var x in reader.ReadChildren(element))
+                    {
+                        if (x.Id == ElementId.TagName) name = reader.ReadText(x);
+                        if (x.Id == ElementId.TagString) value = reader.ReadText(x);
+                    }
+                    values.Add((name, value));
+                }
+                if (isPart) continue;
+                foreach (var (name, value) in values) tags.TryAdd(name, value);
+            }
+        }
+
+        private RecordingInfo CreateRecording()
+        {
+            // Converted files keep the names of the original
+            string? Get(params string[] names) => names.Select(x => RecordingInfo.Clean(tags.GetValueOrDefault(x))).FirstOrDefault(x => x is not null);
+            return new RecordingInfo
+            {
+                Date = RecordingInfo.ParseDate(Get("COM.APPLE.QUICKTIME.CREATIONDATE", "DATE_RECORDED", "CREATION_TIME")) ?? date,
+                Title = RecordingInfo.Clean(title) ?? Get("TITLE"),
+                Device = RecordingInfo.GetDevice(Get("COM.APPLE.QUICKTIME.MAKE", "MAKE"), Get("COM.APPLE.QUICKTIME.MODEL", "MODEL")),
+                Software = RecordingInfo.Clean(writingApp),
+                Position = Get("COM.APPLE.QUICKTIME.LOCATION.ISO6709", "LOCATION") is string position ? GeoPosition.Parse(position) : null,
+            };
         }
 
         private void ReadTracks(EbmlElement parent)
@@ -180,6 +266,7 @@ namespace Skmr.Editor.Engine.Containers.Mkv
                         {
                             if (x.Id == ElementId.PixelWidth) track.Width = (int)reader.ReadUInt(x);
                             if (x.Id == ElementId.PixelHeight) track.Height = (int)reader.ReadUInt(x);
+                            if (x.Id == ElementId.Colour) track.Color = ReadColor(x);
                         }
                         break;
                     case ElementId.Audio:
@@ -200,6 +287,17 @@ namespace Skmr.Editor.Engine.Containers.Mkv
                 }
             }
             return track;
+        }
+
+        private VideoColor ReadColor(EbmlElement parent)
+        {
+            var color = new VideoColor();
+            foreach (var x in reader.ReadChildren(parent))
+            {
+                if (x.Id == ElementId.TransferCharacteristics) color = color with { Transfer = (int)reader.ReadUInt(x) };
+                if (x.Id == ElementId.MatrixCoefficients) color = color with { Matrix = (int)reader.ReadUInt(x) };
+            }
+            return color;
         }
 
         private MkvTrack.ContentEncoding ReadContentEncoding(EbmlElement parent)

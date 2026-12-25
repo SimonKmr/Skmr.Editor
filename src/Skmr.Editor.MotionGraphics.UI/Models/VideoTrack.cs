@@ -14,5 +14,8 @@
 
         /// <summary>Otherwise its clips are neither visible nor audible</summary>
         public bool IsVisible { get; set; } = true;
+
+        /// <summary>Whether its clips follow when others are trimmed or deleted with ripple</summary>
+        public bool IsRippling { get; set; } = true;
     }
 }

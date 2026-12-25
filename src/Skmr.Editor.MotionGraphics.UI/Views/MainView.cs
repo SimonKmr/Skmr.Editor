@@ -1,4 +1,5 @@
 ﻿using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
@@ -11,6 +12,7 @@ using Skmr.Editor.MotionGraphics.UI.Views.Explorer;
 using Skmr.Editor.MotionGraphics.UI.Views.Files;
 using Skmr.Editor.MotionGraphics.UI.Views.Soundbooth;
 using Skmr.Editor.UI.Components;
+using Skmr.Editor.UI.Components.Docking;
 using Skmr.Editor.UI.Components.Explorer;
 using Skmr.Editor.UI.Components.Controls;
 using Skmr.Editor.UI.Components.Text;
@@ -25,11 +27,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
     internal class MainView : UserControl
     {
         private static readonly FilePickerFileType projectFileType = new("Motion Graphics project") { Patterns = ["*.skmg"] };
+        private static readonly FilePickerFileType layoutFileType = new("Layout") { Patterns = ["*." + LayoutsViewModel.Extension] };
 
         private readonly MainViewModel vm;
-        private readonly FilesControl files;
-        private readonly SoundboothControl soundbooth;
-        private readonly DirectorControl director;
+        private readonly DockView dock;
         private readonly Button playButton;
         private readonly StackPanel transport = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
 
@@ -37,6 +38,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
         private readonly List<MenuItem> compositionItems = [];
         private readonly List<MenuItem> graphicItems = [];
         private readonly List<MenuItem> clipItems = [];
+        private readonly MenuItem resetItem;
+        private bool isShown;
         private bool isClosing;
 
         private Window Window => (Window)TopLevel.GetTopLevel(this)!;
@@ -44,82 +47,55 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
         public MainView(MainViewModel vm)
         {
             this.vm = vm;
+            resetItem = CreateItem("_Reset this area", null, () => vm.Layouts.Reset(vm.OpenArea!.Value));
             playButton = Palette.CreateButton("▶", "Play or stop (Space)", vm.Playback.TogglePlaying);
 
-            files = new FilesControl(vm);
-            soundbooth = new SoundboothControl(vm, () => Save(false));
-            director = new DirectorControl(vm);
-            var clipTimeline = new ClipTimelineControl(vm);
+            dock = new DockView(CreatePanels(), vm.Layout);
 
-            // New areas only have to be added here and to the enum
+            // New areas only have to be added here, to the enum and to LayoutsViewModel
             AreaItem[] areas =
             [
-                new(Area.Workspaces, "Workspaces", "M0,0 M20,20 M2,3 H18 V17 H2 Z M2,8 H18 M8,8 V17", new WorkspacesControl(vm.Workspaces), IsFullSize: true),
-                new(Area.Files, "Files", "M0,0 M20,20 M2,4 H8 L10,6 H18 V16 H2 Z M2,9 H18", files, IsFullSize: true),
-                new(Area.MotionGraphics, "Motion Graphics", "M0,0 M20,20 M2,2 H8 V8 H2 Z M2,12 H8 V18 H2 Z M12,2 H18 V8 H12 Z M15,12 V18 M12,15 H18", new MotionGraphicsControl(vm)),
-                new(Area.Soundbooth, "Soundbooth", "M0,0 M20,20 M7,5 A3,3 0 0 1 13,5 V10 A3,3 0 0 1 7,10 Z M4,9 V10 A6,6 0 0 0 16,10 V9 M10,16 V18 M7,18 H13", soundbooth, IsFullSize: true),
-                new(Area.Director, "Director", "M0,0 M20,20 M2,8 H18 V17 H2 Z M2,8 L1.5,5 L16.5,2 L17,5 L2,8 M6,4 L8,6.8 M11,3 L13,5.8", director, IsFullSize: true),
-                new(Area.NonlinearEditor, "Nonlinear Editor", "M0,0 M20,20 M2,4 H11 V9 H2 Z M13,4 H18 V9 H13 Z M2,12 H7 V17 H2 Z M9,12 H18 V17 H9 Z", new ExplorerView(new ClipExplorer(vm, clipTimeline), ExplorerLayout.Tiles) { Width = 366 }),
-                new(Area.Export, "Export", "M0,0 M20,20 M10,13 V2 M6,6 L10,2 L14,6 M3,11 V18 H17 V11", new ExportControl(vm.Document, vm.Export)),
+                new(Area.Workspaces, "Workspaces", "M0,0 M20,20 M2,3 H18 V17 H2 Z M2,8 H18 M8,8 V17"),
+                new(Area.Files, "Files", "M0,0 M20,20 M2,4 H8 L10,6 H18 V16 H2 Z M2,9 H18"),
+                new(Area.MotionGraphics, "Motion Graphics", "M0,0 M20,20 M2,2 H8 V8 H2 Z M2,12 H8 V18 H2 Z M12,2 H18 V8 H12 Z M15,12 V18 M12,15 H18"),
+                new(Area.Soundbooth, "Soundbooth", "M0,0 M20,20 M7,5 A3,3 0 0 1 13,5 V10 A3,3 0 0 1 7,10 Z M4,9 V10 A6,6 0 0 0 16,10 V9 M10,16 V18 M7,18 H13"),
+                new(Area.Director, "Director", "M0,0 M20,20 M2,8 H18 V17 H2 Z M2,8 L1.5,5 L16.5,2 L17,5 L2,8 M6,4 L8,6.8 M11,3 L13,5.8"),
+                new(Area.NonlinearEditor, "Nonlinear Editor", "M0,0 M20,20 M2,4 H11 V9 H2 Z M13,4 H18 V9 H13 Z M2,12 H7 V17 H2 Z M9,12 H18 V17 H9 Z"),
+                new(Area.Export, "Export", "M0,0 M20,20 M10,13 V2 M6,6 L10,2 L14,6 M3,11 V18 H17 V11"),
             ];
-
-            var areaPanel = new Panel { Background = Palette.Background, Margin = new(1, 0, 0, 0) };
-            areaPanel.Children.AddRange(areas.Where(x => !x.IsFullSize).Select(x => x.Content));
-            var fullPanel = new Panel { Margin = new(1, 0, 0, 0) };
-            fullPanel.Children.AddRange(areas.Where(x => x.IsFullSize).Select(x => x.Content));
-
-            var timeline = new TimelineControl(vm).Row(4).ColSpan(5);
-            clipTimeline.Row(4).ColSpan(5);
-            var clip = new ElementControl(vm, isClip: true) { Width = 340, Margin = new(1, 0, 0, 0) }.Row(2).Col(4);
-            var easing = new EasingControl(vm) { Width = 270, Margin = new(1, 0, 0, 0) }.Row(2).Col(4);
-            var preview = new PreviewControl(vm.Document, vm.Playback, vm.RenderCache).Row(2).Col(3);
-            var areaBar = new AreaBar(vm, areas).Row(2).Col(0);
             Background = Palette.Border;
             Content = new Grid
             {
-                ColumnDefinitions = new ColumnDefinitions("68,Auto,1,*,Auto"),
-                RowDefinitions = new RowDefinitions("32,1,*,4,300"),
+                ColumnDefinitions = new ColumnDefinitions("68,1,*"),
+                RowDefinitions = new RowDefinitions("32,1,*"),
                 Children =
                 {
-                    CreateToolbar().Row(0).ColSpan(5),
-                    areaPanel.Row(2).Col(1),
-                    preview,
-                    new GridSplitter { Background = Palette.Border, ResizeDirection = GridResizeDirection.Rows, Focusable = false }.Row(3).ColSpan(5),
-                    timeline,
-                    clipTimeline,
-                    clip,
-                    easing,
-                    fullPanel.Row(2).RowSpan(3).Col(1).ColSpan(4),
-                    areaBar,
+                    CreateToolbar().Row(0).ColSpan(3),
+                    new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Background = Palette.Background, Content = new AreaBar(vm, areas) }.Row(2).Col(0),
+                    dock.Row(2).Col(2),
                 },
             };
 
-            void UpdateArea()
+            void UpdatePanels()
             {
-                // Hiding a text box does not complete its input
-                TopLevel.GetTopLevel(this)?.FocusManager?.ClearFocus();
-                foreach (var area in areas) area.Content.IsVisible = area.Area == vm.OpenArea;
-
-                var isFullSize = !vm.IsCompositionVisible;
-                fullPanel.IsVisible = isFullSize;
-                preview.IsVisible = !isFullSize;
-                timeline.IsVisible = !isFullSize && !vm.Compositions.IsVideo;
-                clipTimeline.IsVisible = !isFullSize && vm.Compositions.IsVideo;
-                clip.IsVisible = clipTimeline.IsVisible && vm.OpenArea != Area.Export;
-                easing.IsVisible = timeline.IsVisible && vm.OpenArea != Area.Export;
-                vm.Explorer.IsActive = vm.OpenArea == Area.NonlinearEditor;
-                areaPanel.IsVisible = vm.OpenArea is not null && !isFullSize;
-                transport.IsVisible = !isFullSize;
-                foreach (var item in compositionItems) item.IsEnabled = !isFullSize;
-                foreach (var item in graphicItems) item.IsEnabled = timeline.IsVisible;
-                foreach (var item in clipItems) item.IsEnabled = clipTimeline.IsVisible;
-                areaBar.RowSpan(isFullSize ? 3 : 1);
+                if (dock.Layout != vm.Layout || !isShown)
+                {
+                    isShown = true;
+                    // Hiding a text box does not complete its input
+                    TopLevel.GetTopLevel(this)?.FocusManager?.ClearFocus();
+                    dock.Show(vm.Layout, LayoutsViewModel.HasTabs(vm.OpenArea), vm.OpenArea is { } area ? LayoutsViewModel.GetChoices(area, x => areas.First(y => y.Area == x).Name) : []);
+                }
+                var (hasClips, hasLayers) = (vm.IsVisible(PanelIds.Timeline), vm.IsVisible(PanelIds.Layers));
+                transport.IsVisible = vm.IsPlaybackVisible;
+                foreach (var item in compositionItems) item.IsEnabled = hasClips || hasLayers;
+                foreach (var item in graphicItems) item.IsEnabled = hasLayers;
+                foreach (var item in clipItems) item.IsEnabled = hasClips;
+                resetItem.IsEnabled = LayoutsViewModel.HasTabs(vm.OpenArea);
             }
             vm.Document.InputCompleting += () => TopLevel.GetTopLevel(this)?.FocusManager?.ClearFocus();
-            vm.OpenAreaChanged += UpdateArea;
-            // Undo can also change it
-            vm.Document.CompositionOpened += UpdateArea;
-            UpdateArea();
+            // The areas are also changed by undo and by other projects
+            vm.PanelsChanged += UpdatePanels;
+            UpdatePanels();
 
             vm.Playback.IsPlayingChanged += () => playButton.Content = vm.Playback.IsPlaying ? "■" : "▶";
             vm.Document.Changed += _ => UpdateTitle();
@@ -133,6 +109,46 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 UpdateTitle();
             };
         }
+
+        /// <summary>
+        /// Everything that can be placed in the areas. Where it is normally is in <see cref="LayoutsViewModel"/>.
+        /// If no visible panel has key priority, the first one of them gets the keys.
+        /// </summary>
+        private IEnumerable<DockItem> CreatePanels()
+        {
+            var files = new FilePanels(vm);
+            var soundbooth = new SoundboothControl(vm, () => Save(false));
+            var example = new ExampleControl(vm);
+            var clipTimeline = new ClipTimelineControl(vm);
+            return
+            [
+                new(PanelIds.Timeline, "Timeline", clipTimeline) { GetCommand = GetEditorCommand, MinimumSize = new(400, 150) },
+                new(PanelIds.Layers, "Timeline", new TimelineControl(vm)) { GetCommand = GetEditorCommand, MinimumSize = new(400, 150) },
+                new(PanelIds.Example, "Example", example) { GetCommand = CreateCommands(example.GetCommand), MinimumSize = new(400, 160) },
+                new(PanelIds.Reader, "Reader", soundbooth) { GetCommand = CreateCommands((key, _) => soundbooth.GetCommand(key)), MinimumSize = new(300, 260) },
+                new(PanelIds.File, "File", files.Page) { GetCommand = CreateCommands(files.GetPageCommand), MinimumSize = new(300, 160) },
+                new(PanelIds.Preview, "Preview", new PreviewControl(vm.Document, vm.Playback, vm.RenderCache)) { GetCommand = CreateCommands(GetPlaybackCommand) },
+                new(PanelIds.Passages, "Script", new PassageList(vm)) { GetCommand = CreateCommands((key, _) => GetPassageCommand(key)), MinimumSize = new(200, 120) },
+                new(PanelIds.Plan, "Plan", new PlanView(vm)) { GetCommand = CreateCommands((key, _) => ExampleControl.GetPlanCommand(vm.Director, key)), MinimumSize = new(300, 120) },
+                new(PanelIds.FileList, "Files", files.List) { GetCommand = CreateCommands((key, _) => files.GetListCommand(key)), MinimumSize = new(200, 120) },
+                new(PanelIds.Takes, "Takes", new TakeList(vm.Soundbooth)) { MinimumSize = new(240, 100) },
+                new(PanelIds.Explorer, "Explorer", new ExplorerView(new ClipExplorer(vm, clipTimeline), ExplorerLayout.Tiles)) { MinimumSize = new(140, 120) },
+                new(PanelIds.Material, "Material", new ExplorerView(new DirectorExplorer(vm), ExplorerLayout.Rows)) { MinimumSize = new(200, 120) },
+                new(PanelIds.PlanSettings, "Settings", new DirectorSettings(vm)) { MinimumSize = new(240, 100) },
+                new(PanelIds.Composition, "Composition", new MotionGraphicsControl(vm)) { MinimumSize = new(300, 280) },
+                new(PanelIds.Easing, "Easing", new EasingControl(vm)) { MinimumSize = new(200, 120) },
+                new(PanelIds.Clip, "Properties", new ElementControl(vm, isClip: true)) { MinimumSize = new(240, 100) },
+                new(PanelIds.Workspaces, "Workspaces", new WorkspacesControl(vm.Workspaces)),
+                new(PanelIds.Export, "Export", new ExportControl(vm.Document, vm.Export)) { MinimumSize = new(300, 160) },
+            ];
+        }
+
+        private Action? GetPassageCommand(Key key) => key switch
+        {
+            Key.Up => () => vm.Soundbooth.SelectOther(-1),
+            Key.Down => () => vm.Soundbooth.SelectOther(1),
+            _ => null,
+        };
 
         private Panel CreateToolbar()
         {
@@ -181,6 +197,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                             CreateCompositionItem("De_lete", "Delete", Delete),
                         },
                     },
+                    CreateViewMenu(),
                 },
             };
 
@@ -195,9 +212,40 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             return new Panel { Background = Palette.Background, Children = { menu, transport } };
         }
 
-        private static MenuItem CreateItem(string text, string gesture, Action action)
+        private MenuItem CreateViewMenu()
         {
-            var item = new MenuItem { Header = text, InputGesture = KeyGesture.Parse(gesture) };
+            var name = new MenuItem { IsEnabled = false };
+            var menu = new MenuItem
+            {
+                Header = "_View",
+                Items =
+                {
+                    name,
+                    new Separator(),
+                    CreateItem("_Load layout…", null, LoadLayout),
+                    CreateItem("_Save layout", null, () => SaveLayout(vm.Layouts.FilePath)),
+                    CreateItem("Save layout _as…", null, () => SaveLayout(null)),
+                    new Separator(),
+                    resetItem,
+                    CreateItem("Reset a_ll areas", null, vm.Layouts.ResetAll),
+                },
+            };
+            menu.SubmenuOpened += (_, _) =>
+            {
+                var layouts = vm.Layouts;
+                name.Header = new TextBlock
+                {
+                    Text = $"{(layouts.FilePath is null ? "Default layout" : Path.GetFileNameWithoutExtension(layouts.FilePath))}{(layouts.IsChanged ? "*" : "")}{(layouts.Error is null ? "" : ": " + layouts.Error)}",
+                    MaxWidth = 300,
+                    TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis,
+                };
+            };
+            return menu;
+        }
+
+        private static MenuItem CreateItem(string text, string? gesture, Action action)
+        {
+            var item = new MenuItem { Header = text, InputGesture = gesture is null ? null : KeyGesture.Parse(gesture) };
             item.Click += (_, _) => action();
             return item;
         }
@@ -227,15 +275,27 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             if (focused is not (TextBox or TextEditor or ComboBox or ComboBoxItem or MenuItem) && e.Source is not TextBox)
             {
                 action ??= isCommand ? GetUndoCommand(e.Key, isShift) : null;
-                if (vm.OpenArea == Area.Files) action ??= isCommand ? null : files.GetCommand(e.Key, isShift);
-                else if (vm.OpenArea == Area.Soundbooth) action ??= isCommand || isAlt ? null : soundbooth.GetCommand(e.Key);
-                else if (vm.OpenArea == Area.Director) action ??= isCommand || isAlt ? null : director.GetCommand(e.Key, isShift);
-                else if (vm.IsCompositionVisible) action ??= isCommand ? GetEditCommand(e.Key, isShift) : GetTimelineCommand(e.Key, isShift, isAlt);
+                // Everything else can also use it
+                if (e.Key == Key.Escape && dock.Escape())
+                {
+                    e.Handled = true;
+                    return;
+                }
+                action ??= dock.GetCommand(e);
             }
 
-            if (action is null) return;
+            if (action is null || action == DockItem.LeaveToFocus) return;
             action();
             e.Handled = true;
+        }
+
+        private static Func<KeyEventArgs, Action?> CreateCommands(Func<Key, bool, Action?> get)
+            => e => (e.KeyModifiers & ~KeyModifiers.Shift) == 0 ? get(e.Key, e.KeyModifiers.HasFlag(KeyModifiers.Shift)) : null;
+
+        private Action? GetEditorCommand(KeyEventArgs e)
+        {
+            var isShift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+            return (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0 ? GetEditCommand(e.Key, isShift) : GetTimelineCommand(e.Key, isShift, e.KeyModifiers.HasFlag(KeyModifiers.Alt));
         }
 
         private Action? GetFileCommand(Key key, bool isShift) => key switch
@@ -283,18 +343,31 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             var step = isShift ? 10 : 1;
             return key switch
             {
-                Key.Space => vm.Playback.TogglePlaying,
                 Key.S when vm.Compositions.IsVideo => vm.Clips.Split,
+                Key.V when !isAlt && vm.Compositions.IsVideo => () => vm.Clips.Use(ClipTool.Select),
+                Key.E when !isAlt && vm.Compositions.IsVideo => () => vm.Clips.Use(ClipTool.Edit),
                 Key.Left when isAlt => () => Nudge(-step),
                 Key.Right when isAlt => () => Nudge(step),
+                Key.F9 => () => vm.Keyframes.SetEasing(Easing.EaseInOut),
+                Key.Delete or Key.Back => Delete,
+                Key.X when !isAlt => Delete,
+                Key.R when vm.Compositions.IsVideo => vm.Clips.ToggleRippling,
+                _ => GetPlaybackCommand(key, isShift),
+            };
+        }
+
+        private Action? GetPlaybackCommand(Key key, bool isShift)
+        {
+            var step = isShift ? 10 : 1;
+            return key switch
+            {
+                Key.Space => vm.Playback.TogglePlaying,
                 Key.Left or Key.PageUp => () => vm.Playback.GoTo(vm.Playback.CurrentFrame - step),
                 Key.Right or Key.PageDown => () => vm.Playback.GoTo(vm.Playback.CurrentFrame + step),
                 Key.Home => () => vm.Playback.GoTo(0),
                 Key.End => () => vm.Playback.GoTo(vm.Document.Project.Length - 1),
                 Key.J => () => vm.Timeline.GoToNextPoint(false),
                 Key.K => () => vm.Timeline.GoToNextPoint(true),
-                Key.F9 => () => vm.Keyframes.SetEasing(Easing.EaseInOut),
-                Key.Delete or Key.Back => Delete,
                 _ => null,
             };
         }
@@ -420,6 +493,46 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             }
             vm.Document.MarkAsSaved(path, text);
             return true;
+        }
+
+        private async void LoadLayout()
+        {
+            var files = await Window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { FileTypeFilter = [layoutFileType] });
+            if (files.Count == 0 || files[0].TryGetLocalPath() is not string path) return;
+            CompleteInput();
+            try
+            {
+                vm.Layouts.Open(path);
+            }
+            catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
+            {
+                await Dialogs.Show(Window, "Load layout", e.Message, "OK");
+            }
+        }
+
+        /// <param name="path">null to select one</param>
+        private async void SaveLayout(string? path)
+        {
+            CompleteInput();
+            if (path is null)
+            {
+                var file = await Window.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+                {
+                    SuggestedFileName = vm.Layouts.FilePath is { } old ? Path.GetFileNameWithoutExtension(old) : "Layout",
+                    DefaultExtension = LayoutsViewModel.Extension,
+                    FileTypeChoices = [layoutFileType],
+                });
+                path = file?.TryGetLocalPath();
+                if (path is null) return;
+            }
+            try
+            {
+                vm.Layouts.Save(path);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                await Dialogs.Show(Window, "Save layout", e.Message, "OK");
+            }
         }
 
         private async void OnClosing(object? sender, WindowClosingEventArgs e)

@@ -30,6 +30,10 @@
 
         public int Channels => ChannelConfiguration == 7 ? 8 : ChannelConfiguration;
 
+        /// <summary>What decoders with all extensions of HE-AAC return</summary>
+        public int OutputSampleRate { get; }
+        public int OutputChannels { get; }
+
         /// <summary>1024 samples per channel, or 960 for some broadcast streams</summary>
         public int FrameSize { get; } = 1024;
 
@@ -50,6 +54,7 @@
             SampleRate = sampleRate;
             ChannelConfiguration = channelConfiguration;
             ObjectType = objectType;
+            (OutputSampleRate, OutputChannels) = (SampleRate, Channels);
         }
 
         public AudioSpecificConfig(ReadOnlySpan<byte> data)
@@ -60,9 +65,12 @@
             SampleRate = ReadSampleRate(ref reader);
             ChannelConfiguration = (int)reader.ReadBits(4);
 
+            (OutputSampleRate, OutputChannels) = (SampleRate, Channels);
+
             if (ObjectType is SpectralBandReplication or ParametricStereo)
             {
-                ReadSampleRate(ref reader); // output rate of the extension
+                OutputSampleRate = ReadSampleRate(ref reader);
+                if (ObjectType == ParametricStereo && Channels == 1) OutputChannels = 2;
                 ObjectType = ReadObjectType(ref reader);
             }
 

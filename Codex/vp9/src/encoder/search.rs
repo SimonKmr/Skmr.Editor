@@ -196,6 +196,7 @@ impl<'a, 'f> Search<'a, 'f> {
             is_largest: tx == 3,
             costs: self.shared.coef_costs.block(tx, plane > 0, block.is_inter()),
             lambda: self.shared.lambda,
+            bit_depth: self.tile.frame.format.bit_depth,
         }
     }
 

@@ -1,5 +1,4 @@
 ﻿using Skmr.Editor.Engine.Codecs;
-using Skmr.Editor.Engine.Codecs.Decoders;
 
 namespace Skmr.Editor.Engine.Video
 {
@@ -9,10 +8,18 @@ namespace Skmr.Editor.Engine.Video
     /// </summary>
     public class VideoReader : IDisposable
     {
-        private OpenH264Dec? decoder;
+        private IPictureDecoder? decoder;
         private int nextDecodingIndex;
         private bool hasPicture;
         private DecodedPicture current;
+
+        // OpenH264 returns some pictures too early, for example with the B-frames of iPhones. These wait here,
+        // sorted by their index, until the ones before them were returned. If more wait than H.264 allows, one is missing.
+        private const int MaximumEarlyPictures = 16;
+        private readonly SortedList<int, DecodedPicture> earlyPictures = [];
+        private DecodedPicture unusedPicture;
+        private int nextIndex;
+        private InvalidDataException? readingError;
 
         public VideoFile File { get; }
 
@@ -64,8 +71,11 @@ namespace Skmr.Editor.Engine.Video
 
             decoder?.Dispose();
             decoder = null;
-            decoder = new OpenH264Dec();
+            decoder = File.CreateDecoder();
             nextDecodingIndex = File.GetStart(index);
+            nextIndex = nextDecodingIndex == 0 ? 0 : File.GetDisplayIndex(nextDecodingIndex);
+            earlyPictures.Clear();
+            readingError = null;
             CurrentIndex = -1;
         }
 
@@ -75,24 +85,63 @@ namespace Skmr.Editor.Engine.Video
         /// <returns>False at the end of the video</returns>
         public bool TryReadNext(out DecodedPicture picture)
         {
-            decoder ??= new OpenH264Dec();
+            decoder ??= File.CreateDecoder();
 
-            while (nextDecodingIndex < File.FrameCount)
+            while (earlyPictures.Count == 0 || earlyPictures.Keys[0] != nextIndex && earlyPictures.Count < MaximumEarlyPictures)
             {
-                var index = nextDecodingIndex++;
-                if (decoder.TryDecode(File.Read(index), index, out picture)) return Complete(picture);
-            }
-            if (decoder.TryFlush(out picture)) return Complete(picture);
+                if (!TryDecodeNext(out picture)) break;
 
+                hasPicture = true;
+                picture = picture with { Rotation = File.Rotation };
+                var index = File.GetDisplayIndex((int)picture.Timestamp);
+                if (index == nextIndex) return Complete(index, picture);
+
+                // Later ones were already returned if it is before the next one
+                if (index < nextIndex || earlyPictures.ContainsKey(index)) continue;
+                earlyPictures.Add(index, picture.Copy(unusedPicture));
+                unusedPicture = default;
+            }
+
+            if (earlyPictures.Count > 0)
+            {
+                var (index, early) = (earlyPictures.Keys[0], earlyPictures.Values[0]);
+                earlyPictures.RemoveAt(0);
+                picture = early;
+                Complete(index, picture);
+                unusedPicture = early;
+                return true;
+            }
+
+            picture = default;
+            if (readingError is not null) throw new InvalidDataException(readingError.Message, readingError);
             if (!hasPicture) throw new InvalidDataException($"The video could not be decoded (error {decoder.Errors:X})");
             return false;
         }
 
-        private bool Complete(DecodedPicture picture)
+        // Not in the order in which they are displayed
+        private bool TryDecodeNext(out DecodedPicture picture)
         {
-            hasPicture = true;
+            while (nextDecodingIndex < File.EncodedFrameCount && readingError is null)
+            {
+                var index = nextDecodingIndex++;
+                try
+                {
+                    if (decoder!.TryDecode(File.Read(index), index, out picture)) return true;
+                }
+                catch (InvalidDataException e)
+                {
+                    // The file is incomplete, but the pictures in the decoder are not
+                    readingError = e;
+                }
+            }
+            return decoder!.TryFlush(out picture);
+        }
+
+        private bool Complete(int index, DecodedPicture picture)
+        {
             current = picture;
-            CurrentIndex = File.GetDisplayIndex((int)picture.Timestamp);
+            CurrentIndex = index;
+            nextIndex = index + 1;
             return true;
         }
 
@@ -100,6 +149,7 @@ namespace Skmr.Editor.Engine.Video
         {
             decoder?.Dispose();
             decoder = null;
+            earlyPictures.Clear();
             CurrentIndex = -1;
             GC.SuppressFinalize(this);
         }

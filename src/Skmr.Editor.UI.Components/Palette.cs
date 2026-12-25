@@ -1,4 +1,8 @@
-﻿using Avalonia.Controls;
+﻿using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Controls.Shapes;
+using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using System;
@@ -68,22 +72,37 @@ namespace Skmr.Editor.UI.Components
         public static ComboBox CreateComboBox() => new() { FontSize = 11, MinHeight = 0, Height = 22, Padding = new(6, 0), Width = 123 };
 
         /// <summary>Buttons do not take the focus, otherwise the space key would press them instead of playing.</summary>
-        public static Button CreateButton(string text, string? toolTip, Action click)
+        /// <param name="icon">Lines in an area of 20 x 20, shown before the text</param>
+        public static Button CreateButton(string text, string? toolTip, Action click, string? icon = null)
         {
             var button = new Button
             {
-                Content = text,
+                Content = icon is null ? text : CreateContent(text, icon),
                 FontSize = 12,
                 Padding = new(6, 2),
                 MinWidth = 22,
                 Focusable = false,
                 Background = Brushes.Transparent,
-                HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center,
-                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
             };
             if (toolTip is not null) ToolTip.SetTip(button, toolTip);
             button.Click += (_, _) => click();
             return button;
+        }
+
+        private static Control CreateContent(string text, string icon)
+        {
+            var path = new Path { Data = Geometry.Parse("M0,0 M20,20 " + icon), Width = 20, Height = 20, StrokeThickness = 1.6 };
+            // The color of the text depends on the button and the mouse
+            path.Bind(Shape.StrokeProperty, path.GetObservable(TextElement.ForegroundProperty));
+            var view = new Viewbox { Width = 14, Height = 14, Child = path };
+            return text.Length == 0 ? view : new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 6,
+                Children = { view, new TextBlock { Text = text } },
+            };
         }
     }
 }

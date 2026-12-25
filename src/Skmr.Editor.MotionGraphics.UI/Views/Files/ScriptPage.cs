@@ -72,12 +72,16 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
                             {
                                 ColumnDefinitions = new ColumnDefinitions("*,Auto"),
                                 Margin = new(12, 6),
-                                Children = { title.Col(0), new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 }.With(edit, use).Col(1) },
+                                Children = { title.Col(0), new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 }.With(edit, use, DetailsView.CreateButton(vm.Details)).Col(1) },
                             }.Row(0),
                             new Panel { Children = { list, hint, text } }.Row(1),
                         },
                     }.Col(0),
-                    side.Col(2),
+                    new Grid
+                    {
+                        RowDefinitions = new RowDefinitions("*,Auto"),
+                        Children = { side.Row(0), new DetailsView(vm.Details, isBelow: true).Row(1) },
+                    }.Col(2),
                 },
             };
 
@@ -116,7 +120,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
             };
 
             // The other areas change the project very often, for example while something is dragged
-            bool IsVisiblePage() => vm.OpenArea == Area.Files && vm.Files.Opened?.Kind == Kind;
+            bool IsVisiblePage() => vm.IsVisible(PanelIds.File) && vm.Files.Opened?.Kind == Kind;
             vm.Files.OpenedChanged += () =>
             {
                 if (text.IsVisible) ShowEditor(false);
@@ -125,9 +129,12 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
             {
                 if (change.HasFlag(Change.Structure) && IsVisiblePage()) blocks.Refresh();
             };
-            vm.OpenAreaChanged += () =>
+            var wasVisible = false;
+            vm.PanelsChanged += () =>
             {
-                if (IsVisiblePage()) blocks.Refresh();
+                var isVisible = IsVisiblePage();
+                if (isVisible && !wasVisible) blocks.Refresh();
+                wasVisible = isVisible;
             };
             Update();
             UpdateSide();

@@ -27,15 +27,21 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Files
         public FileKind Kind => FileKind.Picture;
         Control IFilePage.Content => this;
 
-        public PicturePage(FilesViewModel vm)
+        public PicturePage(FilesViewModel vm, FileDetailsViewModel details)
         {
             this.vm = vm;
-            header = new FileHeader(vm);
+            header = new FileHeader(vm, details);
             Background = Palette.Track;
             Content = new Grid
             {
                 RowDefinitions = new RowDefinitions("Auto,1,*"),
-                Children = { header.Row(0), new Panel { Children = { image, error } }.Row(2) },
+                ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+                Children =
+                {
+                    header.Row(0).ColSpan(2),
+                    new Panel { Children = { image, error } }.Row(2).Col(0),
+                    new DetailsView(details, isBelow: false).Row(2).Col(1),
+                },
             };
             vm.OpenedChanged += Load;
         }
