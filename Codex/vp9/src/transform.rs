@@ -19,13 +19,24 @@ pub fn add(
     extent: &Extent,
     max: i32,
 ) {
+    if extent.last == 0 && kind == TxType::Dct {
+        return add_constant(rows, x, coefs, tx, max);
+    }
+    if extent.sum >= MAX_NARROW {
+        return match tx {
+            0 => add_size::<4, 4, Wide<4>>(rows, x, coefs, kind, extent, max),
+            1 => add_size::<8, 4, Wide<4>>(rows, x, coefs, kind, extent, max),
+            2 => add_size::<16, 4, Wide<4>>(rows, x, coefs, kind, extent, max),
+            _ => add_size::<32, 4, Wide<4>>(rows, x, coefs, kind, extent, max),
+        };
+    }
     #[cfg(target_arch = "x86_64")]
     if is_x86_feature_detected!("avx2") {
-        // SAFETY: the processor has AVX2. The compiler uses it for the lanes, which needs only a
-        // quarter of the instructions.
+        // SAFETY: the processor has AVX2. The compiler uses it for the lanes, which needs only a quarter of the
+        // instructions.
         return unsafe { add_avx2(rows, x, coefs, tx, kind, extent, max) };
     }
-    add_any(rows, x, coefs, tx, kind, extent, max)
+    add_narrow(rows, x, coefs, tx, kind, extent, max)
 }
 
 #[cfg(target_arch = "x86_64")]
@@ -39,11 +50,11 @@ fn add_avx2(
     extent: &Extent,
     max: i32,
 ) {
-    add_any(rows, x, coefs, tx, kind, extent, max)
+    add_narrow(rows, x, coefs, tx, kind, extent, max)
 }
 
 #[inline(always)]
-fn add_any(
+fn add_narrow(
     rows: &mut [&mut [u16]],
     x: usize,
     coefs: &mut [i32; 1024],
@@ -52,19 +63,11 @@ fn add_any(
     extent: &Extent,
     max: i32,
 ) {
-    if extent.last == 0 && kind == TxType::Dct {
-        return add_constant(rows, x, coefs, tx, max);
-    }
-    let is_narrow = extent.sum < MAX_NARROW;
-    match (tx, is_narrow) {
-        (0, true) => add_size::<4, 4, Narrow<4>>(rows, x, coefs, kind, extent, max),
-        (1, true) => add_size::<8, 8, Narrow<8>>(rows, x, coefs, kind, extent, max),
-        (2, true) => add_size::<16, 8, Narrow<8>>(rows, x, coefs, kind, extent, max),
-        (_, true) => add_size::<32, 8, Narrow<8>>(rows, x, coefs, kind, extent, max),
-        (0, false) => add_size::<4, 4, Wide<4>>(rows, x, coefs, kind, extent, max),
-        (1, false) => add_size::<8, 4, Wide<4>>(rows, x, coefs, kind, extent, max),
-        (2, false) => add_size::<16, 4, Wide<4>>(rows, x, coefs, kind, extent, max),
-        (_, false) => add_size::<32, 4, Wide<4>>(rows, x, coefs, kind, extent, max),
+    match tx {
+        0 => add_size::<4, 4, Narrow<4>>(rows, x, coefs, kind, extent, max),
+        1 => add_size::<8, 8, Narrow<8>>(rows, x, coefs, kind, extent, max),
+        2 => add_size::<16, 8, Narrow<8>>(rows, x, coefs, kind, extent, max),
+        _ => add_size::<32, 8, Narrow<8>>(rows, x, coefs, kind, extent, max),
     }
 }
 

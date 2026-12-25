@@ -201,8 +201,9 @@ impl Filter<'_> {
                     if one == other {
                         self.filter_vertical::<Whole>(band.lines, at, stride, one);
                     } else {
-                        self.filter_vertical::<Half>(band.lines, at, stride, one);
-                        self.filter_vertical::<Half>(band.lines, at + 8 * stride, stride, other);
+                        for (at, edge) in [(at, one), (at + 8 * stride, other)] {
+                            self.filter_vertical::<Half>(band.lines, at, stride, edge);
+                        }
                     }
                 }
             }
@@ -220,8 +221,9 @@ impl Filter<'_> {
                     if one == other {
                         self.filter_horizontal::<Whole>(above, below, x, stride, one);
                     } else {
-                        self.filter_horizontal::<Half>(above, below, x, stride, one);
-                        self.filter_horizontal::<Half>(above, below, x + 8, stride, other);
+                        for (x, edge) in [(x, one), (x + 8, other)] {
+                            self.filter_horizontal::<Half>(above, below, x, stride, edge);
+                        }
                     }
                 }
             }
