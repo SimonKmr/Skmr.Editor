@@ -1,4 +1,5 @@
 ﻿using Skmr.Editor.Data.Analysis;
+using Skmr.Editor.MotionGraphics.UI.Sound;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -40,6 +41,12 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 
         /// <summary>Why the video can not be used, null without problems</summary>
         public string? Error { get; internal set; }
+
+        /// <summary>The sound of the video, null as long as it is loading or if there is none. It is loaded when the video is selected.</summary>
+        public Waveform? Waveform { get; internal set; }
+
+        /// <summary>Why the sound can not be used, null without problems</summary>
+        public string? SoundError { get; internal set; }
 
         /// <summary>null if the video was not analyzed yet</summary>
         public VideoAnalysis? Analysis { get; private set; }

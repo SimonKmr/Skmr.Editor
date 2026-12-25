@@ -1,7 +1,9 @@
 ﻿using Skmr.Editor.Analyzer.Video;
 using Skmr.Editor.Data.Analysis;
+using Skmr.Editor.Engine.Audio;
 using Skmr.Editor.Engine.Video;
 using Skmr.Editor.MotionGraphics.UI.Files;
+using Skmr.Editor.MotionGraphics.UI.Sound;
 using Skmr.Editor.MotionGraphics.UI.Videos;
 using System;
 using System.Collections.Generic;
@@ -28,6 +30,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         private readonly List<VideoViewModel> waiting = [];
         private VideoViewModel? running;
         private CancellationTokenSource? cancellation;
+        private CancellationTokenSource? soundCancellation;
         private VideoViewModel[] videos = [];
 
         // Of the folder, only the opened one, the ones that are analyzed, and results that could not be saved
@@ -62,6 +65,9 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         /// <summary>Anything else about a video changed</summary>
         public event Action<VideoViewModel>? VideoChanged;
 
+        /// <summary>More of the sound of the selected video was loaded</summary>
+        public event Action? SoundChanged;
+
         public VideosViewModel(FilesViewModel files)
         {
             this.files = files;
@@ -89,7 +95,11 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             foreach (var video in old.Except(known)) Cancel(video);
             var isSelectionChanged = Selected != selected;
             Selected = selected;
-            if (isSelectionChanged) SelectionChanged?.Invoke();
+            if (isSelectionChanged)
+            {
+                SelectionChanged?.Invoke();
+                LoadSound();
+            }
             foreach (var video in known.Except(old)) _ = Load(video);
             VideosChanged?.Invoke();
         }
@@ -129,6 +139,36 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
                 loading.Release();
             }
             VideoChanged?.Invoke(video);
+        }
+
+        // Only of the selected video, because the whole file has to be decoded
+        private async void LoadSound()
+        {
+            soundCancellation?.Cancel();
+            if (Selected is not VideoViewModel video || video.Waveform?.Progress == 1) return;
+
+            var token = (soundCancellation = new CancellationTokenSource()).Token;
+            void Report()
+            {
+                if (video == Selected && !token.IsCancellationRequested) SoundChanged?.Invoke();
+            }
+            // Reported to this thread
+            IProgress<int> progress = new Progress<int>(_ => Report());
+            video.SoundError = null;
+            try
+            {
+                var file = await Task.Run(() => AudioFile.Open(video.Path), token);
+                if (!file.HasSound) return;
+                var waveform = video.Waveform = new Waveform(file.Duration);
+                Report();
+                await Task.Run(() => waveform.Load(file, () => progress.Report(0), token), token);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception e)
+            {
+                video.SoundError = e.Message;
+            }
+            Report();
         }
 
         private static async Task LoadAnalysis(VideoViewModel video)
