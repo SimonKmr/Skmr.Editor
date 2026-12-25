@@ -148,9 +148,13 @@ impl Stream {
             Update::Last => old.last.clone(),
             Update::Other => other.clone(),
         };
+        let altref = choose(header.altref, &old.altref, &old.golden);
+        // If altref is replaced by a copy at the same time, golden gets that copy and not the old altref, as in libvpx
+        let is_altref_copied = matches!(header.altref, Update::Last | Update::Other);
+        let golden = choose(header.golden, &old.golden, if is_altref_copied { &altref } else { &old.altref });
         self.references = Some(References {
-            golden: choose(header.golden, &old.golden, &old.altref),
-            altref: choose(header.altref, &old.altref, &old.golden),
+            golden,
+            altref,
             last: if header.updates_last { picture.clone() } else { old.last.clone() },
         });
         for unused in [old.last, old.golden, old.altref] {

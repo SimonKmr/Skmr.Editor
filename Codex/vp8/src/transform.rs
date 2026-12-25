@@ -1,21 +1,28 @@
 //! From coefficients back to differences of pixels.
+//!
+//! Correct streams never need more than 16 bits. Others wrap around, in the same way as in the vectorized libvpx.
+
+use std::num::Wrapping;
+
+type Value = Wrapping<i16>;
 
 /// Distributes the coefficients of Y2 as DC to the 16 blocks of Y.
 pub fn inverse_walsh(input: &[i16; 16]) -> [i16; 16] {
-    let mut columns = [0i32; 16];
+    let butterfly = |i: [Value; 4]| {
+        let (a, b, c, d) = (i[0] + i[3], i[1] + i[2], i[1] - i[2], i[0] - i[3]);
+        [a + b, c + d, a - b, d - c]
+    };
+    let mut rows = [[Wrapping(0); 4]; 4];
     for x in 0..4 {
-        let [i0, i1, i2, i3] = [0, 4, 8, 12].map(|y| input[y + x] as i32);
-        let (a, b, c, d) = (i0 + i3, i1 + i2, i1 - i2, i0 - i3);
-        columns[x] = a + b;
-        columns[4 + x] = c + d;
-        columns[8 + x] = a - b;
-        columns[12 + x] = d - c;
+        let column = butterfly([0, 4, 8, 12].map(|y| Wrapping(input[y + x])));
+        for y in 0..4 {
+            rows[y][x] = column[y];
+        }
     }
     let mut output = [0; 16];
-    for (row, out) in columns.chunks_exact(4).zip(output.chunks_exact_mut(4)) {
-        let (a, b, c, d) = (row[0] + row[3], row[1] + row[2], row[1] - row[2], row[0] - row[3]);
-        for (out, value) in out.iter_mut().zip([a + b, c + d, a - b, d - c]) {
-            *out = ((value + 3) >> 3) as i16;
+    for (row, output) in rows.iter().zip(output.chunks_exact_mut(4)) {
+        for (output, value) in output.iter_mut().zip(butterfly(*row)) {
+            *output = (value + Wrapping(3)).0 >> 3;
         }
     }
     output
@@ -23,9 +30,9 @@ pub fn inverse_walsh(input: &[i16; 16]) -> [i16; 16] {
 
 /// 4 values in one direction, with factors for sqrt(2) * sin(pi / 8) and sqrt(2) * cos(pi / 8)
 #[inline(always)]
-fn transform(i: [i32; 4]) -> [i32; 4] {
-    let sin = |value: i32| (value * 35468) >> 16;
-    let cos = |value: i32| value + ((value * 20091) >> 16);
+fn transform(i: [Value; 4]) -> [Value; 4] {
+    let sin = |value: Value| Wrapping((value.0 as i32 * 35468 >> 16) as i16);
+    let cos = |value: Value| value + Wrapping((value.0 as i32 * 20091 >> 16) as i16);
     let (a, b) = (i[0] + i[2], i[0] - i[2]);
     let c = sin(i[1]) - cos(i[3]);
     let d = cos(i[1]) + sin(i[3]);
@@ -34,28 +41,32 @@ fn transform(i: [i32; 4]) -> [i32; 4] {
 
 /// Adds a block of 4x4 to the prediction.
 pub fn add_block(input: &[i16; 16], pixels: &mut [u8], stride: usize) {
-    let mut columns = [[0i32; 4]; 4];
+    let mut rows = [[Wrapping(0); 4]; 4];
     for x in 0..4 {
-        let column = transform([0, 4, 8, 12].map(|y| input[y + x] as i32));
+        let column = transform([0, 4, 8, 12].map(|y| Wrapping(input[y + x])));
         for y in 0..4 {
-            columns[y][x] = column[y] as i16 as i32;
+            rows[y][x] = column[y];
         }
     }
-    for (row, pixels) in columns.iter().zip(pixels.chunks_mut(stride)) {
+    for (row, pixels) in rows.iter().zip(pixels.chunks_mut(stride)) {
         for (pixel, value) in pixels.iter_mut().zip(transform(*row)) {
-            *pixel = (*pixel as i32 + ((value + 4) >> 3)).clamp(0, 255) as u8;
+            *pixel = add(*pixel, value.0);
         }
     }
 }
 
 /// The same as `add_block` if there is only the first coefficient.
 pub fn add_dc(dc: i16, pixels: &mut [u8], stride: usize) {
-    let value = (dc as i32 + 4) >> 3;
     for pixels in pixels.chunks_mut(stride).take(4) {
         for pixel in &mut pixels[..4] {
-            *pixel = (*pixel as i32 + value).clamp(0, 255) as u8;
+            *pixel = add(*pixel, dc);
         }
     }
+}
+
+#[inline(always)]
+fn add(pixel: u8, value: i16) -> u8 {
+    (pixel as i16 + (value.wrapping_add(4) >> 3)).clamp(0, 255) as u8
 }
 
 #[cfg(test)]
