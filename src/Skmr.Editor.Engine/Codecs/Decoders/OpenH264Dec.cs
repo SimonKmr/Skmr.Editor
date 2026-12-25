@@ -87,8 +87,8 @@ namespace Skmr.Editor.Engine.Codecs.Decoders
 
             picture = new DecodedPicture
             {
-                Width = info.width,
-                Height = info.height,
+                StoredWidth = info.width,
+                StoredHeight = info.height,
                 Timestamp = (long)info.outputTimestamp,
                 PlaneY = info.planeY,
                 PlaneU = info.planeU,

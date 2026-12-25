@@ -37,8 +37,12 @@ namespace Skmr.Editor.Engine.Video
         private const int MaximumIdleReaders = 3;
         private readonly List<VideoReader> idleReaders = [];
 
-        public int Width => configuration.Width;
-        public int Height => configuration.Height;
+        /// <summary>Of the displayed picture, after <see cref="Rotation"/></summary>
+        public int Width => Rotation % 180 == 0 ? configuration.Width : configuration.Height;
+        public int Height => Rotation % 180 == 0 ? configuration.Height : configuration.Width;
+
+        /// <summary>How far the stored pictures are turned clockwise, in degrees. Pictures of this class are already turned.</summary>
+        public int Rotation { get; }
         public ColorFormat ColorFormat => configuration.ColorFormat;
         public int FrameCount => frames.Length;
 
@@ -53,7 +57,7 @@ namespace Skmr.Editor.Engine.Video
 
         private VideoFile(string path)
         {
-            (frames, read, configuration) = FileCache<VideoFile>.IsMatroska(path) ? OpenMatroska(path) : OpenMp4(path);
+            (frames, read, configuration, Rotation) = FileCache<VideoFile>.IsMatroska(path) ? OpenMatroska(path) : OpenMp4(path);
             if (frames.Length == 0) throw new InvalidDataException("The video does not contain any frames");
 
             decodingIndices = Enumerable.Range(0, frames.Length).OrderBy(i => frames[i].Timestamp).ToArray();
@@ -69,7 +73,7 @@ namespace Skmr.Editor.Engine.Video
             Duration = timestamps[^1] + TimeSpan.FromSeconds(1 / FrameRate);
         }
 
-        private static (EncodedFrame[], Func<int, byte[]>, H264Configuration) OpenMatroska(string path)
+        private static (EncodedFrame[], Func<int, byte[]>, H264Configuration, int) OpenMatroska(string path)
         {
             var reader = new MkvReader(path);
             try
@@ -79,7 +83,7 @@ namespace Skmr.Editor.Engine.Video
 
                 var source = reader.Frames.Where(x => x.Track == track).ToArray();
                 return (Array.ConvertAll(source, x => new EncodedFrame(x.Timestamp, x.IsKeyFrame)),
-                    i => reader.ReadFrame(source[i]), new H264Configuration(track.CodecPrivate));
+                    i => reader.ReadFrame(source[i]), new H264Configuration(track.CodecPrivate), 0);
             }
             catch
             {
@@ -88,7 +92,7 @@ namespace Skmr.Editor.Engine.Video
             }
         }
 
-        private static (EncodedFrame[], Func<int, byte[]>, H264Configuration) OpenMp4(string path)
+        private static (EncodedFrame[], Func<int, byte[]>, H264Configuration, int) OpenMp4(string path)
         {
             var reader = new Mp4Reader(path);
             try
@@ -97,7 +101,7 @@ namespace Skmr.Editor.Engine.Video
                 if (!h264InMp4.Contains(track.SampleEntry)) throw UnsupportedCodec(track.SampleEntry);
 
                 return (track.Frames.Select(x => new EncodedFrame(x.Timestamp, x.IsKeyFrame)).ToArray(),
-                    i => reader.ReadFrame(track.Frames[i]), new H264Configuration(track.Configuration));
+                    i => reader.ReadFrame(track.Frames[i]), new H264Configuration(track.Configuration), track.Rotation);
             }
             catch
             {

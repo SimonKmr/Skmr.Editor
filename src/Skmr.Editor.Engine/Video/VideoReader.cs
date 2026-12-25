@@ -80,16 +80,17 @@ namespace Skmr.Editor.Engine.Video
             while (nextDecodingIndex < File.FrameCount)
             {
                 var index = nextDecodingIndex++;
-                if (decoder.TryDecode(File.Read(index), index, out picture)) return Complete(picture);
+                if (decoder.TryDecode(File.Read(index), index, out picture)) return Complete(ref picture);
             }
-            if (decoder.TryFlush(out picture)) return Complete(picture);
+            if (decoder.TryFlush(out picture)) return Complete(ref picture);
 
             if (!hasPicture) throw new InvalidDataException($"The video could not be decoded (error {decoder.Errors:X})");
             return false;
         }
 
-        private bool Complete(DecodedPicture picture)
+        private bool Complete(ref DecodedPicture picture)
         {
+            picture = picture with { Rotation = File.Rotation };
             hasPicture = true;
             current = picture;
             CurrentIndex = File.GetDisplayIndex((int)picture.Timestamp);
