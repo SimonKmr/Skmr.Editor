@@ -14,13 +14,14 @@ namespace Skmr.Editor.Analyzer.Audio
         public static VideoAnalysis Analyze(VideoAnalysis analysis, string path, IReadOnlyList<ISoundMeasurement> measurements,
             IProgress<double>? progress = null, CancellationToken cancellation = default)
         {
-            AudioFile? file = null;
             try
             {
-                file = AudioFile.Open(path);
+                return Analyze(analysis, AudioFile.Open(path), measurements, progress, cancellation);
             }
-            catch (Exception e) when (e is NotSupportedException or InvalidDataException) { }
-            return Analyze(analysis, file, measurements, progress, cancellation);
+            catch (Exception e) when (e is NotSupportedException or InvalidDataException)
+            {
+                return Analyze(analysis, (AudioFile?)null, measurements, progress, cancellation);
+            }
         }
 
         /// <param name="analysis">Every one of its pictures gets the values of the sound that begins with it</param>

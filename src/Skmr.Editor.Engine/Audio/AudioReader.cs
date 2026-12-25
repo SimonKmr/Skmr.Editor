@@ -13,11 +13,17 @@ namespace Skmr.Editor.Engine.Audio
         // Enough for the overlap that the conversion of the sample rate needs
         private const int CachedFrames = 4;
 
+        // Then it is not damaged, but the whole file needs something that is not supported
+        private const int MaximumFailures = 20;
+
         private readonly Resampler? resampler = file.HasSound && file.SampleRate != AudioMixer.SampleRate
             ? new Resampler(file.SampleRate, AudioMixer.SampleRate) : null;
         private readonly LinkedList<(int Index, float[] Samples)> cache = new();
         private IAudioDecoder? decoder;
         private int nextIndex;
+
+        // Frames that failed without a single one that could be decoded
+        private int failures;
         private float[] source = [];
 
         public AudioReader(string path) : this(AudioFile.Open(path))
@@ -97,10 +103,14 @@ namespace Skmr.Editor.Engine.Audio
             var result = new float[file.FrameSize * Channels];
             try
             {
-                if (decoder!.TryDecode(file.ReadFrame(index), out var samples)) ToStereo(samples!, file.Channels, result);
+                if (decoder!.TryDecode(file.ReadFrame(index), out var samples))
+                {
+                    ToStereo(samples!, file.Channels, result);
+                    failures = int.MinValue;
+                }
             }
             // Damaged data can look like a part of the format that is not supported
-            catch (Exception e) when (e is InvalidDataException or NotSupportedException)
+            catch (Exception e) when (e is InvalidDataException || e is NotSupportedException && ++failures < MaximumFailures)
             {
                 // A damaged frame is silent, the next ones can still be fine
             }

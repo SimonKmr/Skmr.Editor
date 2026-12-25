@@ -101,6 +101,8 @@ namespace Skmr.Editor.App.Views.Director
             {
                 if (x == vm.SelectedVideo) UpdateSource();
             };
+            // Also while the rules have problems
+            vm.Rules.Changed += UpdateSource;
             UpdateSource();
         }
 

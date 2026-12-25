@@ -114,9 +114,10 @@ namespace Skmr.Editor.App.ViewModels
 
         public bool CanAnalyze(VideoViewModel video) => video.State == AnalysisState.None && video.Info is not null && (video.Analysis is null || IsOutdated(video));
 
-        /// <summary>Only measures what the rules can not find in the analysis.</summary>
+        /// <summary>Only measures what the rules can not find in the analysis, and never replaces a complete one.</summary>
         public void Analyze(VideoViewModel video)
         {
+            if (!CanAnalyze(video)) return;
             if (IsOutdated(video)) videos.AnalyzeSound(video);
             else videos.Analyze(video);
         }
