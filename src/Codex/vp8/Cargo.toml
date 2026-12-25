@@ -1,0 +1,19 @@
+[package]
+name = "codex-vp8"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "lib.rs"
+
+[[test]]
+name = "encoder"
+path = "../../../tests/Codex/vp8/encoder.rs"
+
+[[test]]
+name = "streams"
+path = "../../../tests/Codex/vp8/streams.rs"
+
+[dependencies]
+codex-common = { path = "../common" }

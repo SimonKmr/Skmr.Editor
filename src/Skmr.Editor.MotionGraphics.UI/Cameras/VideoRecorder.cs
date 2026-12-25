@@ -16,7 +16,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Cameras
     public record RecordedVideo(string? Path, string? Error);
 
     /// <summary>
-    /// Writes the pictures of a camera to an MP4 file while they are received. Every picture has its own time,
+    /// Writes the pictures of a camera to a Matroska file while they are received. Every picture has its own time,
     /// because cameras take fewer of them when it is dark, and pictures are left out if the computer is too slow.
     /// </summary>
     internal sealed class VideoRecorder

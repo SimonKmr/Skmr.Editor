@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.Build.NoTargets/3.7.134">
+
+  <!-- Only shows the files in Visual Studio, they are built with Cargo -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDefaultItems>false</EnableDefaultItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="**\*.rs;**\Cargo.toml;**\LICENSE*;README.md" Exclude="target\**;obj\**;bin\**" />
+  </ItemGroup>
+
+</Project>

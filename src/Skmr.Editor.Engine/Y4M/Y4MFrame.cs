@@ -6,13 +6,16 @@
         public int Height { get; }
 
         public int Size
-            => Width * Height * 3 / 2;
+            => YSize + 2 * ChromaSize;
 
         private Memory<byte> Data { get; }
 
         private int YSize => Width * Height;
-        private int ChromaSize => YSize / 4;
-        private int ChromaWidth => Width / 2;
+        private int ChromaSize => ChromaWidth * ChromaHeight;
+
+        // Odd sizes are rounded up, the last pixels also need a color
+        internal int ChromaWidth => (Width + 1) / 2;
+        internal int ChromaHeight => (Height + 1) / 2;
 
         public Y4MFrame(int width, int height)
         {

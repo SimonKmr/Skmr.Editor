@@ -16,8 +16,11 @@ namespace Skmr.Editor.Engine
             int height = image.Height;
 
             int ySize = width * height;
-            int cbSize = ySize / 4;
-            int crSize = ySize / 4;
+            // The last pixels of odd sizes also need a color
+            int chromaWidth = (width + 1) / 2;
+            int chromaHeight = (height + 1) / 2;
+            int cbSize = chromaWidth * chromaHeight;
+            int crSize = cbSize;
 
             byte[] data = new byte[ySize + cbSize + crSize];
             Span<byte> dataSpan = data;
@@ -39,9 +42,6 @@ namespace Skmr.Editor.Engine
             }
 
             // Cb/Cr planes - subsampled 4:2:0 (point sample at each 2x2 block origin)
-            int chromaWidth = width / 2;
-            int chromaHeight = height / 2;
-
             for (int cy = 0; cy < chromaHeight; cy++)
             {
                 int chromaRowOffset = cy * chromaWidth;
@@ -72,15 +72,14 @@ namespace Skmr.Editor.Engine
             byte[] frameData = y4m.GetData();
 
             int ySize = width * height;
-            int cbSize = ySize / 4;
-            int crSize = ySize / 4;
+            int chromaWidth = y4m.ChromaWidth;
+            int cbSize = chromaWidth * y4m.ChromaHeight;
+            int crSize = cbSize;
 
             ReadOnlySpan<byte> data = frameData;
             ReadOnlySpan<byte> yComponent = data.Slice(0, ySize);
             ReadOnlySpan<byte> cbComponent = data.Slice(ySize, cbSize);
             ReadOnlySpan<byte> crComponent = data.Slice(ySize + cbSize, crSize);
-
-            int chromaWidth = width / 2;
 
             RGB[] pixels = new RGB[width * height];
 

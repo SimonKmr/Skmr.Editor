@@ -34,16 +34,9 @@ namespace Skmr.Editor.Engine.Bitstreams.Y4M
         public void Read(out Frame<RGB> frame)
         {
             while (stream.ReadByte() != '\n') ;
-            var buffer = new byte[Width * Height * 3 / 2];
-            stream.Read(buffer, 0, buffer.Length);
-
-            if (buffer is null)
-            {
-                frame = null!;
-                return;
-            }
-
-            frame = new Y4MFrame(Width, Height, buffer).ToImage();
+            var buffer = new Y4MFrame(Width, Height);
+            stream.Read(buffer.GetSpan());
+            frame = buffer.ToImage();
         }
 
         public void Dispose()
