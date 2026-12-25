@@ -159,6 +159,7 @@ namespace Skmr.Editor.UI.Components.Docking
             private readonly Button close;
             private readonly Ellipse keys = new() { Width = 6, Height = 6, Fill = Palette.Accent, Margin = new(0, 1, 7, 0), VerticalAlignment = VerticalAlignment.Center };
             private Point? pressed;
+            private bool isDragged;
 
             public DockItem Item { get; }
 
@@ -222,7 +223,7 @@ namespace Skmr.Editor.UI.Components.Docking
                 dock.Layout.Select(Item.Id);
                 dock.Activate(Item.Id);
                 if (!properties.IsLeftButtonPressed) return;
-                pressed = e.GetPosition(dock);
+                (pressed, isDragged) = (e.GetPosition(dock), false);
                 e.Pointer.Capture(this);
             }
 
@@ -231,7 +232,12 @@ namespace Skmr.Editor.UI.Components.Docking
                 base.OnPointerMoved(e);
                 if (pressed is not { } start) return;
                 var position = e.GetPosition(dock);
-                if (!dock.IsDragging && Math.Max(Math.Abs(position.X - start.X), Math.Abs(position.Y - start.Y)) >= DragDistance) dock.StartDrag(Item);
+                if (!isDragged && Math.Max(Math.Abs(position.X - start.X), Math.Abs(position.Y - start.Y)) >= DragDistance)
+                {
+                    // Only once, it can be cancelled while the button is still pressed
+                    isDragged = true;
+                    dock.StartDrag(Item);
+                }
                 dock.Drag(position);
             }
 
