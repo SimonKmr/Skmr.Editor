@@ -61,7 +61,6 @@ impl IntraSearch {
         coder: &mut Coder,
         picture: &mut Picture,
         result: &mut Candidate,
-        with_blocks: bool,
     ) {
         let IntraSearch { trial, best } = self;
         best.modes = crate::modes::MacroblockModes::new(0);
@@ -105,13 +104,11 @@ impl IntraSearch {
                 has_chroma.swap(0, 1);
             }
         }
-        if with_blocks {
-            let limit = luma_cost.min(result.cost.saturating_sub(chroma_cost));
-            if let Some(part) = blocks(frame, position, picture, trial, limit) {
-                luma = part;
-                std::mem::swap(trial, best);
-                has_chroma.swap(0, 1);
-            }
+        let limit = luma_cost.min(result.cost.saturating_sub(chroma_cost));
+        if let Some(part) = blocks(frame, position, picture, trial, limit) {
+            luma = part;
+            std::mem::swap(trial, best);
+            has_chroma.swap(0, 1);
         }
         if !has_chroma[1] {
             for i in 16..24 {

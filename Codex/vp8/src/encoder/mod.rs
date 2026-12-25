@@ -72,6 +72,8 @@ pub(crate) struct Effort {
     inter_modes: usize,
     /// Up to which squared error of a pixel, in squared steps of the quantizer, the first try without coefficients is taken
     accepted_error: f64,
+    /// In frames that are predicted from others, intra modes are only tried if their rough cost is less than this many times the other one
+    intra_limit: f64,
     /// Distance in pixels with which the search for motion starts
     search_step: i32,
     /// The same for golden and altref, which start with the result for the last frame
@@ -89,6 +91,7 @@ impl Speed {
                 references: 3,
                 inter_modes: 6,
                 accepted_error: 0.0,
+                intra_limit: 4.0,
                 search_step: 32,
                 other_search_step: 32,
             },
@@ -100,6 +103,7 @@ impl Speed {
                 references: 3,
                 inter_modes: 3,
                 accepted_error: 0.007,
+                intra_limit: 2.0,
                 search_step: 16,
                 other_search_step: 2,
             },
@@ -111,6 +115,7 @@ impl Speed {
                 references: 1,
                 inter_modes: 1,
                 accepted_error: 0.012,
+                intra_limit: 1.2,
                 search_step: 8,
                 other_search_step: 1,
             },

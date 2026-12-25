@@ -138,7 +138,6 @@ impl Worker {
             let position =
                 Position { column, row, surroundings: &surroundings, above: contexts[column], left, row_above: &row_above };
             best.cost = u64::MAX;
-            let mut with_blocks = true;
             let mut with_intra = true;
             if !frame.references.is_empty() {
                 let vectors = vectors_before(before, size, column, row);
@@ -146,11 +145,11 @@ impl Worker {
                 let intra_estimate = intra.estimate(frame, &position, &result.picture);
                 result.best_sum += estimate.min(intra_estimate);
                 result.intra_sum += intra_estimate;
-                with_intra = !best.modes.is_skipped || intra_estimate < estimate;
-                with_blocks = intra_estimate < estimate * 2;
+                let limit = (estimate as f64 * frame.effort.intra_limit) as u64;
+                with_intra = intra_estimate < if best.modes.is_skipped { estimate } else { limit };
             }
             if with_intra {
-                intra.search(frame, &position, coder, &mut result.picture, best, with_blocks);
+                intra.search(frame, &position, coder, &mut result.picture, best);
             }
 
             best.levels.update_contexts(&mut contexts[column], &mut left, best.modes.has_y2());

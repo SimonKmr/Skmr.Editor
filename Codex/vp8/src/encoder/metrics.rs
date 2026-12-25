@@ -1,7 +1,5 @@
 //! How different two blocks are.
 
-use crate::picture::Pixels;
-
 /// Sum of the absolute differences of a square of N pixels
 #[inline]
 pub fn sad<const N: usize>(a: &[u8], a_stride: usize, b: &[u8], b_stride: usize) -> u32 {
@@ -53,11 +51,8 @@ pub fn sse<const N: usize>(a: &[u8], a_stride: usize, b: &[u8], b_stride: usize)
     sum
 }
 
+/// Only for one row, more than 60000 pixels could be too much for the sum.
 #[inline]
-fn sse_row(a: &[u8], b: &[u8]) -> u32 {
+pub fn sse_row(a: &[u8], b: &[u8]) -> u32 {
     a.iter().zip(b).map(|(&a, &b)| (a as i16 - b as i16) as i32).map(|d| (d * d) as u32).sum()
-}
-
-pub fn sse_plane(a: &Pixels, b: &Pixels) -> u64 {
-    a.data.chunks_exact(a.width).zip(b.data.chunks_exact(b.width)).map(|(a, b)| sse_row(a, b) as u64).sum()
 }

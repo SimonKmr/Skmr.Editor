@@ -14,7 +14,7 @@ use crate::tokens::{Context, Factors};
 use super::cost::{token_costs, MvCosts};
 use super::header::{best_prob, choose_probs, write_header, HeaderSettings};
 use super::macroblock::FrameSettings;
-use super::metrics::sse_plane;
+use super::metrics::sse_row;
 use super::quantize::Lambda;
 use super::rows::{self, Macroblock, Size};
 use super::syntax::{write_block, write_modes, Count, Counter, ModeProbs, Sink, Writer};
@@ -158,11 +158,22 @@ impl Stream {
 
     /// Applies the loop filter with the level that comes closest to the source.
     fn choose_filter(&mut self, picture: &mut Picture, is_keyframe: bool, quantizer: u8) {
+        // In large pictures some of the rows are enough
+        let distance = (self.rows / 12).max(1);
+        let is_tried = |row: usize| row % distance == distance / 2;
         let mut trial = Picture::new(self.columns, self.rows);
         let mut error = |level: u8| {
-            trial.planes[0].data.copy_from_slice(&picture.planes[0].data);
-            self.filter(&mut trial, level, is_keyframe, false);
-            sse_plane(&trial.planes[0], &self.source.planes[0])
+            let mut sum = 0;
+            for row in (0..self.rows).filter(|&row| is_tried(row)) {
+                let width = self.columns * 16;
+                // The filter also reads 4 rows of pixels above
+                let area = width * (row * 16).saturating_sub(4)..width * (row * 16 + 16);
+                trial.planes[0].data[area.clone()].copy_from_slice(&picture.planes[0].data[area.clone()]);
+                self.filter_row(&mut trial, row, level, is_keyframe, false);
+                let lines = trial.planes[0].data[area.clone()].chunks(width).zip(self.source.planes[0].data[area].chunks(width));
+                sum += lines.map(|(a, b)| sse_row(a, b) as u64).sum::<u64>();
+            }
+            sum
         };
         let start = if is_keyframe { quantizer * 3 / 8 } else { self.filter_level };
         let mut best = (error(start), start);
@@ -176,22 +187,23 @@ impl Stream {
             step /= 2;
         }
         self.filter_level = best.1;
-        self.filter(picture, best.1, is_keyframe, true);
+        for row in 0..self.rows {
+            self.filter_row(picture, row, best.1, is_keyframe, true);
+        }
     }
 
-    fn filter(&self, picture: &mut Picture, level: u8, is_keyframe: bool, with_color: bool) {
+    fn filter_row(&self, picture: &mut Picture, row: usize, level: u8, is_keyframe: bool, with_color: bool) {
         if level == 0 {
             return;
         }
         let header = FilterHeader { is_simple: false, level: level as i32, sharpness: 0 };
-        for (row, macroblocks) in self.macroblocks.chunks_exact(self.columns).enumerate() {
-            let strength = |macroblock: &Macroblock| {
-                let has_coefficients = macroblock.levels.ends != [0; 25];
-                Strength::new(&header, &Segmentation::default(), &FILTER_DELTAS, &macroblock.modes, has_coefficients)
-            };
-            let strengths: Vec<Strength> = macroblocks.iter().map(strength).collect();
-            filter_row(picture, row, &strengths, &header, is_keyframe, with_color);
-        }
+        let strength = |macroblock: &Macroblock| {
+            let has_coefficients = macroblock.levels.ends != [0; 25];
+            Strength::new(&header, &Segmentation::default(), &FILTER_DELTAS, &macroblock.modes, has_coefficients)
+        };
+        let macroblocks = &self.macroblocks[row * self.columns..][..self.columns];
+        let strengths: Vec<Strength> = macroblocks.iter().map(strength).collect();
+        filter_row(picture, row, &strengths, &header, is_keyframe, with_color);
     }
 
     fn write(&mut self, kind: Kind, quantizer: u8) -> Result<Vec<u8>> {
