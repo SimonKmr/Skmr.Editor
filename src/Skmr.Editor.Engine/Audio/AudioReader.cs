@@ -99,7 +99,8 @@ namespace Skmr.Editor.Engine.Audio
             {
                 if (decoder!.TryDecode(file.ReadFrame(index), out var samples)) ToStereo(samples!, file.Channels, result);
             }
-            catch (InvalidDataException)
+            // Damaged data can look like a part of the format that is not supported
+            catch (Exception e) when (e is InvalidDataException or NotSupportedException)
             {
                 // A damaged frame is silent, the next ones can still be fine
             }

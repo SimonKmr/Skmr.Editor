@@ -9,6 +9,20 @@ namespace Skmr.Editor.Analyzer.Audio
         // Pictures can be missing for a long time in damaged files
         private static readonly TimeSpan maximumPart = TimeSpan.FromSeconds(10);
 
+        /// <summary>The values are unknown if the format of the sound is not supported.</summary>
+        /// <inheritdoc cref="Analyze(VideoAnalysis, AudioFile?, IReadOnlyList{ISoundMeasurement}, IProgress{double}?, CancellationToken)"/>
+        public static VideoAnalysis Analyze(VideoAnalysis analysis, string path, IReadOnlyList<ISoundMeasurement> measurements,
+            IProgress<double>? progress = null, CancellationToken cancellation = default)
+        {
+            AudioFile? file = null;
+            try
+            {
+                file = AudioFile.Open(path);
+            }
+            catch (Exception e) when (e is NotSupportedException or InvalidDataException) { }
+            return Analyze(analysis, file, measurements, progress, cancellation);
+        }
+
         /// <param name="analysis">Every one of its pictures gets the values of the sound that begins with it</param>
         /// <param name="file">null if the sound can not be read. Its values are unknown then, in contrast to a video without sound, which is silent</param>
         /// <param name="progress">From 0 to 1</param>
@@ -24,6 +38,8 @@ namespace Skmr.Editor.Analyzer.Audio
                 var start = frames[i].Time;
                 var end = i + 1 < frames.Length ? frames[i + 1].Time : start + analysis.Interval;
                 if (end - start > maximumPart) end = start + maximumPart;
+                // There is only silence behind the end
+                if (end > analysis.Duration && start < analysis.Duration) end = analysis.Duration;
 
                 var position = ToPosition(start);
                 var length = (int)Math.Max(0, ToPosition(end) - position) * AudioMixer.Channels;

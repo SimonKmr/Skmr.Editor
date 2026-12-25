@@ -57,7 +57,7 @@ namespace Skmr.Editor.App.Views.Timeline.Videos
 
             var isFeature = track.Info.Kind == DataKind.Feature;
             Name = GetName(track, isRule);
-            var description = track.Values.All(x => x is null) ? "Could not be measured"
+            var description = track.Values.All(x => x is null) ? isRule ? "No values" : "Could not be measured"
                 : !isFeature ? $"Average {Format(track.Average)}, highest {Format(track.Maximum)}"
                 : track.Maximum == 0 ? "Not found"
                 : $"In {track.Share.ToString("P0", CultureInfo.InvariantCulture)} of the pictures, up to {Format(track.Maximum)}";

@@ -54,6 +54,9 @@ namespace Skmr.Editor.App.ViewModels
 
         public AnalysisState State { get; internal set; }
 
+        /// <summary>The next analysis keeps what was found in the pictures</summary>
+        internal bool IsOnlySound { get; set; }
+
         /// <summary>From 0 to 1</summary>
         public double Progress { get; internal set; }
 

@@ -202,9 +202,15 @@ namespace Skmr.Editor.App.ViewModels
         #region Analysis
 
         /// <summary>One video after the other, each of them already uses the whole computer.</summary>
-        public void Analyze(VideoViewModel video)
+        public void Analyze(VideoViewModel video) => Enqueue(video, false);
+
+        /// <summary>Adds the sound to the analysis and keeps everything that was found in the pictures. Much faster.</summary>
+        public void AnalyzeSound(VideoViewModel video) => Enqueue(video, video.Analysis is not null);
+
+        private void Enqueue(VideoViewModel video, bool isOnlySound)
         {
             if (video.State != AnalysisState.None || video.Info is null) return;
+            video.IsOnlySound = isOnlySound;
             video.State = AnalysisState.Waiting;
             video.AnalysisError = null;
             waiting.Add(video);
@@ -258,13 +264,15 @@ namespace Skmr.Editor.App.ViewModels
                 VideoChanged?.Invoke(video);
             });
 
+            var pictures = video.IsOnlySound ? video.Analysis : null;
             try
             {
                 var (analysis, tracks) = await Task.Run(() =>
                 {
+                    var start = pictures is null ? PictureShare : 0;
                     IVision[] visions = game.Create is null ? [] : [game.Create()];
-                    var result = FeatureExtractor.Analyze(VideoFile.Open(video.Path), visions, [new Motion()], analysisInterval, new PartialProgress(progress, 0, PictureShare), token);
-                    result = SoundExtractor.Analyze(result, OpenSound(video.Path), [new Loudness()], new PartialProgress(progress, PictureShare, 1), token);
+                    pictures ??= FeatureExtractor.Analyze(VideoFile.Open(video.Path), visions, [new Motion()], analysisInterval, new PartialProgress(progress, 0, start), token);
+                    var result = SoundExtractor.Analyze(pictures, video.Path, [new Loudness()], new PartialProgress(progress, start, 1), token);
                     return (result, VideoViewModel.CreateTracks(result));
                 });
                 video.SetAnalysis(analysis, tracks);
@@ -277,19 +285,6 @@ namespace Skmr.Editor.App.ViewModels
                 video.AnalysisError = "The analysis failed: " + e.GetBaseException().Message;
             }
             video.State = AnalysisState.None;
-        }
-
-        // The page of the video shows why, the pictures can still be used
-        private static AudioFile? OpenSound(string path)
-        {
-            try
-            {
-                return AudioFile.Open(path);
-            }
-            catch (Exception e) when (e is NotSupportedException or InvalidDataException)
-            {
-                return null;
-            }
         }
 
         private class PartialProgress(IProgress<double> whole, double start, double end) : IProgress<double>

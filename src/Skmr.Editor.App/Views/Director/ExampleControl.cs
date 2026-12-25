@@ -39,7 +39,7 @@ namespace Skmr.Editor.App.Views.Director
             vm.Playback.IsPlayingChanged += () => play.Content = vm.Playback.IsPlaying ? "■  Stop" : "▶  Play";
             var analyze = Palette.CreateButton("Analyze", "Measures the video, so that the rules can choose its best parts", () =>
             {
-                if (vm.SelectedVideo is { } selected) main.Videos.Analyze(selected);
+                if (vm.SelectedVideo is { } selected) vm.Rules.Analyze(selected);
             });
             analyze.Background = Palette.Item;
 
@@ -87,7 +87,7 @@ namespace Skmr.Editor.App.Views.Director
                 var selected = vm.SelectedVideo;
                 source.IsVisible = selected is not null;
                 hint.IsVisible = selected is null;
-                analyze.IsVisible = selected is { Analysis: null, State: AnalysisState.None, Info: not null };
+                analyze.IsVisible = selected is not null && vm.Rules.CanAnalyze(selected);
                 sourceDetails.Text = selected is null ? "" : $"of the selected clip: {Path.GetFileName(selected.Path)}{(selected.State == AnalysisState.None && selected.AnalysisError is null ? "" : ", " + VideoTexts.GetState(selected))}{(vm.CanChoosePart ? "" : vm.SelectedClip is { } clip && vm.IsWebcam(clip) ? ", which has to fit to the voice" : ", the first clip of a passage decides where it begins")}";
             }
             vm.ExampleChanged += () =>

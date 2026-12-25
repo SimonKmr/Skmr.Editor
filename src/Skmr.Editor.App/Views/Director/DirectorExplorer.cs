@@ -154,7 +154,7 @@ namespace Skmr.Editor.App.Views.Director
                 var state = video.State != AnalysisState.None ? VideoTexts.GetState(video) : video.AnalysisError ?? $"{length}, {GetRulesState(video)}";
                 return new(file.Picture, State: state, Progress: video.State == AnalysisState.Running ? video.Progress : null, HasProblem: video.AnalysisError is not null, ToolTip: Path,
                     Command: isAnalyzed || video.Info is null ? null
-                        : video.State == AnalysisState.None ? new("Analyze", isOutdated ? "The rules use something that was not measured in this video yet" : "Measures the video, so that the rules can choose its best parts", () => Vm.Videos.Analyze(video))
+                        : video.State == AnalysisState.None ? new("Analyze", isOutdated ? "Measures the loudness, which the rules use" : "Measures the video, so that the rules can choose its best parts", () => Vm.Director.Rules.Analyze(video))
                         : new("Cancel", null, () => Vm.Videos.Cancel(video)));
             }
 

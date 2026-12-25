@@ -20,7 +20,8 @@ namespace Skmr.Editor.App.ViewModels
         public const string Extension = "rules";
 
         // Every analysis contains it, therefore the rules are also right before the first one
-        private static readonly DataInfo[] measurements = [new(Motion.MeasurementName, DataKind.Measurement), new(Loudness.MeasurementName, DataKind.Measurement)];
+        private static readonly DataInfo loudness = new(Loudness.MeasurementName, DataKind.Measurement);
+        private static readonly DataInfo[] measurements = [new(Motion.MeasurementName, DataKind.Measurement), loudness];
 
         private readonly DocumentViewModel document;
         private readonly VideosViewModel videos;
@@ -107,9 +108,18 @@ namespace Skmr.Editor.App.ViewModels
             ResultsChanged?.Invoke();
         }
 
-        /// <summary>The rules need something that did not exist yet when the video was analyzed</summary>
-        public bool IsOutdated(VideoViewModel video) => video.Analysis is { } analysis
-            && measurements.Any(x => !analysis.Data.Contains(x) && File.Text.Contains(RuleInsert.GetText(x), StringComparison.Ordinal));
+        /// <summary>The rules use the loudness, but it was not measured yet when the video was analyzed</summary>
+        public bool IsOutdated(VideoViewModel video) => video.Analysis is { } analysis && !analysis.Data.Contains(loudness)
+            && File.Text.Split('\n').Any(x => x.Split("//")[0].Contains(RuleInsert.GetText(loudness), StringComparison.Ordinal));
+
+        public bool CanAnalyze(VideoViewModel video) => video.State == AnalysisState.None && video.Info is not null && (video.Analysis is null || IsOutdated(video));
+
+        /// <summary>Only measures what the rules can not find in the analysis.</summary>
+        public void Analyze(VideoViewModel video)
+        {
+            if (IsOutdated(video)) videos.AnalyzeSound(video);
+            else videos.Analyze(video);
+        }
 
         private void Parse()
         {
