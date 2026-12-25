@@ -10,8 +10,10 @@ using Skmr.Editor.MotionGraphics.Elements;
 using Skmr.Editor.MotionGraphics.UI.Models;
 using Skmr.Editor.MotionGraphics.UI.ViewModels;
 using Skmr.Editor.MotionGraphics.UI.Views.Element;
+using Skmr.Editor.MotionGraphics.UI.Views.Explorer;
 using Skmr.Editor.UI.Components;
 using Skmr.Editor.UI.Components.Controls;
+using Skmr.Editor.UI.Components.Explorer;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -330,6 +332,23 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             return box;
         }
 
+        private void ShowPictures(Control owner, string selected, Action<string> use, Action browse)
+        {
+            var flyout = new Flyout { Placement = PlacementMode.LeftEdgeAlignedTop };
+            var explorer = new PictureExplorer(vm, selected, path =>
+            {
+                flyout.Hide();
+                use(path);
+            }, () =>
+            {
+                flyout.Hide();
+                browse();
+            });
+            flyout.Closed += (_, _) => explorer.Dispose();
+            flyout.Content = new ExplorerView(explorer, ExplorerLayout.Tiles) { Width = 366, Height = 380 };
+            flyout.ShowAt(owner);
+        }
+
         private Control CreateText(Layer layer, SettingProperty setting, Action<object?> set)
         {
             var isFile = setting.Name is "FontFile" or "ImagePath" or "VideoPath" or nameof(Graphic.Picture);
@@ -370,7 +389,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             };
             if (!isFile) return box;
 
-            var browse = Palette.CreateButton("…", "Choose a file", async () =>
+            async void Browse()
             {
                 var filter = setting.Name switch
                 {
@@ -380,8 +399,19 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 };
                 var files = await TopLevel.GetTopLevel(this)!.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { FileTypeFilter = [filter] });
                 if (files.Count == 0 || files[0].TryGetLocalPath() is not string path) return;
+                Use(path);
+            }
+            void Use(string path)
+            {
                 box.Text = path;
                 Apply();
+            }
+            var isPicture = setting.Name is "ImagePath" or nameof(Graphic.Picture);
+            Button browse = null!;
+            browse = Palette.CreateButton("…", isPicture ? "Choose one of the pictures in Files, or another one" : "Choose a file", () =>
+            {
+                if (isPicture) ShowPictures(browse, setting.Value as string ?? "", Use, Browse);
+                else Browse();
             });
             browse.Background = Palette.Item;
             return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { box, browse } };

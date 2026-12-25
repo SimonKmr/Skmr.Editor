@@ -219,7 +219,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
 
             // Everything else belongs to the control in which text is entered or an item is chosen
             var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
-            if (focused is not (TextBox or TextEditor or ComboBox or ComboBoxItem or MenuItem))
+            // A list that opened above the window has its own focus
+            if (focused is not (TextBox or TextEditor or ComboBox or ComboBoxItem or MenuItem) && e.Source is not TextBox)
             {
                 action ??= isCommand ? GetUndoCommand(e.Key, isShift) : null;
                 if (vm.OpenArea == Area.Files) action ??= isCommand ? null : files.GetCommand(e.Key, isShift);

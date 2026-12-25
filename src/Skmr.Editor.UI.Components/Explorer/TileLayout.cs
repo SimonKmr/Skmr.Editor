@@ -11,6 +11,9 @@ namespace Skmr.Editor.UI.Components.Explorer
     /// <summary>The items of every section as large pictures. The sections can be closed.</summary>
     internal class TileLayout : UserControl, IExplorerLayout
     {
+        // More of them would take too long to create
+        private const int MaximumItems = 200;
+
         private readonly IExplorer explorer;
         private readonly SearchBar search;
         private readonly StackPanel sections = new() { Margin = new(8, 0, 0, 12) };
@@ -56,7 +59,7 @@ namespace Skmr.Editor.UI.Components.Explorer
         {
             // Without the space after the last one three of them fit into a row
             var list = new WrapPanel();
-            foreach (var item in items)
+            foreach (var item in items.Take(MaximumItems))
             {
                 var tile = new Tile(explorer, item) { Margin = new(-2, 0, 6, 8) };
                 tiles.Add(tile);
@@ -67,9 +70,12 @@ namespace Skmr.Editor.UI.Components.Explorer
             toggle.HorizontalAlignment = HorizontalAlignment.Left;
             toggle.FontWeight = FontWeight.SemiBold;
             toggle.Padding = new(0, 2);
+            var more = Row.CreateName($"{items.Count - MaximumItems} more, use the search to find them");
+            more.Foreground = Palette.DimText;
             void Update()
             {
                 list.IsVisible = !closed.Contains(section);
+                more.IsVisible = list.IsVisible && items.Count > MaximumItems;
                 toggle.Content = $"{(list.IsVisible ? "▾" : "▸")}  {section.Name}";
             }
             toggle.Click += (_, _) =>
@@ -94,6 +100,7 @@ namespace Skmr.Editor.UI.Components.Explorer
                 {
                     new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new(0, 4), Children = { toggle.Col(0), right.Col(1) } },
                     list,
+                    more,
                 },
             };
         }
