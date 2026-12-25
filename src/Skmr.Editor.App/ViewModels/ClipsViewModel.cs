@@ -259,11 +259,14 @@ namespace Skmr.Editor.App.ViewModels
         /// <param name="isAll">Also those that become visible when the clip is longer</param>
         public IEnumerable<ClipMarker> GetMarkers(Layer clip, bool isAll = false)
         {
-            // The sound of a video would repeat them below the picture
-            if (GetFile(clip) is not MediaFile file || clip.Element is not ITimedElement timed || clip.Element is Audio && file.Kind == FileKind.Video && clip.Group != 0) return [];
-            return notes.Get(file.Path).GetMarkers()
-                .Select(x => new ClipMarker(clip.Start + (int)Math.Round((x.Start.TotalSeconds - timed.SourceStart) * Project.Fps), x))
-                .Where(x => isAll || x.Frame >= clip.Start && x.Frame < clip.End);
+            if (GetFile(clip) is not MediaFile file || clip.Element is not ITimedElement timed || notes.Get(file.Path) is { IsEmpty: true }) return [];
+            var markers = notes.Get(file.Path).GetMarkers().Select(x => new ClipMarker(GetFrame(clip, timed, x), x)).Where(x => isAll || x.Frame >= clip.Start && x.Frame < clip.End);
+            if (clip.Element is not Audio || file.Kind != FileKind.Video || clip.Group == 0) return markers;
+            // The picture above the sound already shows them
+            var pictures = Video.Layers.Where(x => x.Group == clip.Group && x.Element is Video video && video.VideoPath == file.Path).ToArray();
+            return markers.Where(x => !pictures.Any(y => x.Frame >= y.Start && x.Frame < y.End && Math.Abs(GetFrame(y, (ITimedElement)y.Element, x.Note) - x.Frame) <= 1));
+
+            int GetFrame(Layer layer, ITimedElement element, TimeNote note) => layer.Start + (int)Math.Round((note.Start.TotalSeconds - element.SourceStart) * Project.Fps);
         }
 
         #endregion

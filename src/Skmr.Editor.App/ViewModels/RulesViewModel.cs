@@ -107,6 +107,8 @@ namespace Skmr.Editor.App.ViewModels
             {
                 Data = data;
                 Parse();
+                // The last rules without errors are still used, with the new data
+                if (File.Problems.Count > 0) ResultsChanged?.Invoke();
                 return;
             }
             Changed?.Invoke();

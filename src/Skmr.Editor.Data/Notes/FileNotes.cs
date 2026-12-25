@@ -54,18 +54,20 @@ namespace Skmr.Editor.Data.Notes
                 var next = FindNext(frames, note.Start);
                 var isBetween = next == frames.Count || note.End is not TimeSpan end || frames[next].Time >= end;
                 // Exactly at a picture it is this one
-                if (isBetween && (next == frames.Count || frames[next].Time > note.Start)) next--;
+                if (isBetween && (next == frames.Count || frames[next].Time > note.Start + tolerance)) next--;
                 values[Math.Max(0, next)] = 1;
                 for (int i = next + 1; i < frames.Count && frames[i].Time < note.End; i++) values[i] = 1;
             }
             return values;
         }
 
+        // The playhead can be slightly earlier than the picture it shows
+        private static readonly TimeSpan tolerance = TimeSpan.FromMilliseconds(1);
+
         /// <returns>Index of the first picture that is not earlier</returns>
         private static int FindNext(IReadOnlyList<FrameInfo> frames, TimeSpan time)
         {
-            // The playhead can be slightly earlier than the picture it shows
-            time -= TimeSpan.FromMilliseconds(1);
+            time -= tolerance;
             var (low, high) = (0, frames.Count);
             while (low < high)
             {

@@ -78,8 +78,11 @@ namespace Skmr.Editor.App.ViewModels
                 if (files.Folder == folder) return;
                 folder = files.Folder;
                 // The ones of known files can have been deleted
-                if (folder is not null) Load(folder.Notes.Union(folder.Files.Select(x => x.Path).Where(known.ContainsKey)), isAgain: true);
+                if (folder is not null) Load(folder.Notes.Concat(folder.Files.Select(x => x.Path).Where(known.ContainsKey)), isAgain: true);
+                Open();
             };
+            // What was undone before can not follow the new edit
+            document.Committed += redoSteps.Clear;
         }
 
         /// <returns>What is saved, empty as long as it is loading</returns>
@@ -101,7 +104,7 @@ namespace Skmr.Editor.App.ViewModels
 
         private async void Load(IEnumerable<string> paths, bool isAgain = false)
         {
-            var missing = paths.Where(x => x != "" && (isAgain || !known.ContainsKey(x))).ToArray();
+            var missing = paths.Where(x => x != "" && (isAgain || !known.ContainsKey(x))).Distinct(FilesViewModel.PathComparer).ToArray();
             if (missing.Length == 0) return;
             foreach (var path in missing) known.TryAdd(path, FileNotes.Empty);
             var before = missing.ToDictionary(x => x, Get, FilesViewModel.PathComparer);
@@ -149,7 +152,7 @@ namespace Skmr.Editor.App.ViewModels
             var before = Opened;
             var (notes, error) = await Task.Run(() => Read(path));
             // Something else was opened, or it was edited in the meantime
-            if (load != loads || Opened != before) return;
+            if (load != loads || Opened != before || committed != Opened) return;
             (Error, CanEdit) = (error, error is null);
             var index = Selected is null ? -1 : IndexOf(Selected);
             (Opened, committed) = (notes, notes);
@@ -195,6 +198,8 @@ namespace Skmr.Editor.App.ViewModels
         public void Select(TimeNote? note)
         {
             if (ReferenceEquals(note, Selected)) return;
+            // It belongs to the previous one
+            document.CompleteInput();
             Selected = note;
             SelectionChanged?.Invoke();
         }
@@ -227,6 +232,7 @@ namespace Skmr.Editor.App.ViewModels
         private void Add(TimeNote note)
         {
             if (!CanEdit) return;
+            document.CompleteInput();
             Selected = note;
             Set(Opened with { Times = Sort(Opened.Times.Append(note)) });
             Commit();
@@ -248,7 +254,7 @@ namespace Skmr.Editor.App.ViewModels
         {
             name = name.Trim();
             if (name == "" || name == note.Name) return;
-            var same = known.Values.Prepend(Opened).SelectMany(x => x.Times)
+            var same = known.Where(x => !FilesViewModel.PathComparer.Equals(x.Key, Path)).Select(x => x.Value).Prepend(Opened).SelectMany(x => x.Times)
                 .FirstOrDefault(x => x.IsSegment == note.IsSegment && !ReferenceEquals(x, note) && FileNotes.NameComparer.Equals(x.Name, name));
             Change(note, note with { Name = same?.Name ?? name, Color = same?.Color ?? note.Color });
             Commit();
@@ -257,7 +263,10 @@ namespace Skmr.Editor.App.ViewModels
         public void Delete(TimeNote note)
         {
             if (!CanEdit || IndexOf(note) < 0) return;
-            if (ReferenceEquals(Selected, note)) Selected = null;
+            // Completing the input replaces the selected one
+            var isSelected = ReferenceEquals(Selected, note);
+            document.CompleteInput();
+            if (isSelected) (note, Selected) = (Selected!, null);
             Set(Opened with { Times = [.. Opened.Times.Where(x => !ReferenceEquals(x, note))] });
             Commit();
         }

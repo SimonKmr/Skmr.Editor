@@ -71,13 +71,16 @@ namespace Skmr.Editor.UI.Components
 
         public static ComboBox CreateComboBox() => new() { FontSize = 11, MinHeight = 0, Height = 22, Padding = new(6, 0), Width = 123 };
 
+        /// <returns>The text for a button or menu that shows a name of the user, where an underscore would be the mark of an access key</returns>
+        public static string Escape(string text) => text.Replace("_", "__");
+
         /// <summary>Buttons do not take the focus, otherwise the space key would press them instead of playing.</summary>
         /// <param name="icon">Lines in an area of 20 x 20, shown before the text</param>
         public static Button CreateButton(string text, string? toolTip, Action click, string? icon = null)
         {
             var button = new Button
             {
-                Content = icon is null ? text : CreateContent(text, icon),
+                Content = icon is null ? Escape(text) : CreateContent(text, icon),
                 FontSize = 12,
                 Padding = new(6, 2),
                 MinWidth = 22,

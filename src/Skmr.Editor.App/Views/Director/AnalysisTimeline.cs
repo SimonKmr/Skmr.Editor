@@ -217,7 +217,7 @@ namespace Skmr.Editor.App.Views.Director
 
             public void Move(TimelinePointer pointer)
             {
-                var start = Math.Clamp(pointer.Scale.ToFrame(pointer.Point.X) - offset, 0, Math.Max(0, maximum - length)) / VideoViewModel.PositionsPerSecond;
+                var start = Math.Clamp(pointer.Scale.ToFrame(pointer.Point.X) - offset, 0, Math.Max(0, maximum - Math.Max(length, (segment ?? 0) * VideoViewModel.PositionsPerSecond))) / VideoViewModel.PositionsPerSecond;
                 if (!isMoved && Math.Abs(start - origin) * VideoViewModel.PositionsPerSecond * pointer.Scale.PixelsPerFrame < TimelineScale.DragThreshold) return;
                 if (vm.Passages.Count <= passage) return;
                 if (!isMoved) before = vm.Passages[passage].Entry?.Contents.GetValueOrDefault(column.Id);

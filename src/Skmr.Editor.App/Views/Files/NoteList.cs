@@ -24,6 +24,8 @@ namespace Skmr.Editor.App.Views.Files
         private readonly Editor editor;
         private readonly TextBlock hint = new() { FontSize = 11, Foreground = Palette.DimText, Margin = new(12, 2, 8, 2), TextWrapping = TextWrapping.Wrap, Text = "M adds a marker at the playhead. I and O are the beginning and the end of a segment." };
         private int selected = -1;
+        private bool isUpdating;
+        private bool isOutdated;
 
         public NoteList(NotesViewModel vm)
         {
@@ -40,6 +42,20 @@ namespace Skmr.Editor.App.Views.Files
         }
 
         private void Update()
+        {
+            // Removing a text box completes its input, which changes the notes again
+            isOutdated = true;
+            if (isUpdating) return;
+            isUpdating = true;
+            while (isOutdated)
+            {
+                isOutdated = false;
+                UpdateRows();
+            }
+            isUpdating = false;
+        }
+
+        private void UpdateRows()
         {
             var times = vm.Opened.Times;
             var index = vm.Selected is null ? -1 : times.ToList().FindIndex(x => ReferenceEquals(x, vm.Selected));

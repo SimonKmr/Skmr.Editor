@@ -67,7 +67,7 @@ namespace Skmr.Editor.App.Views.Director
                         if (Find(name)!.IsNote)
                         {
                             if (notes.Items.Count == 0) AddNotes(notes);
-                            var item = new MenuItem { Header = name, ToggleType = MenuItemToggleType.CheckBox, StaysOpenOnClick = true };
+                            var item = new MenuItem { Header = Palette.Escape(name), ToggleType = MenuItemToggleType.CheckBox, StaysOpenOnClick = true };
                             item.Click += (_, _) => Toggle();
                             notes.Items.Add(item);
                             updates.Add(() => item.IsChecked = analysis.IsCurveVisible(Find(name)!));

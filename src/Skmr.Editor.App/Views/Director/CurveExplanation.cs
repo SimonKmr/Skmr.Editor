@@ -67,7 +67,7 @@ namespace Skmr.Editor.App.Views.Director
         public IReadOnlyList<ExplanationStep> GetSteps()
         {
             if (Explainer?.Explain(Name, Picture) is { } explanation) return explanation.Steps;
-            if (Analysis.Data.FirstOrDefault(x => RuleInsert.GetText(x) == Name) is not { } data) return [];
+            if (Analysis.Data.Concat(Analysis.Notes.GetData()).FirstOrDefault(x => RuleInsert.GetText(x) == Name) is not { } data) return [];
             var value = Analysis.GetValues(data)[Picture];
             return [new(ExplanationKind.Data, Name, Name, value?.ToString("0.##", CultureInfo.InvariantCulture) ?? "unknown") { Data = data, Value = value }];
         }

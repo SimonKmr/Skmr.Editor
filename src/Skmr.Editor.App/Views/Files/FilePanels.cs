@@ -2,6 +2,7 @@
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Platform.Storage;
+using Skmr.Editor.App.Files;
 using Skmr.Editor.App.ViewModels;
 using Skmr.Editor.UI.Components;
 using Skmr.Editor.UI.Components.Docking;
@@ -88,6 +89,10 @@ namespace Skmr.Editor.App.Views.Files
 
         /// <returns>What a key does with the opened file, null for nothing</returns>
         public Action? GetPageCommand(Key key, bool isShift)
-            => (vm.Opened is { } file ? pages.FirstOrDefault(x => x.Kind == file.Kind)?.GetCommand(key, isShift) : null) ?? GetRemoveCommand(key);
+        {
+            if (vm.Opened is { } file && pages.FirstOrDefault(x => x.Kind == file.Kind)?.GetCommand(key, isShift) is { } command) return command;
+            // There it deletes markers and segments, pressing it once more must not remove the file
+            return vm.Opened is { Kind: FileKind.Video or FileKind.Audio } ? null : GetRemoveCommand(key);
+        }
     }
 }

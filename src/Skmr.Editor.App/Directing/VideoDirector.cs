@@ -200,6 +200,8 @@ namespace Skmr.Editor.App.Directing
             if (end - start < minimum)
             {
                 var missing = CloseGap(previous?.Clip, next?.Clip, end - start);
+                // A bit more than the segment is better than cutting off its end
+                if (previous?.Clip is not null && segments.ContainsKey(previous.Clip)) missing = CloseGap(previous.Clip, next?.Clip, missing, isLimited: false);
                 if (missing <= 0) return;
                 // Makes room for something that is long enough
                 if (previous?.Clip is not Layer clip || input.Videos.Count == 0 || clip.End + missing - minimum - clip.Start < minimum)
