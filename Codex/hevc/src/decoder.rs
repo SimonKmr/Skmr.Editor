@@ -105,7 +105,12 @@ impl HevcDecoder {
             }
             nal::SPS => {
                 let data = unescape(payload);
-                let sps = Sps::parse(&data)?;
+                let sps = Sps::parse(&data).inspect_err(|error| {
+                    // An older set with the same number does not belong to the next pictures.
+                    if let (Error::Unsupported(_), Some(id)) = (error, Sps::read_id(&data)) {
+                        self.sps[id as usize] = None;
+                    }
+                })?;
                 let place = &mut self.sps[sps.id as usize];
                 if place.as_ref().is_none_or(|(old, _)| *old != data) {
                     *place = Some((data, Arc::new(sps)));
@@ -114,7 +119,11 @@ impl HevcDecoder {
             }
             nal::PPS => {
                 let data = unescape(payload);
-                let pps = Pps::parse(&data)?;
+                let pps = Pps::parse(&data).inspect_err(|error| {
+                    if let (Error::Unsupported(_), Some(id)) = (error, Pps::read_id(&data)) {
+                        self.pps[id as usize] = None;
+                    }
+                })?;
                 let place = &mut self.pps[pps.id as usize];
                 if place.as_ref().is_none_or(|(old, _)| *old != data) {
                     *place = Some((data, Arc::new(pps)));
@@ -142,7 +151,13 @@ impl HevcDecoder {
             return Ok(());
         }
         let params = if start.is_first {
-            self.activate(start.pps_id)?
+            let old = self.params.clone();
+            let params = self.activate(start.pps_id)?;
+            // A different video begins here if two of them were joined, and its pictures have nothing to do with the ones before.
+            if kind.is_irap() && old.is_some_and(|old| !Arc::ptr_eq(&old.sps, &params.sps)) {
+                self.is_start = true;
+            }
+            params
         } else {
             let current = self.current.as_ref().ok_or(Error::Invalid("the first slice of a picture is missing"))?;
             if current.kind != kind || current.job.params.pps.id != start.pps_id {

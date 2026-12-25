@@ -268,7 +268,6 @@ impl SliceDecoder<'_> {
             return;
         }
         let max = (1 << (self.sps.bit_depth.min(10) - 5)) - 1;
-        let shift = self.sps.bit_depth - self.sps.bit_depth.min(10);
         let (mut kind, mut class) = (0, 0);
         for i in 0..self.sps.components() {
             if !self.header.sao[i] {
@@ -292,14 +291,14 @@ impl SliceDecoder<'_> {
                         *offset = -*offset;
                     }
                 }
-                Sao::Band { first: self.cabac.bypass_bits(5) as u8, offsets: offsets.map(|offset| offset << shift) }
+                Sao::Band { first: self.cabac.bypass_bits(5) as u8, offsets }
             } else {
                 if i < 2 {
                     class = self.cabac.bypass_bits(2) as u8;
                 }
                 offsets[2] = -offsets[2];
                 offsets[3] = -offsets[3];
-                Sao::Edge { class, offsets: offsets.map(|offset| offset << shift) }
+                Sao::Edge { class, offsets }
             };
         }
     }

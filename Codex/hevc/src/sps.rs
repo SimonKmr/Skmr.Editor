@@ -63,14 +63,7 @@ impl Sps {
     /// `data` starts after the header of the NAL unit.
     pub fn parse(data: &[u8]) -> Result<Sps> {
         let bits = &mut Bits::new(data);
-        bits.skip(4)?;
-        let max_sub_layers = bits.bits(3)? + 1;
-        if max_sub_layers > 7 {
-            return Err(Error::Invalid("number of temporal layers"));
-        }
-        bits.skip(1)?;
-        profile_tier_level(bits, max_sub_layers)?;
-        let id = bits.ue_max(15)?;
+        let (max_sub_layers, id) = parse_start(bits)?;
         let chroma = match bits.ue_max(3)? {
             0 => Chroma::Monochrome,
             1 => Chroma::Yuv420,
@@ -159,9 +152,15 @@ impl Sps {
         }
         if bits.flag()? {
             let is_range = bits.flag()?;
-            bits.skip(7)?;
+            // Multiple layers and 3D do not change the first layer.
+            bits.skip(2)?;
+            let is_screen = bits.flag()?;
+            bits.skip(4)?;
             if is_range && bits.bits(9)? != 0 {
                 return Err(Error::Unsupported("tools of the range extensions"));
+            }
+            if is_screen {
+                return Err(Error::Unsupported("tools for screen content"));
             }
         }
 
@@ -199,6 +198,11 @@ impl Sps {
         })
     }
 
+    /// The number of a set, also if the rest of it can not be read.
+    pub fn read_id(data: &[u8]) -> Option<u32> {
+        parse_start(&mut Bits::new(data)).ok().map(|(_, id)| id)
+    }
+
     /// Number of color components
     pub fn components(&self) -> usize {
         if self.chroma == Chroma::Monochrome { 1 } else { 3 }
@@ -215,6 +219,18 @@ impl Sps {
         (self.width, self.height, self.chroma, self.bit_depth, self.log2_ctb)
             == (other.width, other.height, other.chroma, other.bit_depth, other.log2_ctb)
     }
+}
+
+/// Number of temporal layers, and the number of the parameter set
+fn parse_start(bits: &mut Bits) -> Result<(u32, u32)> {
+    bits.skip(4)?;
+    let max_sub_layers = bits.bits(3)? + 1;
+    if max_sub_layers > 7 {
+        return Err(Error::Invalid("number of temporal layers"));
+    }
+    bits.skip(1)?;
+    profile_tier_level(bits, max_sub_layers)?;
+    Ok((max_sub_layers, bits.ue_max(15)?))
 }
 
 fn profile_tier_level(bits: &mut Bits, max_sub_layers: u32) -> Result<()> {

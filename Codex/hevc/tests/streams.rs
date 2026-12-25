@@ -1,15 +1,16 @@
 //! Decodes small videos and compares the pictures with checksums.
 //!
-//! `main`, `main10_hdr`, `open_gop` and `tools` were made with x265. The `syntax_` ones contain random syntax elements
+//! `bits12`, `main`, `main10_hdr`, `open_gop` and `tools` were made with x265. The `syntax_` ones contain random syntax elements
 //! that no usual encoder writes. The pictures of all of them were compared with another decoder.
 
-use codex_common::{Chroma, Decoder, Frame};
+use codex_common::{Chroma, Decoder, Error, Frame};
 use codex_hevc::HevcDecoder;
 use std::path::Path;
 use std::sync::Arc;
 
 /// Name, number of pictures and checksum
 const STREAMS: &[(&str, usize, u64)] = &[
+    ("bits12", 3, 0xc214abb4d0f84613),
     ("main", 12, 0x2260095290c8a8f4),
     ("main10_hdr", 8, 0x95f2b706f41c92de),
     ("open_gop", 24, 0x15e9a1e26715e0dc),
@@ -146,6 +147,45 @@ fn starts_at_every_keyframe() {
         assert!(frames == all[first..], "from {start}");
     }
     assert_eq!(count, 2);
+}
+
+/// Files can be cut and joined without decoding them, then the format changes and the next part does not have to begin with an IDR picture.
+#[test]
+fn decodes_joined_videos() {
+    let units_of = |name: &str| units(&read(name)).iter().map(|unit| with_start_codes(unit)).collect::<Vec<_>>();
+    let open = read("open_gop");
+    let open_units = units(&open);
+    let sets: Vec<&[u8]> = nals(&open).into_iter().filter(is_parameter_set).take(3).collect();
+    let is_cra = |unit: &Vec<&[u8]>| unit.iter().any(|nal| kind(nal) == 21);
+    let start = open_units.iter().position(is_cra).unwrap();
+    let mut tail = vec![with_start_codes(&[&sets[..], &open_units[start]].concat())];
+    tail.extend(open_units[start + 1..].iter().map(|unit| with_start_codes(unit)));
+
+    for (first, second) in [("tools", units_of("main10_hdr")), ("main10_hdr", tail), ("syntax_tiles", units_of("bits12"))] {
+        for threads in [1, 3] {
+            let decode = |units: &[Vec<u8>]| decode(&mut HevcDecoder::with_threads(threads), units.iter().cloned().map(|unit| (0, unit)));
+            let first = units_of(first);
+            let expected = [decode(&first), decode(&second)].concat();
+            assert!(decode(&[&first[..], &second].concat()) == expected);
+        }
+    }
+}
+
+/// When a new parameter set can not be used, the pictures after it are not decoded with an old one.
+#[test]
+fn does_not_use_old_parameter_sets() {
+    let stream = read("main");
+    let mut decoder = HevcDecoder::with_threads(1);
+    let frames = decode(&mut decoder, units(&stream).iter().map(|unit| with_start_codes(unit)).enumerate());
+    assert_eq!(frames.len(), 12);
+    let nals = nals(&stream);
+    let sps = nals.iter().position(|nal| kind(nal) == 33).unwrap();
+    let mut data = nals[sps].to_vec();
+    // Chroma format 4:4:4 with separate planes, after the profile: 1 00100 1
+    data[18] = 0b1001001_0;
+    let changed = [&nals[..sps], &[&data], &nals[sps + 1..]].concat();
+    assert!(matches!(decoder.decode(&with_start_codes(&changed), 0), Err(Error::Unsupported(_))));
+    assert!(decoder.flush().map_or(true, |frames| frames.is_empty()));
 }
 
 #[test]

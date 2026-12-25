@@ -46,6 +46,11 @@ pub struct Pps {
 }
 
 impl Pps {
+    /// The number of a set, also if the rest of it can not be read.
+    pub fn read_id(data: &[u8]) -> Option<u32> {
+        Bits::new(data).ue_max(63).ok()
+    }
+
     /// `data` starts after the header of the NAL unit.
     pub fn parse(data: &[u8]) -> Result<Pps> {
         let bits = &mut Bits::new(data);
