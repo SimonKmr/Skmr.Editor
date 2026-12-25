@@ -1,1 +1,35 @@
-//! See the README of the workspace.
+//! H.265 (HEVC) decoder for the profiles Main and Main 10, written after ITU-T H.265.
+//!
+//! ```no_run
+//! use codex_common::Decoder;
+//!
+//! let mut decoder = codex_hevc::HevcDecoder::new();
+//! let frames = decoder.decode(&std::fs::read("video.h265").unwrap(), 0).unwrap();
+//! ```
+
+mod bits;
+mod cabac;
+mod contexts;
+mod ctu;
+mod deblock;
+mod decoder;
+mod dpb;
+mod inter;
+mod interpolate;
+mod intra;
+mod motion;
+mod nal;
+mod picture;
+mod pps;
+mod residual;
+mod sao;
+mod scaling;
+mod slice;
+mod sps;
+mod tables;
+mod transform;
+mod transform_tree;
+mod work;
+mod workers;
+
+pub use decoder::HevcDecoder;
