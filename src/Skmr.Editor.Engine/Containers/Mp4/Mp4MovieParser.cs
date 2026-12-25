@@ -111,15 +111,16 @@ namespace Skmr.Editor.Engine.Containers.Mp4
         {
             if (header.IsEmpty) return 0;
             var matrix = header[0] == 1 ? 52 : 40;
-            if (header.Length < matrix + 8) return 0;
+            if (header.Length < matrix + 20) return 0;
 
             // Where the right side of the picture points to
             var x = BinaryPrimitives.ReadInt32BigEndian(header[matrix..]);
             var y = BinaryPrimitives.ReadInt32BigEndian(header[(matrix + 4)..]);
+            var isMirrored = x < 0 && BinaryPrimitives.ReadInt32BigEndian(header[(matrix + 16)..]) > 0;
             return (x, y) switch
             {
                 (0, > 0) => 90,
-                ( < 0, 0) => 180,
+                ( < 0, 0) when !isMirrored => 180,
                 (0, < 0) => 270,
                 _ => 0,
             };
