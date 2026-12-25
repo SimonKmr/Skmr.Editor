@@ -105,7 +105,8 @@ impl IntraSearch {
             }
         }
         let limit = luma_cost.min(result.cost.saturating_sub(chroma_cost));
-        if let Some(part) = blocks(frame, position, picture, trial, limit) {
+        let parts = if frame.effort.has_parts { blocks(frame, position, picture, trial, limit) } else { None };
+        if let Some(part) = parts {
             luma = part;
             std::mem::swap(trial, best);
             has_chroma.swap(0, 1);

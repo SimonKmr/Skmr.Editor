@@ -67,6 +67,8 @@ pub(crate) struct Effort {
     luma_modes: usize,
     /// For blocks of 4x4
     block_modes: usize,
+    /// Whether parts of a macroblock can have their own modes or vectors
+    has_parts: bool,
     /// How many of last, golden and altref are used
     references: usize,
     inter_modes: usize,
@@ -88,6 +90,7 @@ impl Speed {
                 chroma_modes: 4,
                 luma_modes: 4,
                 block_modes: 10,
+                has_parts: true,
                 references: 3,
                 inter_modes: 6,
                 accepted_error: 0.0,
@@ -100,6 +103,7 @@ impl Speed {
                 chroma_modes: 2,
                 luma_modes: 2,
                 block_modes: 3,
+                has_parts: true,
                 references: 3,
                 inter_modes: 3,
                 accepted_error: 0.007,
@@ -112,6 +116,7 @@ impl Speed {
                 chroma_modes: 1,
                 luma_modes: 1,
                 block_modes: 2,
+                has_parts: true,
                 references: 1,
                 inter_modes: 1,
                 accepted_error: 0.012,
@@ -137,28 +142,8 @@ impl Vp8Encoder {
     pub fn new(settings: Settings) -> Self {
         Vp8Encoder { settings, stream: None, rate: RateControl::new(&settings), since_key: 0, since_golden: 0 }
     }
-}
 
-fn check(frame: &Frame) -> Result<()> {
-    if frame.bit_depth != 8 || frame.chroma != Chroma::Yuv420 {
-        return Err(Error::Unsupported("VP8 has only 8 bits and 4:2:0"));
-    }
-    let (width, height) = (frame.width, frame.height);
-    if !(1..1 << 14).contains(&width) || !(1..1 << 14).contains(&height) {
-        return Err(Error::Unsupported("size of the picture"));
-    }
-    let half = (width.div_ceil(2), height.div_ceil(2));
-    let sizes = [(width, height), half, half];
-    let is_correct = frame.planes.len() == 3
-        && frame.planes.iter().zip(sizes).all(|(plane, (width, height))| {
-            (plane.width, plane.height) == (width, height) && plane.data.len() == width * height
-        });
-    if is_correct { Ok(()) } else { Err(Error::Invalid("planes do not have the size of the picture")) }
-}
-
-impl Encoder for Vp8Encoder {
-    fn encode(&mut self, frame: &Frame) -> Result<Vec<Packet>> {
-        check(frame)?;
+    fn encode_checked(&mut self, frame: &Frame) -> Result<Packet> {
         let size = (frame.width, frame.height);
         let is_new = !self.stream.as_ref().is_some_and(|stream| (stream.width, stream.height) == size);
         if is_new {
@@ -201,7 +186,36 @@ impl Encoder for Vp8Encoder {
         };
         self.since_key = if kind == Kind::Key { 1 } else { self.since_key + 1 };
         self.since_golden = if kind == Kind::Normal { self.since_golden + 1 } else { 1 };
-        Ok(vec![Packet { data, timestamp: frame.timestamp, is_keyframe: kind == Kind::Key }])
+        Ok(Packet { data, timestamp: frame.timestamp, is_keyframe: kind == Kind::Key })
+    }
+}
+
+fn check(frame: &Frame) -> Result<()> {
+    if frame.bit_depth != 8 || frame.chroma != Chroma::Yuv420 {
+        return Err(Error::Unsupported("VP8 has only 8 bits and 4:2:0"));
+    }
+    let (width, height) = (frame.width, frame.height);
+    if !(1..1 << 14).contains(&width) || !(1..1 << 14).contains(&height) {
+        return Err(Error::Unsupported("size of the picture"));
+    }
+    let half = (width.div_ceil(2), height.div_ceil(2));
+    let sizes = [(width, height), half, half];
+    let is_correct = frame.planes.len() == 3
+        && frame.planes.iter().zip(sizes).all(|(plane, (width, height))| {
+            (plane.width, plane.height) == (width, height) && plane.data.len() == width * height
+        });
+    if is_correct { Ok(()) } else { Err(Error::Invalid("planes do not have the size of the picture")) }
+}
+
+impl Encoder for Vp8Encoder {
+    fn encode(&mut self, frame: &Frame) -> Result<Vec<Packet>> {
+        check(frame)?;
+        let packet = self.encode_checked(frame);
+        if packet.is_err() {
+            // The decoder does not get this frame, so that the next one has to be a keyframe
+            self.stream = None;
+        }
+        Ok(vec![packet?])
     }
 
     fn flush(&mut self) -> Result<Vec<Packet>> {
@@ -264,6 +278,35 @@ mod tests {
             check(Settings { keyframe_interval: 5, ..Settings::default() }, width, height, 0);
         }
         check(Settings { rate: Rate::Average(100_000), ..Settings::default() }, 97, 66, 3);
+    }
+
+    /// Many modes can need more bytes than a frame has space for, but only in pictures that are too large for a test.
+    #[test]
+    fn modes_which_are_too_large() {
+        let mut encoder = Vp8Encoder::new(Settings { rate: Rate::Quality(10), threads: 2, ..Settings::default() });
+        let mut decoder = Vp8Decoder::new();
+        let modes_size = |data: &[u8]| (data[0] as usize | (data[1] as usize) << 8 | (data[2] as usize) << 16) >> 5;
+        let free = encoder.encode(&frame(160, 128, 0, 30)).unwrap();
+        let limit = modes_size(&free[0].data) * 3 / 4;
+        decoder.decode(&free[0].data, 0).unwrap();
+        for time in 1..12 {
+            if let Some(stream) = &mut encoder.stream {
+                // For one frame nothing is enough
+                stream.modes_limit = if time == 5 { 10 } else { limit };
+            }
+            let source = frame(160, 128, if time < 3 { time } else { time * 50 }, 30);
+            let packets = encoder.encode(&source);
+            if time == 5 {
+                assert!(packets.is_err());
+                continue;
+            }
+            let packet = &packets.unwrap()[0];
+            // After an error a new stream starts, which has the usual limit
+            assert!(packet.is_keyframe || time != 6);
+            assert!(time == 6 || modes_size(&packet.data) < limit);
+            let decoded = decoder.decode(&packet.data, 0).unwrap();
+            assert!(*decoded[0] == encoder.stream.as_ref().unwrap().last_picture().to_frame(160, 128, 0), "frame {time}");
+        }
     }
 
     /// Extreme differences need the largest coefficients.

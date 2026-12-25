@@ -26,6 +26,9 @@ const FILTER_DELTAS: FilterDeltas = FilterDeltas { is_enabled: true, by_referenc
 /// How many bits an error is worth, found by experiments
 const LAMBDA: f64 = 0.13;
 
+/// The size of the first partition has only 19 bits.
+const MODES_LIMIT: usize = 1 << 19;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
     Key,
@@ -56,6 +59,10 @@ pub struct Stream {
     filter_level: u8,
     /// Of the last frame if it was not a keyframe
     novelty: Option<f64>,
+    /// The modes of a frame must need less bytes than this.
+    pub modes_limit: usize,
+    /// Whether the modes were too large, for other frames and for keyframes. Then all following ones do without parts.
+    is_too_large: [bool; 2],
 }
 
 impl Stream {
@@ -75,6 +82,8 @@ impl Stream {
             estimates: (Probs::default(), mode_probs(false)),
             filter_level: 0,
             novelty: None,
+            modes_limit: MODES_LIMIT,
+            is_too_large: [false; 2],
         }
     }
 
@@ -90,8 +99,9 @@ impl Stream {
     }
 
     /// None if the frame would be better as keyframe because the scene changed.
-    pub fn encode(&mut self, kind: Kind, quantizer: u8, effort: Effort, threads: usize) -> Result<Option<Vec<u8>>> {
+    pub fn encode(&mut self, kind: Kind, quantizer: u8, mut effort: Effort, threads: usize) -> Result<Option<Vec<u8>>> {
         let is_keyframe = kind == Kind::Key;
+        effort.has_parts = !self.is_too_large[is_keyframe as usize];
         let rows::Decision { mut picture, macroblocks, novelty } = self.decide(is_keyframe, quantizer, effort, threads);
         // With a lot of noise the prediction never helps, therefore only a sudden change counts
         if !is_keyframe && self.novelty.is_some_and(|before| novelty > 0.85_f64.max(before + 0.15)) {
@@ -105,9 +115,15 @@ impl Stream {
             rows::Decision { picture, macroblocks: self.macroblocks, .. } =
                 self.decide(is_keyframe, quantizer, effort, threads);
         }
-        self.novelty = (!is_keyframe).then_some(novelty);
         self.choose_filter(&mut picture, is_keyframe, quantizer);
-        let data = self.write(kind, quantizer)?;
+        let Some(data) = self.write(kind, quantizer) else {
+            if !effort.has_parts {
+                return Err(Error::Unsupported("picture is too large for one partition"));
+            }
+            self.is_too_large[is_keyframe as usize] = true;
+            return self.encode(kind, quantizer, effort, threads);
+        };
+        self.novelty = (!is_keyframe).then_some(novelty);
 
         let picture = Arc::new(picture);
         self.references = Some(match self.references.take() {
@@ -206,29 +222,28 @@ impl Stream {
         filter_row(picture, row, &strengths, &header, is_keyframe, with_color);
     }
 
-    fn write(&mut self, kind: Kind, quantizer: u8) -> Result<Vec<u8>> {
+    /// None if the modes are too large.
+    fn write(&mut self, kind: Kind, quantizer: u8) -> Option<Vec<u8>> {
         let is_keyframe = kind == Kind::Key;
         let (probs, mode_probs) = self.best_probs(is_keyframe);
-        if is_keyframe {
-            self.probs = Probs::default();
-        }
+        let old_probs = if is_keyframe { &Probs::default() } else { &self.probs };
         let settings = HeaderSettings {
             quantizer,
             filter_level: self.filter_level,
             is_golden: kind == Kind::Golden,
             filter_deltas: FILTER_DELTAS,
         };
-        let bits = write_header(&settings, &mode_probs, &self.probs, &probs);
+        let bits = write_header(&settings, &mode_probs, old_probs, &probs);
         let mut first = Writer { bits, probs: &probs };
         self.write_all_modes(&mut first, &mode_probs);
         let first = first.bits.finish();
+        if first.len() >= self.modes_limit {
+            return None;
+        }
         let mut second = Writer { bits: super::bits::BoolWriter::new(), probs: &probs };
         self.write_coefficients(&mut second);
         let second = second.bits.finish();
 
-        if first.len() >= 1 << 19 {
-            return Err(Error::Unsupported("picture is too large for one partition"));
-        }
         let is_shown = 1;
         let tag = !is_keyframe as u32 | is_shown << 4 | (first.len() as u32) << 5;
         let mut data = Vec::with_capacity(10 + first.len() + second.len());
@@ -250,7 +265,7 @@ impl Stream {
         } else {
             self.estimates = estimates;
         }
-        Ok(data)
+        Some(data)
     }
 
     /// The probabilities which make the current macroblocks smallest

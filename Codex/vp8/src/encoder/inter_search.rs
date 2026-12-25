@@ -49,7 +49,7 @@ impl InterSearch {
         for option in options.iter().take(frame.effort.inter_modes).filter(|option| option.cost <= limit) {
             self.attempt(frame, position, coder, result, option.reference, modes_of(frame, *option));
         }
-        if !result.modes.is_skipped {
+        if frame.effort.has_parts && !result.modes.is_skipped {
             if let Some((cost, modes)) = split(frame, position, best) {
                 if cost < limit {
                     self.attempt(frame, position, coder, result, best.reference, modes);
