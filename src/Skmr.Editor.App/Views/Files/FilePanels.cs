@@ -86,7 +86,7 @@ namespace Skmr.Editor.App.Views.Files
 
         // Also for the opened file, the list next to it shows which one that is
         private Action? GetRemoveCommand(Key key)
-            => key == Key.Delete && vm.Opened is { } file && vm.IsInProject(file) && list.IsSelectionVisible && main.IsVisible(PanelIds.FileList) ? () => vm.Remove(file) : null;
+            => key == Key.Delete && vm.Opened is { } file && vm.IsInCollection(file) && list.IsSelectionVisible && main.IsVisible(PanelIds.FileList) ? () => vm.Remove(file) : null;
 
         /// <returns>What a key does with the opened file, null for nothing</returns>
         public Action? GetPageCommand(Key key, bool isShift)

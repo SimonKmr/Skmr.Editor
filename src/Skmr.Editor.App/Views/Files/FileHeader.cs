@@ -9,7 +9,7 @@ using System.Linq;
 
 namespace Skmr.Editor.App.Views.Files
 {
-    /// <summary>The upper part of a page: name and details of the file, the tools of the page, and whether it belongs to the project</summary>
+    /// <summary>The upper part of a page: name and details of the file, the tools of the page, and whether it belongs to the collection</summary>
     internal class FileHeader : UserControl
     {
         // So much space always stays for the name, otherwise the tools move below it
@@ -25,16 +25,16 @@ namespace Skmr.Editor.App.Views.Files
             this.vm = vm;
             var name = Palette.CreateTitle("");
             name.TextTrimming = TextTrimming.CharacterEllipsis;
-            var project = Palette.CreateButton("", null, () =>
+            var collection = Palette.CreateButton("", null, () =>
             {
                 if (vm.Opened is not { } file) return;
-                if (vm.IsInProject(file)) vm.Remove(file);
+                if (vm.IsInCollection(file)) vm.Remove(file);
                 else vm.Add([file.Path]);
             });
-            project.Background = Palette.Item;
+            collection.Background = Palette.Item;
 
             tools.Children.AddRange(pageTools);
-            buttons.Children.AddRange([project, DetailsView.CreateButton(metadata)]);
+            buttons.Children.AddRange([collection, DetailsView.CreateButton(metadata)]);
 
             Background = Palette.Background;
             Content = new Grid
@@ -53,14 +53,17 @@ namespace Skmr.Editor.App.Views.Files
             {
                 if (vm.Opened is not { } file) return;
                 name.Text = file.Name;
-                var isInProject = vm.IsInProject(file);
-                project.Content = isInProject ? "Remove from project" : "Add to project";
-                ToolTip.SetTip(project, isInProject ? "The file is not deleted (Delete)" : "It is saved with the project where the file is");
+                var isInCollection = vm.IsInCollection(file);
+                collection.Content = GetText(vm, !isInCollection);
+                ToolTip.SetTip(collection, isInCollection ? "The file is not deleted (Delete)" : $"It is saved with the {vm.CollectionName.ToLowerInvariant()} where the file is");
             }
             vm.OpenedChanged += Update;
             vm.ListChanged += Update;
             Update();
         }
+
+        /// <returns>What adding or removing a file is called</returns>
+        public static string GetText(FilesViewModel vm, bool isAdded) => $"{(isAdded ? "Add to" : "Remove from")} {vm.CollectionName.ToLowerInvariant()}";
 
         protected override Size MeasureOverride(Size availableSize)
         {

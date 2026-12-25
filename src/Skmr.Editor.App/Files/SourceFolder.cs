@@ -8,11 +8,14 @@ using System.Text;
 
 namespace Skmr.Editor.App.Files
 {
-    /// <param name="Path">Complete path of the file</param>
+    /// <param name="Path">Complete path of the file, empty for something that is saved in the collection itself</param>
     /// <param name="Folder">Inside of the opened folder, empty for the folder itself</param>
     public record SourceFile(string Path, string Folder, FileKind Kind)
     {
-        public string Name => System.IO.Path.GetFileName(Path);
+        public string Name { get; init; } = System.IO.Path.GetFileName(Path);
+
+        /// <summary>false for something that is saved in the collection itself</summary>
+        public bool IsFile => Path != "";
     }
 
     /// <summary>

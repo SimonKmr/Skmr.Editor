@@ -62,7 +62,7 @@ namespace Skmr.Editor.App.Views.Director
             var items = new List<IExplorerItem>();
             if (takes.Length > 0) items.Add(new RecordingItem("Voice", PlanMaterial.Voice, vm));
             if (takes.Any(x => x.Video is not null)) items.Add(new RecordingItem("Webcam", PlanMaterial.Webcam, vm));
-            IEnumerable<IExplorerItem> Find(FileKind kind) => vm.Files.ProjectFiles.Where(x => x.Kind == kind).Select(x => new FileItem(x.Name, x.Path, kind, vm));
+            IEnumerable<IExplorerItem> Find(FileKind kind) => vm.Files.CollectionFiles.Where(x => x.Kind == kind).Select(x => new FileItem(x.Name, x.Path, kind, vm));
 
             var isChanged = recordings.Update(items);
             isChanged |= videos.Update(Find(FileKind.Video));
@@ -189,7 +189,7 @@ namespace Skmr.Editor.App.Views.Director
             public override ExplorerDetails GetDetails()
             {
                 var blocks = BlockKinds.All.Where(x => Vm.Blocks.GetBlockTemplate(x) == Name).Select(x => x == BlockKinds.Picture ? "pictures" : $"headings {x}").ToArray();
-                return new(Vm.Director.Pictures.Get(new(PlanContentKind.Graphic, Name, Name, Vm.Files.ProjectFiles.FirstOrDefault(x => x.Kind == FileKind.Picture)?.Path ?? "")),
+                return new(Vm.Director.Pictures.Get(new(PlanContentKind.Graphic, Name, Name, Vm.Files.CollectionFiles.FirstOrDefault(x => x.Kind == FileKind.Picture)?.Path ?? "")),
                     State: blocks.Length > 0 ? "for " + string.Join(", ", blocks) : null);
             }
         }

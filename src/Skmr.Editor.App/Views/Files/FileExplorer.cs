@@ -10,20 +10,20 @@ using System.Linq;
 
 namespace Skmr.Editor.App.Views.Files
 {
-    /// <summary>The files of the project, and below them the ones of the opened folder</summary>
+    /// <summary>The files of the collection, and below them the ones of the opened folder</summary>
     internal class FileExplorer : IExplorer
     {
         private readonly FilesViewModel vm;
         private readonly VideosViewModel videos;
         private readonly NotesViewModel notes;
-        private readonly ProjectSection project;
+        private readonly CollectionSection collection;
         private FolderSection? folder;
 
         public string? Title => null;
         public IReadOnlyList<ExplorerCategory> Categories { get; } = [ExplorerCategories.Videos, ExplorerCategories.Audio, ExplorerCategories.Pictures, ExplorerCategories.Scripts];
-        public IReadOnlyList<IExplorerSection> Sections => folder is null ? [project] : [project, folder];
+        public IReadOnlyList<IExplorerSection> Sections => folder is null ? [collection] : [collection, folder];
         public IReadOnlyList<ExplorerCommand> Commands { get; }
-        public string? Hint => vm.ProjectFiles.Count > 0 || folder is not null ? null : "Drop videos, sounds, pictures or scripts here, or open a folder, for example your vault of Obsidian.";
+        public string? Hint => vm.CollectionFiles.Count > 0 || folder is not null ? null : "Drop videos, sounds, pictures or scripts here, or open a folder, for example your vault of Obsidian.";
         public string? Error => vm.Error;
 
         public IReadOnlyList<string> Tags { get; private set; } = [];
@@ -39,7 +39,7 @@ namespace Skmr.Editor.App.Views.Files
             this.vm = vm;
             this.videos = videos;
             this.notes = notes;
-            project = new(this);
+            collection = new(this);
             Commands =
             [
                 new("Add files…", "Videos, sounds, pictures and scripts. You can also drop them here from the file explorer", () => SelectFiles(owner)),
@@ -48,7 +48,7 @@ namespace Skmr.Editor.App.Views.Files
             UpdateFolder();
             vm.ListChanged += () =>
             {
-                project.Update();
+                collection.Update();
                 Changed?.Invoke();
                 UpdateTags();
             };
@@ -70,13 +70,13 @@ namespace Skmr.Editor.App.Views.Files
 
         private void UpdateTags()
         {
-            Tags = notes.GetTags(vm.ProjectFiles.Concat(vm.Folder?.Files ?? []).Select(x => x.Path));
+            Tags = notes.GetTags(vm.CollectionFiles.Concat(vm.Folder?.Files ?? []).Select(x => x.Path));
             TagsChanged?.Invoke();
         }
 
         private void UpdateFolder() => folder = vm.Folder is null ? null : new(this, vm.Folder);
 
-        // The same file can be in the project and in the folder
+        // The same file can be in the collection and in the folder
         public bool IsSelected(IExplorerItem item) => item is FileItem { File: var file } && file.Path == vm.Opened?.Path;
 
         public void Select(IExplorerItem item) => vm.Open(((FileItem)item).File);
@@ -104,19 +104,19 @@ namespace Skmr.Editor.App.Views.Files
             if (folders.Count > 0 && folders[0].TryGetLocalPath() is string path) await vm.OpenFolder(path);
         }
 
-        private class ProjectSection : IExplorerSection
+        private class CollectionSection : IExplorerSection
         {
             private readonly FileExplorer explorer;
-            public string Name => "Project";
+            public string Name => explorer.vm.CollectionName;
             public IReadOnlyList<IExplorerItem> Items { get; private set; } = [];
 
-            public ProjectSection(FileExplorer explorer)
+            public CollectionSection(FileExplorer explorer)
             {
                 this.explorer = explorer;
                 Update();
             }
 
-            public void Update() => Items = [.. explorer.vm.ProjectFiles.Select(x => new FileItem(x, IsInProject: true, explorer.vm, explorer.videos, explorer.notes))];
+            public void Update() => Items = [.. explorer.vm.CollectionFiles.Select(x => new FileItem(x, IsInCollection: true, explorer.vm, explorer.videos, explorer.notes))];
         }
 
         private class FolderSection : IExplorerSection
@@ -144,7 +144,7 @@ namespace Skmr.Editor.App.Views.Files
                     GetChildren(end < 0 ? "" : path[..end]).Add(new FolderItem(path[(end + 1)..], children));
                     return children;
                 }
-                foreach (var file in source.Files) GetChildren(file.Folder).Add(new FileItem(file, IsInProject: false, explorer.vm, explorer.videos, explorer.notes));
+                foreach (var file in source.Files) GetChildren(file.Folder).Add(new FileItem(file, IsInCollection: false, explorer.vm, explorer.videos, explorer.notes));
                 foreach (var children in folders.Values)
                 {
                     var sorted = children.OrderBy(x => x is FileItem).ThenBy(x => (x as FileItem)?.File.Kind).ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
@@ -162,23 +162,23 @@ namespace Skmr.Editor.App.Views.Files
             public IReadOnlyList<IExplorerItem> Items => items;
         }
 
-        private record FileItem(SourceFile File, bool IsInProject, FilesViewModel Files, VideosViewModel Videos, NotesViewModel Notes) : IExplorerItem
+        private record FileItem(SourceFile File, bool IsInCollection, FilesViewModel Files, VideosViewModel Videos, NotesViewModel Notes) : IExplorerItem
         {
-            public string Name => File == FilesViewModel.ProjectScript ? "Script" : File.Name;
+            public string Name => File.Name;
             public ExplorerCategory? Category => ExplorerCategories.Get(File.Kind);
 
             public IReadOnlyList<string> Tags => Notes.Get(File.Path).Tags;
             public IReadOnlyList<string> Keywords => [.. Notes.Get(File.Path).Times.Select(x => x.Name)];
 
             // The videos of a folder are not loaded
-            public bool HasPicture => IsInProject && File.Kind == FileKind.Video;
+            public bool HasPicture => IsInCollection && File.Kind == FileKind.Video;
 
-            public IReadOnlyList<ExplorerCommand> Commands => File == FilesViewModel.ProjectScript ? []
-                : IsInProject ? [new("Remove from project", null, () => Files.Remove(File))] : [new("Add to project", null, () => Files.Add([File.Path]))];
+            public IReadOnlyList<ExplorerCommand> Commands => !File.IsFile ? []
+                : IsInCollection ? [new(FileHeader.GetText(Files, false), null, () => Files.Remove(File))] : [new(FileHeader.GetText(Files, true), null, () => Files.Add([File.Path]))];
 
             public ExplorerDetails GetDetails()
             {
-                if (File == FilesViewModel.ProjectScript) return new();
+                if (!File.IsFile) return new();
                 var tags = string.Join(", ", Tags);
                 var toolTip = tags == "" ? File.Path : $"{File.Path}\nTags: {tags}";
                 if (!HasPicture || Videos.Find(File.Path) is not { } video) return new(ToolTip: toolTip);

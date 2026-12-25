@@ -1,5 +1,6 @@
 ﻿using Skmr.Editor.App.Models;
 using Skmr.Editor.App.Cameras;
+using Skmr.Editor.App.Files;
 using Skmr.Editor.App.Sound;
 using Skmr.Editor.UI.Components.Docking;
 using System;
@@ -68,8 +69,9 @@ namespace Skmr.Editor.App.ViewModels
             Document = new();
             Workspaces = new(Document);
             Layouts = new(Document);
-            Files = new(Document);
-            Details = new(Document, Files);
+            var projectFiles = new ProjectFiles(Document);
+            Files = new(projectFiles);
+            Details = new(projectFiles, Document, Files);
             Notes = new(Document, Files);
             Script = new(Document);
             Blocks = new(Document, Files);
@@ -80,7 +82,8 @@ namespace Skmr.Editor.App.ViewModels
             Layers = new(Document);
             Timeline = new(Document, Playback);
             Keyframes = new(Document, Playback, Layers, Timeline);
-            Media = new(Document);
+            Media = new();
+            Document.Opened += Media.Clear;
             Clips = new(Document, Layers, Playback, Media, Blocks, Notes);
             Explorer = new(Document, Files, Media, Blocks, Notes);
             Soundbooth = new(Document, Blocks, Media, microphones ?? new WindowsMicrophones(), cameras ?? new WindowsCameras());

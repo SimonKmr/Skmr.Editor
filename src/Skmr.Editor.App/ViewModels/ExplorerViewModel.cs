@@ -75,7 +75,7 @@ namespace Skmr.Editor.App.ViewModels
         {
             if (!isActive) return;
             var items = document.Project.Templates.Select(x => new ExplorerItem(ExplorerKind.MotionGraphics, x.Name, x.Name)).Concat(
-                from file in files.ProjectFiles
+                from file in files.CollectionFiles
                 where file.Kind is FileKind.Video or FileKind.Audio or FileKind.Picture
                 let kind = file.Kind switch { FileKind.Video => ExplorerKind.Videos, FileKind.Audio => ExplorerKind.Audio, _ => ExplorerKind.Pictures }
                 orderby kind

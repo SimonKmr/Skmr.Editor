@@ -1,5 +1,4 @@
 ﻿using Skmr.Editor.Engine.Audio;
-using Skmr.Editor.App.Models;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -9,7 +8,7 @@ using System.Threading.Tasks;
 namespace Skmr.Editor.App.Sound
 {
     /// <summary>
-    /// Plays the sound of a project, or of single files. Used by the UI thread, only the mixing happens in others.
+    /// Plays several sounds at once. Used by the UI thread, only the mixing happens in others.
     /// </summary>
     internal class SoundPlayer
     {
@@ -30,10 +29,6 @@ namespace Skmr.Editor.App.Sound
 
         /// <summary><see cref="Error"/> changed</summary>
         public event Action? ErrorChanged;
-
-        /// <summary>Repeats the sound of the project at the end.</summary>
-        public void Start(Project project, int frame)
-            => Start(ProjectSound.CreateClips(project), ProjectSound.ToSamples(project, frame), ProjectSound.ToSamples(project, project.Length));
 
         /// <param name="position">In samples per channel</param>
         /// <param name="length">After it the sound is repeated, null for silence</param>
@@ -77,13 +72,13 @@ namespace Skmr.Editor.App.Sound
             }
         }
 
-        /// <summary>Uses the changed layers. The frame rate and the length have to be the same as at the start.</summary>
+        /// <summary>Uses other clips from now on, at the same position. The length has to be the same as at the start.</summary>
         /// <returns>False if it has to be started again</returns>
-        public bool TryUpdate(Project project)
+        public bool TryUpdate(Func<IReadOnlyList<AudioClip>> createClips)
         {
             if (session is null || !OperatingSystem.IsWindows()) return true;
 
-            var next = CreateMixer(ProjectSound.CreateClips(project), session);
+            var next = CreateMixer(createClips(), session);
             if (output is null) return next.Clips.Count == 0 || Error is not null;
             mixer = next;
             return true;

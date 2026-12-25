@@ -1,4 +1,5 @@
 ﻿using Skmr.Editor.MotionGraphics.Elements;
+using Skmr.Editor.App.Files;
 using Skmr.Editor.App.Models;
 using System;
 using System.Collections.Generic;
@@ -24,7 +25,7 @@ namespace Skmr.Editor.App.ViewModels
     /// The opened project with its file and undo steps. Edits are shown immediately, but only become
     /// a step for undo with <see cref="Commit"/>, so that dragging something is a single step.
     /// </summary>
-    public class DocumentViewModel
+    public class DocumentViewModel : IEditHistory
     {
         private const int MaximumUndoSteps = 200;
 

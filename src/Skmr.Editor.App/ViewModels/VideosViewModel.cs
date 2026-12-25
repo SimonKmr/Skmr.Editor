@@ -89,7 +89,7 @@ namespace Skmr.Editor.App.ViewModels
             var oldVideos = videos;
             VideoViewModel Get(SourceFile file) => old.FirstOrDefault(x => FilesViewModel.PathComparer.Equals(x.Path, file.Path)) ?? new VideoViewModel(file.Path);
 
-            videos = files.ProjectFiles.Where(x => x.Kind == FileKind.Video).Select(Get).ToArray();
+            videos = files.CollectionFiles.Where(x => x.Kind == FileKind.Video).Select(Get).ToArray();
             var selected = files.Opened is { Kind: FileKind.Video } opened
                 ? videos.FirstOrDefault(x => FilesViewModel.PathComparer.Equals(x.Path, opened.Path)) ?? Get(opened) : null;
             others = old.Append(selected).OfType<VideoViewModel>().Distinct().Except(videos)

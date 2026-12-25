@@ -8,7 +8,8 @@ namespace Skmr.Editor.App.ViewModels
     /// <summary>The metadata of the opened file. They are only read while they are visible.</summary>
     public class FileDetailsViewModel
     {
-        private readonly DocumentViewModel document;
+        private readonly IFileCollection collection;
+        private readonly IEditHistory history;
         private readonly FilesViewModel files;
         private int loads;
 
@@ -21,23 +22,22 @@ namespace Skmr.Editor.App.ViewModels
         public event Action? VisibilityChanged;
         public event Action? SectionsChanged;
 
-        public FileDetailsViewModel(DocumentViewModel document, FilesViewModel files)
+        public FileDetailsViewModel(IFileCollection collection, IEditHistory history, FilesViewModel files)
         {
-            this.document = document;
-            this.files = files;
+            (this.collection, this.history, this.files) = (collection, history, files);
             files.OpenedChanged += () => Load(isOther: true);
             // Another program can have changed it
             files.OpenedAgain += () => Load(isOther: false);
-            document.Changed += _ =>
+            collection.ContentChanged += () =>
             {
-                if (files.Opened == FilesViewModel.ProjectScript) Load(isOther: false);
+                if (files.Opened is { IsFile: false }) Load(isOther: false);
             };
         }
 
         public void Toggle()
         {
             // Hiding a text box does not complete its input
-            if (IsVisible) document.CompleteInput();
+            if (IsVisible) history.CompleteInput();
             IsVisible = !IsVisible;
             if (IsVisible) Load(isOther: true);
             VisibilityChanged?.Invoke();
@@ -47,9 +47,9 @@ namespace Skmr.Editor.App.ViewModels
         {
             if (!IsVisible) return;
             var load = ++loads;
-            if (files.Opened == FilesViewModel.ProjectScript)
+            if (files.Opened is { IsFile: false })
             {
-                SetSections(FileDetails.ReadScript(document.Project.Script));
+                SetSections(collection.GetContentDetails());
                 return;
             }
 

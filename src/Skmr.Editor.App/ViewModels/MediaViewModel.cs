@@ -48,7 +48,7 @@ namespace Skmr.Editor.App.ViewModels
     }
 
     /// <summary>
-    /// Small pictures, waveforms and lengths of the files that are used in the video. Everything is loaded in the background when it is needed the first time.
+    /// Small pictures, waveforms and lengths of the files that are used. Everything is loaded in the background when it is needed the first time.
     /// </summary>
     public class MediaViewModel
     {
@@ -68,16 +68,16 @@ namespace Skmr.Editor.App.ViewModels
         /// <summary>Something was loaded</summary>
         public event Action? Changed;
 
-        // Files can have been changed by another program since they were read
-        public MediaViewModel(DocumentViewModel document) => document.Opened += () =>
+        /// <summary>Forgets everything, because files can have been changed by another program since they were read.</summary>
+        public void Clear()
         {
-            // A long sound would delay the ones of the new project
+            // A long sound would delay the ones that are needed next
             cancellation.Cancel();
             cancellation = new();
             files.Clear();
             waiting.Clear();
             loaded.Clear();
-        };
+        }
 
         public MediaFile Get(string path)
         {

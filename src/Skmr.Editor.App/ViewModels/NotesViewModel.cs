@@ -10,16 +10,16 @@ using System.Threading.Tasks;
 namespace Skmr.Editor.App.ViewModels
 {
     /// <summary>
-    /// The tags, markers and segments of all files. They are saved next to their file as soon as an edit is complete, and do not belong to the project.
+    /// The tags, markers and segments of all files. They are saved next to their file as soon as an edit is complete, and do not belong to the collection.
     /// </summary>
     public class NotesViewModel
     {
         private const int MaximumUndoSteps = 200;
 
-        /// <param name="State">Of the project at this time, to undo both in the right order</param>
+        /// <param name="State">Of the program at this time, to undo both in the right order</param>
         private record Step(string Path, FileNotes Notes, object State);
 
-        private readonly DocumentViewModel document;
+        private readonly IEditHistory history;
         private readonly FilesViewModel files;
         private readonly Dictionary<string, FileNotes> known = new(FilesViewModel.PathComparer);
         private readonly List<Step> undoSteps = [];
@@ -31,7 +31,7 @@ namespace Skmr.Editor.App.ViewModels
         private int loads;
         private bool isEditing;
 
-        /// <summary>null if notes can not be written to the opened file, for example because it is the script of the project</summary>
+        /// <summary>null if notes can not be written to the opened file, for example because it is not a file</summary>
         public string? Path { get; private set; }
 
         /// <summary>Of the opened file</summary>
@@ -70,13 +70,13 @@ namespace Skmr.Editor.App.ViewModels
         /// <summary>The saved notes of any file changed</summary>
         public event Action? Changed;
 
-        public NotesViewModel(DocumentViewModel document, FilesViewModel files)
+        public NotesViewModel(IEditHistory history, FilesViewModel files)
         {
-            (this.document, this.files) = (document, files);
+            (this.history, this.files) = (history, files);
             files.OpenedChanged += Open;
             // Another program can have changed them
             files.OpenedAgain += Open;
-            files.ListChanged += () => Load(files.ProjectFiles.Select(x => x.Path));
+            files.ListChanged += () => Load(files.CollectionFiles.Select(x => x.Path));
             files.FolderChanged += () =>
             {
                 if (files.Folder == folder) return;
@@ -86,13 +86,13 @@ namespace Skmr.Editor.App.ViewModels
                 Open();
             };
             // What was undone before can not follow the new edit
-            document.Committed += redoSteps.Clear;
+            history.Committed += redoSteps.Clear;
         }
 
         /// <returns>What is saved, empty as long as it is loading</returns>
         public FileNotes Get(string path) => known.GetValueOrDefault(path, FileNotes.Empty);
 
-        /// <summary>All tags of the project and the folder, the most frequent ones first</summary>
+        /// <summary>All tags of the collection and the folder, the most frequent ones first</summary>
         public IReadOnlyList<string> AllTags => GetNames(known.Values.SelectMany(x => x.Tags));
 
         /// <returns>The tags of these files, the most frequent ones first</returns>
@@ -203,7 +203,7 @@ namespace Skmr.Editor.App.ViewModels
         {
             if (ReferenceEquals(note, Selected)) return;
             // It belongs to the previous one
-            document.CompleteInput();
+            history.CompleteInput();
             Selected = note;
             isEditing = false;
             SelectionChanged?.Invoke();
@@ -213,7 +213,7 @@ namespace Skmr.Editor.App.ViewModels
         public void SetEditing(bool isEditing)
         {
             if (IsEditing == isEditing) return;
-            document.CompleteInput();
+            history.CompleteInput();
             this.isEditing = isEditing;
             SelectionChanged?.Invoke();
         }
@@ -250,7 +250,7 @@ namespace Skmr.Editor.App.ViewModels
         private void Add(TimeNote note)
         {
             if (!CanEdit) return;
-            document.CompleteInput();
+            history.CompleteInput();
             Selected = note;
             isEditing = false;
             Set(Opened with { Times = Sort(Opened.Times.Append(note)) });
@@ -284,7 +284,7 @@ namespace Skmr.Editor.App.ViewModels
             if (!CanEdit || IndexOf(note) < 0) return;
             // Completing the input replaces the selected one
             var isSelected = ReferenceEquals(Selected, note);
-            document.CompleteInput();
+            history.CompleteInput();
             if (isSelected) (note, Selected) = (Selected!, null);
             Set(Opened with { Times = [.. Opened.Times.Where(x => !ReferenceEquals(x, note))] });
             Commit();
@@ -322,8 +322,8 @@ namespace Skmr.Editor.App.ViewModels
                 committed = Opened;
                 return;
             }
-            document.Commit();
-            undoSteps.Add(new Step(Path, committed, document.State));
+            history.Commit();
+            undoSteps.Add(new Step(Path, committed, history.State));
             if (undoSteps.Count > MaximumUndoSteps) undoSteps.RemoveAt(0);
             redoSteps.Clear();
             Save();
@@ -347,9 +347,9 @@ namespace Skmr.Editor.App.ViewModels
             OpenedChanged?.Invoke();
         }
 
-        /// <summary>The last edit was one of the notes, and not one of the project.</summary>
-        public bool CanUndo => undoSteps.Count > 0 && undoSteps[^1].State == document.State;
-        public bool CanRedo => redoSteps.Count > 0 && redoSteps.Peek().State == document.State;
+        /// <summary>The last edit was one of the notes, and not another one of the program.</summary>
+        public bool CanUndo => undoSteps.Count > 0 && undoSteps[^1].State == history.State;
+        public bool CanRedo => redoSteps.Count > 0 && redoSteps.Peek().State == history.State;
 
         public void Undo()
         {
@@ -369,7 +369,7 @@ namespace Skmr.Editor.App.ViewModels
             if (!FilesViewModel.PathComparer.Equals(step.Path, Path))
             {
                 // Otherwise nothing would seem to happen
-                files.Open(files.ProjectFiles.Concat(files.Folder?.Files ?? []).FirstOrDefault(x => FilesViewModel.PathComparer.Equals(x.Path, step.Path)) ?? new SourceFile(step.Path, "", FileKinds.Get(step.Path)));
+                files.Open(files.CollectionFiles.Concat(files.Folder?.Files ?? []).FirstOrDefault(x => FilesViewModel.PathComparer.Equals(x.Path, step.Path)) ?? new SourceFile(step.Path, "", FileKinds.Get(step.Path)));
             }
             var (current, error) = Read(step.Path);
             if (error is not null) return null;

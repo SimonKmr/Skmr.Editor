@@ -49,7 +49,7 @@ namespace Skmr.Editor.App.Views.Director
                 new("Nothing", "The columns to the right become visible", () => choose(new(PlanContentKind.Nothing))),
             ];
 
-            Section CreateFiles(FileKind kind) => new(ExplorerCategories.Get(kind).Name, [.. vm.Files.ProjectFiles.Where(x => x.Kind == kind)
+            Section CreateFiles(FileKind kind) => new(ExplorerCategories.Get(kind).Name, [.. vm.Files.CollectionFiles.Where(x => x.Kind == kind)
                 .SelectMany(x => vm.Notes.Get(x.Path).Times.Where(y => y.IsSegment && kind == FileKind.Video)
                     // The segments follow their file
                     .Select(y => new ContentItem(y.Name, ExplorerCategories.Videos, DirectorViewModel.CreateSegment(x.Path, y), null, vm, y))
@@ -57,7 +57,7 @@ namespace Skmr.Editor.App.Views.Director
             var webcam = new Section("Webcam", passage.Take is { Video: string path } take ? [new ContentItem($"Take {take.Number}", ExplorerCategories.Videos, new(PlanContentKind.Webcam), path, vm)] : []);
             var graphics = new Section("Motion graphics", [.. vm.Document.Project.Templates.Select(x => new ContentItem(x.Name, ExplorerCategories.MotionGraphics, director.CreateGraphic(x.Name, passage), null, vm))]);
             var (videos, pictures) = (CreateFiles(FileKind.Video), CreateFiles(FileKind.Picture));
-            Tags = vm.Notes.GetTags(vm.Files.ProjectFiles.Where(x => x.Kind is FileKind.Video or FileKind.Picture).Select(x => x.Path));
+            Tags = vm.Notes.GetTags(vm.Files.CollectionFiles.Where(x => x.Kind is FileKind.Video or FileKind.Picture).Select(x => x.Path));
             // What fits to the column comes first
             Sections = column.Kind == PlanColumnKind.Graphic ? [graphics, pictures, videos, webcam] : [webcam, videos, pictures, graphics];
             vm.Media.Changed += UpdateDetails;

@@ -53,7 +53,7 @@ namespace Skmr.Editor.App.ViewModels
             if (files.Opened is not { Kind: FileKind.Script } file) return;
             string? error = null;
             var text = "";
-            if (file != FilesViewModel.ProjectScript)
+            if (file != ProjectFiles.Script)
             {
                 try
                 {
@@ -66,7 +66,7 @@ namespace Skmr.Editor.App.ViewModels
                 // Another one was opened in the meantime
                 if (files.Opened != file) return;
             }
-            Preview = file == FilesViewModel.ProjectScript ? null : file;
+            Preview = file == ProjectFiles.Script ? null : file;
             previewText = text.Replace("\r\n", "\n").Replace('\r', '\n');
             Error = error;
             Refresh();
@@ -79,12 +79,12 @@ namespace Skmr.Editor.App.ViewModels
             var script = Preview;
             Preview = null;
             Use(script, previewText);
-            files.Open(FilesViewModel.ProjectScript);
+            files.Open(ProjectFiles.Script);
         }
 
         /// <summary>All scripts that can be chosen: the files of the project, then the ones of the opened folder</summary>
-        public IReadOnlyList<SourceFile> GetScripts() => [.. files.ProjectFiles.Concat(files.Folder?.Files ?? [])
-            .Where(x => x.Kind == FileKind.Script && x != FilesViewModel.ProjectScript).DistinctBy(x => x.Path, FilesViewModel.PathComparer)];
+        public IReadOnlyList<SourceFile> GetScripts() => [.. files.CollectionFiles.Concat(files.Folder?.Files ?? [])
+            .Where(x => x.Kind == FileKind.Script && x != ProjectFiles.Script).DistinctBy(x => x.Path, FilesViewModel.PathComparer)];
 
         /// <summary>Whether the script of the project would be lost if another one is used</summary>
         public bool HasOwnScript => !string.IsNullOrWhiteSpace(Project.Script) && (Project.ScriptPath is null || Project.IsScriptEdited);
