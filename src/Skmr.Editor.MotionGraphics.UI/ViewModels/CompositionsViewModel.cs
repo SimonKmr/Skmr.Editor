@@ -6,12 +6,9 @@ using System.Linq;
 
 namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 {
-    /// <summary>The video and the motion graphics of the project, and which one of them is edited</summary>
+    /// <summary>The motion graphics of the project, and whether one of them or the video is edited</summary>
     public class CompositionsViewModel
     {
-        private const string DefaultName = "Motion graphic";
-        private const int DefaultSeconds = 5;
-
         private readonly DocumentViewModel document;
         private readonly ScriptBlocksViewModel blocks;
 
@@ -20,8 +17,8 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 
         private Project Project => document.Project;
 
-        /// <summary>The video is always the first one</summary>
-        public IReadOnlyList<Composition> All => [Project.Main, .. Project.Templates];
+        /// <summary>The motion graphics, there is always at least one</summary>
+        public IReadOnlyList<Composition> All => Project.Templates;
         public Composition Current => Project.Current;
         public bool IsVideo => Current == Project.Main;
 
@@ -50,28 +47,33 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             interrupted = composition.Name;
         }
 
-        /// <summary>Opens the graphic again that was edited before <see cref="Interrupt"/>.</summary>
+        /// <summary>Opens the graphic again that was edited before <see cref="Interrupt"/>, or the first one.</summary>
         public void Continue()
         {
-            if (interrupted is not null && Project.FindTemplate(interrupted) is Composition composition) Open(composition);
+            var composition = interrupted is null ? null : Project.FindTemplate(interrupted);
             interrupted = null;
+            if (composition is not null || IsVideo) Open(composition ?? Project.Templates[0]);
         }
 
-        /// <summary>Opens the composition that was changed by undo or redo if it is not the current one, otherwise nothing would seem to happen.</summary>
-        public void ShowRestored(Project old)
-        {
-            if (old.Templates.Count != Project.Templates.Count || (old.Width, old.Height, old.Fps) != (Project.Width, Project.Height, Project.Fps)) return;
+        /// <summary>Another project was opened while graphics are edited. It is not announced, because that happens afterwards.</summary>
+        internal void OpenFirst() => Project.Open(Project.Templates[0], blocks.FindContent(Project.Templates[0]));
 
-            Composition[] before = [old.Main, .. old.Templates];
-            var changed = All.Where((x, i) => DocumentViewModel.SaveContent(x) != DocumentViewModel.SaveContent(before[i])).ToArray();
-            if (changed.Length == 1) Open(changed[0]);
+        /// <returns>The only composition that was changed by undo or redo, null if there are several</returns>
+        public Composition? FindRestored(Project old)
+        {
+            if (!old.Templates.Select(x => x.Name).SequenceEqual(Project.Templates.Select(x => x.Name))
+                || (old.Width, old.Height, old.Fps) != (Project.Width, Project.Height, Project.Fps)) return null;
+
+            var changed = All.Where((x, i) => DocumentViewModel.SaveContent(x) != DocumentViewModel.SaveContent(old.Templates[i])).ToList();
+            if (Project.SaveTracks(Project.Main).ToString() != Project.SaveTracks(old.Main).ToString()) changed.Add(Project.Main);
+            return changed.Count == 1 ? changed[0] : null;
         }
 
         public void Create()
         {
             // It can be the frame rate
             document.CompleteInput();
-            Add(new Composition(Project.GetFreeName(DefaultName)) { Length = Math.Min(Project.Fps * DefaultSeconds, Project.MaximumLength) });
+            Add(Project.CreateGraphic());
         }
 
         public void Duplicate()
@@ -97,15 +99,18 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         /// <summary>Also deletes the layers that show it. The blocks of the script that use it do not become a graphic anymore.</summary>
         public void Delete()
         {
-            if (IsVideo) return;
+            if (IsVideo || All.Count == 1) return;
             document.CompleteInput();
             var composition = Current;
             // Another one can get the same name later
             foreach (var block in BlockKinds.All.Where(IsUsedFor)) Project.BlockTemplates[block] = "";
             foreach (var (key, _) in Project.ItemTemplates.Where(x => x.Value == composition.Name).ToArray()) Project.ItemTemplates.Remove(key);
             foreach (var (parent, layer, _) in GetUses(composition).ToArray()) parent.Layers.Remove(layer);
-            Project.Open(Project.Main, null);
-            Project.Templates.Remove(composition);
+            var index = Project.Templates.IndexOf(composition);
+            Project.Templates.RemoveAt(index);
+            var next = Project.Templates[Math.Min(index, All.Count - 1)];
+            Project.Open(next, blocks.FindContent(next));
+            Project.UpdateClips();
             document.Commit();
             document.NotifyOpened();
         }

@@ -138,6 +138,22 @@ namespace Skmr.Editor.UI.Components.Timeline
             End(x => x.Cancel());
         }
 
+        /// <param name="outside">null if the mouse is somewhere else</param>
+        public void MoveFromOutside(ITimelineDrag? outside, PointerEventArgs e)
+        {
+            var (_, pointer) = Find(e);
+            mouse = pointer.Point;
+            drag = outside;
+            drag?.Move(pointer);
+            InvalidateVisual();
+        }
+
+        public void CancelFromOutside()
+        {
+            drag = null;
+            InvalidateVisual();
+        }
+
         private void End(Action<ITimelineDrag> action)
         {
             if (drag is not ITimelineDrag ended) return;

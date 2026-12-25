@@ -30,6 +30,9 @@ namespace Skmr.Editor.UI.Components.Timeline
         int Length { get; }
         int PositionsPerSecond { get; }
 
+        /// <summary>Can be longer to leave space for something new after the end</summary>
+        int VisibleLength => Length;
+
         /// <summary>The playhead</summary>
         int Position { get; }
         IReadOnlyList<ITimelineRow> Rows { get; }

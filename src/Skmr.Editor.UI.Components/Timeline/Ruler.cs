@@ -38,7 +38,7 @@ namespace Skmr.Editor.UI.Components.Timeline
 
             var height = Bounds.Height;
             var pen = new Pen(Palette.WithAlpha(90));
-            var end = Math.Min(timeline.Length, scale.ToFrame(Bounds.Width));
+            var end = Math.Min(timeline.VisibleLength, scale.ToFrame(Bounds.Width));
 
             for (var i = (int)Math.Max(0, scale.ToFrame(0)) / tickStep * tickStep; i <= end; i += tickStep)
             {

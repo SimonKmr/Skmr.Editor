@@ -89,6 +89,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
                 CrossSize = Integer(6),
             },
             [nameof(Graphic)] = (w, h) => new Graphic(),
+            [nameof(Audio)] = (w, h) => new Audio(),
             [nameof(DotMap)] = (w, h) => new DotMap
             {
                 Map = new ProcedualAttribute<AMap> { Generator = x => Perlin.CreateNoiseMap(w, h, 256, x / 200) },
@@ -100,8 +101,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
             },
         };
 
-        /// <summary>The ones that show something without choosing a composition</summary>
-        public static IReadOnlyList<string> Names { get; } = elements.Keys.Except([nameof(Graphic)]).ToArray();
+        /// <summary>The ones that can be added to a motion graphic without choosing a composition</summary>
+        public static IReadOnlyList<string> Names { get; } = elements.Keys.Except([nameof(Graphic), nameof(Audio)]).ToArray();
 
         public static IElement Create(string name, int width, int height)
         {

@@ -1,0 +1,284 @@
+﻿using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Skmr.Editor.MotionGraphics.Elements;
+using Skmr.Editor.MotionGraphics.UI.Models;
+using Skmr.Editor.MotionGraphics.UI.Sound;
+using Skmr.Editor.MotionGraphics.UI.ViewModels;
+using Skmr.Editor.MotionGraphics.UI.Views.Timeline.Composition;
+using Skmr.Editor.UI.Components;
+using Skmr.Editor.UI.Components.Timeline;
+using System;
+using System.Globalization;
+using System.Linq;
+
+namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
+{
+    /// <summary>A track of the video with all of its clips</summary>
+    internal class TrackRow : ITimelineRow
+    {
+        private const double EdgeWidth = 6;
+        private const double TitleHeight = 15;
+
+        // The other pictures of a video have a distance that is a power of two of it, so that they can be used again after zooming
+        private const long ShortestStep = 125;
+
+        private readonly MainViewModel vm;
+        private readonly DockPanel header;
+        private readonly TextBlock name;
+        private readonly Button visibility;
+
+        public VideoTrack Track { get; }
+        public double Height => GetHeight(Track);
+        public Control Header => header;
+
+        public TrackRow(MainViewModel vm, VideoTrack track)
+        {
+            this.vm = vm;
+            Track = track;
+
+            visibility = Palette.CreateButton(track.IsAudio ? "♪" : "●", track.IsAudio ? "Mute the track" : "Show or hide the track", () => vm.Clips.ToggleTrack(track));
+            visibility.Margin = new(3, 0);
+            name = new TextBlock
+            {
+                FontSize = 12,
+                FontWeight = FontWeight.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+            };
+            header = new DockPanel { Background = Brushes.Transparent, Children = { visibility, name } };
+            header.PointerPressed += (_, e) =>
+            {
+                if (e.ClickCount == 2 && e.GetCurrentPoint(header).Properties.IsLeftButtonPressed) Rename();
+            };
+            header.ContextRequested += (_, e) =>
+            {
+                CreateTrackMenu().Open(header);
+                e.Handled = true;
+            };
+        }
+
+        public static double GetHeight(VideoTrack track) => track.Kind switch { TrackKind.Video => 50, TrackKind.Audio => 44, _ => 30 };
+
+        private ContextMenu CreateTrackMenu()
+        {
+            var index = vm.Clips.Tracks.ToList().IndexOf(Track);
+            var count = vm.Clips.GetClips(Track).Count();
+            return new ContextMenu
+            {
+                Items =
+                {
+                    ClipTimeline.CreateItem("Rename", null, true, Rename),
+                    ClipTimeline.CreateItem("Move up", null, index > 0, () => vm.Clips.MoveTrack(Track, -1)),
+                    ClipTimeline.CreateItem("Move down", null, index < vm.Clips.Tracks.Count - 1, () => vm.Clips.MoveTrack(Track, 1)),
+                    new Separator(),
+                    ClipTimeline.CreateItem(count == 0 ? "Delete track" : count == 1 ? "Delete track and its clip" : $"Delete track and its {count} clips", null, true, () => vm.Clips.DeleteTrack(Track)),
+                },
+            };
+        }
+
+        private void Rename()
+        {
+            if (!name.IsVisible) return;
+            var box = new TextBox { Text = Track.Name, FontSize = 12, MinHeight = 0, Height = 22, Padding = new(3, 0), VerticalContentAlignment = VerticalAlignment.Center };
+            var isCancelled = false;
+            box.KeyDown += (_, e) =>
+            {
+                if (e.Key is not (Key.Enter or Key.Escape)) return;
+                isCancelled = e.Key == Key.Escape;
+                e.Handled = true;
+                TopLevel.GetTopLevel(header)?.FocusManager?.ClearFocus();
+            };
+            box.LostFocus += (_, _) =>
+            {
+                header.Children.Remove(box);
+                name.IsVisible = true;
+                if (!isCancelled) vm.Clips.RenameTrack(Track, box.Text ?? "");
+            };
+            box.AttachedToVisualTree += (_, _) => { box.Focus(); box.SelectAll(); };
+            name.IsVisible = false;
+            header.Children.Add(box);
+        }
+
+        public void Refresh()
+        {
+            name.Text = Track.Name;
+            name.Foreground = Track.IsVisible ? Palette.Text : Palette.DimText;
+            visibility.Foreground = Track.IsVisible ? Palette.Text : Palette.Border;
+        }
+
+        #region Drawing
+
+        public void Draw(DrawingContext context, Rect area, TimelineScale scale)
+        {
+            using var opacity = context.PushOpacity(Track.IsVisible ? 1 : 0.35);
+            foreach (var clip in vm.Clips.GetClips(Track))
+            {
+                var bar = GetBar(clip, area, scale);
+                if (bar.Right > 0 && bar.Left < area.Width) DrawClip(context, vm.Clips, clip, bar, area.Width, scale, clip == vm.Clips.Selected);
+            }
+        }
+
+        private static Rect GetBar(Layer clip, Rect area, TimelineScale scale)
+        {
+            var left = scale.ToX(clip.Start);
+            // The gap shows where one clip ends and the next one begins
+            return new Rect(left, area.Top + 2, Math.Max(2, scale.ToX(clip.End) - left - 1), area.Height - 5);
+        }
+
+        /// <summary>Also used for a clip that is not on a track yet.</summary>
+        public static void DrawNewClip(DrawingContext context, ClipsViewModel vm, Layer clip, Rect area, TimelineScale scale)
+        {
+            var bar = GetBar(clip, area, scale);
+            using (context.PushOpacity(0.6)) DrawClip(context, vm, clip, bar, scale.Width, scale, false);
+            context.DrawRectangle(null, new Pen(Palette.Text, 1, new DashStyle([4, 3], 0)), bar.Deflate(0.5), 3, 3);
+        }
+
+        private static void DrawClip(DrawingContext context, ClipsViewModel vm, Layer clip, Rect bar, double width, TimelineScale scale, bool isSelected)
+        {
+            var (fill, accent) = clip.Element switch
+            {
+                Graphic => (Palette.Graphic, Palette.GraphicAccent),
+                Audio => (Palette.Sound, Palette.SoundAccent),
+                _ => (Palette.Layer, Palette.Accent),
+            };
+            // The content of graphics is only the name, others would be hidden by the color
+            var isFilled = isSelected && clip.Element is Graphic;
+            context.DrawRectangle(isFilled ? accent : fill, null, bar, 3, 3);
+
+            using (context.PushClip(new RoundedRect(bar, 3)))
+            {
+                var file = vm.GetFile(clip);
+                var visible = new Rect(Math.Max(0, bar.Left), bar.Top + TitleHeight, 0, Math.Max(0, bar.Height - TitleHeight));
+                visible = visible.WithWidth(Math.Max(0, Math.Min(width, bar.Right) - visible.Left));
+                if (file is not null && visible.Height >= 8 && visible.Width > 0)
+                {
+                    if (clip.Element is Audio audio) DrawWaveform(context, file, clip, audio.AudioStart, vm, visible, scale);
+                    else DrawPictures(context, vm, file, clip, bar, visible, scale);
+                }
+
+                if (bar.Width > 16)
+                {
+                    var text = new FormattedText(vm.GetTitle(clip).ReplaceLineEndings(" "), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Typeface.Default, 10,
+                        file?.Error is not null ? Palette.Error : isFilled ? Palette.Track : Palette.Text);
+                    // The beginning stays visible while the clip is longer than the screen
+                    var y = file is null || visible.Height < 8 ? bar.Center.Y - text.Height / 2 : bar.Top + (TitleHeight - text.Height) / 2;
+                    context.DrawText(text, new Point(Math.Max(0, bar.Left) + 5, y));
+                }
+
+                foreach (var frame in clip.AnimatedProperties.SelectMany(x => x.Keyframes).Select(x => x.Frame).Distinct())
+                {
+                    context.DrawEllipse(Palette.Text, null, new Point(scale.ToX(frame), bar.Bottom - 4), 2, 2);
+                }
+            }
+            if (isSelected && !isFilled) context.DrawRectangle(null, new Pen(accent, 2), bar.Deflate(1), 2, 2);
+        }
+
+        private static void DrawPictures(DrawingContext context, ClipsViewModel vm, MediaFile file, Layer clip, Rect bar, Rect visible, TimelineScale scale)
+        {
+            if (file.Picture is not { } first) return;
+            var width = Math.Max(4, first.Size.Width / first.Size.Height * visible.Height);
+            var millisecondsPerPixel = 1000 / (scale.PixelsPerFrame * vm.FramesPerSecond);
+            var step = ShortestStep;
+            while (step * 2 <= width * millisecondsPerPixel) step *= 2;
+
+            // They begin at the start of the file, so that they do not move while the clip is trimmed
+            var begin = clip.Element is Video video ? bar.Left - video.VideoStart * 1000 / millisecondsPerPixel : bar.Left;
+            for (var i = (long)Math.Max(0, Math.Floor((visible.Left - begin) / width)); begin + i * width < visible.Right; i++)
+            {
+                var time = (long)(i * width * millisecondsPerPixel);
+                var picture = clip.Element is Video ? vm.GetFrame(file, time, step) : first;
+                if (picture is not null) context.DrawImage(picture, new Rect(begin + i * width, visible.Top, width, visible.Height));
+            }
+        }
+
+        private static void DrawWaveform(DrawingContext context, MediaFile file, Layer clip, float start, ClipsViewModel vm, Rect visible, TimelineScale scale)
+        {
+            if (file.Waveform is not Waveform waveform) return;
+            var partsPerFrame = Waveform.PartsPerSecond / (double)vm.FramesPerSecond;
+            int GetPart(double x) => (int)Math.Floor(start * Waveform.PartsPerSecond + (scale.ToFrame(x) - clip.Start) * partsPerFrame);
+
+            var middle = visible.Center.Y;
+            var height = visible.Height / 2 - 1;
+            var geometry = new StreamGeometry();
+            using (var g = geometry.Open())
+            {
+                for (var x = Math.Floor(visible.Left); x < visible.Right; x++)
+                {
+                    var first = GetPart(x);
+                    var (low, high) = waveform.GetRange(first, Math.Max(first + 1, GetPart(x + 1)));
+                    g.BeginFigure(new Point(x + 0.5, middle - Math.Min(1, high) * height - 0.5), false);
+                    g.LineTo(new Point(x + 0.5, middle - Math.Max(-1, low) * height + 0.5));
+                    g.EndFigure(false);
+                }
+            }
+            context.DrawGeometry(null, new Pen(Palette.SoundAccent), geometry);
+        }
+
+        #endregion
+
+        #region Mouse
+
+        private (Layer Clip, LayerPart Part)? Find(TimelinePointer pointer)
+        {
+            var x = pointer.Point.X;
+            foreach (var clip in vm.Clips.GetClips(Track))
+            {
+                var bar = GetBar(clip, new Rect(0, 0, 0, Height), pointer.Scale);
+                // Without the gap
+                if (x < bar.Left || x >= bar.Right + 1) continue;
+                var edge = Math.Min(EdgeWidth, bar.Width / 4);
+                return (clip, x <= bar.Left + edge ? LayerPart.Start : x >= bar.Right - edge ? LayerPart.End : LayerPart.Whole);
+            }
+            return null;
+        }
+
+        public StandardCursorType? GetCursor(TimelinePointer pointer) => Find(pointer)?.Part is LayerPart.Start or LayerPart.End ? StandardCursorType.SizeWestEast : null;
+
+        public ITimelineDrag? Press(TimelinePointer pointer)
+        {
+            if (Find(pointer) is not var (clip, part)) return null;
+            vm.Layers.Select(clip);
+            if (pointer.ClickCount == 2 && clip.Element is Graphic graphic)
+            {
+                vm.EditGraphic(graphic);
+                // Otherwise the timeline would move the playhead
+                return new NoDrag();
+            }
+            return new ClipDrag(vm, clip, part, pointer);
+        }
+
+        private class NoDrag : ITimelineDrag
+        {
+            public void Move(TimelinePointer pointer) { }
+            public void Complete(KeyModifiers modifiers) { }
+            public void Cancel() { }
+        }
+
+        public ContextMenu? CreateMenu(TimelinePointer pointer)
+        {
+            if (Find(pointer) is not var (clip, _)) return null;
+            vm.Layers.Select(clip);
+            var isAtPlayhead = clip.Start < vm.Playback.CurrentFrame && clip.End > vm.Playback.CurrentFrame;
+            var menu = new ContextMenu
+            {
+                Items =
+                {
+                    ClipTimeline.CreateItem("Split at playhead", "S", isAtPlayhead, vm.Clips.Split),
+                    ClipTimeline.CreateItem("Duplicate", "Ctrl+D", true, vm.Clips.Duplicate),
+                    ClipTimeline.CreateItem("Delete", "Delete", true, vm.Clips.Delete),
+                },
+            };
+            if (clip.Element is Graphic graphic)
+            {
+                menu.Items.Add(new Separator());
+                menu.Items.Add(ClipTimeline.CreateItem("Edit in Motion Graphics", null, true, () => vm.EditGraphic(graphic)));
+            }
+            return menu;
+        }
+
+        #endregion
+    }
+}

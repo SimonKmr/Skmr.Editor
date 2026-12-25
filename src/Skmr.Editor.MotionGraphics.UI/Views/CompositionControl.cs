@@ -43,14 +43,16 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             var template = new PropertyRow("Template for", kindList);
             ToolTip.SetTip(template, "What this is made from in the script. {text} and {picture} in the elements are replaced.");
 
+            var title = Palette.CreateTitle("Composition");
+            var lengthRow = new PropertyRow("Length in frames", length);
             Content = new StackPanel
             {
                 Children =
                 {
-                    Palette.CreateTitle("Composition"),
+                    title,
                     new PropertyRow("Size", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3, Children = { width, height } }),
                     new PropertyRow("Frames per second", fps),
-                    new PropertyRow("Length in frames", length),
+                    lengthRow,
                     template,
                 },
             };
@@ -61,7 +63,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 height.Value = document.Project.Height;
                 fps.Value = document.Project.Fps;
                 length.Value = document.Project.Length;
-                template.IsVisible = !compositions.IsVideo;
+                // The video ends with its last clip
+                template.IsVisible = lengthRow.IsVisible = !compositions.IsVideo;
+                title.Text = compositions.IsVideo ? "Video" : "Composition";
                 foreach (var (block, button) in kinds)
                 {
                     var isUsed = compositions.IsUsedFor(block);

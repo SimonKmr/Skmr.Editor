@@ -11,7 +11,7 @@ using System.Linq;
 
 namespace Skmr.Editor.MotionGraphics.UI.Views
 {
-    /// <summary>Chooses the composition that is edited: the video or one of the motion graphics.</summary>
+    /// <summary>Chooses the motion graphic that is edited.</summary>
     internal class CompositionBar : UserControl
     {
         private readonly CompositionsViewModel vm;
@@ -25,7 +25,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             this.vm = vm;
             list.Width = double.NaN;
             list.HorizontalAlignment = HorizontalAlignment.Stretch;
-            ToolTip.SetTip(list, "The composition that is edited");
+            ToolTip.SetTip(list, "The motion graphic that is edited");
             list.SelectionChanged += (_, _) =>
             {
                 if (!isUpdating && vm.All.ElementAtOrDefault(list.SelectedIndex) is { } composition) vm.Open(composition);
@@ -33,9 +33,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
             // Otherwise the keys would still belong to the list instead of the timeline
             list.DropDownClosed += (_, _) => TopLevel.GetTopLevel(this)?.FocusManager?.ClearFocus();
 
-            var rename = CreateItem("Rename", StartRename);
             var delete = CreateItem("Delete", Delete);
-            var menu = new MenuFlyout { Items = { rename, CreateItem("Duplicate", vm.Duplicate), delete } };
+            var menu = new MenuFlyout { Items = { CreateItem("Rename", StartRename), CreateItem("Duplicate", vm.Duplicate), delete } };
             var create = Palette.CreateButton("+", "New motion graphic", () =>
             {
                 CompleteRename(true);
@@ -67,7 +66,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 var names = vm.All.Select(x => x.Name).ToArray();
                 if (list.ItemsSource is not string[] old || !old.SequenceEqual(names)) list.ItemsSource = names;
                 list.SelectedIndex = vm.All.ToList().IndexOf(vm.Current);
-                rename.IsEnabled = delete.IsEnabled = !vm.IsVideo;
+                // There is always one that can be edited
+                delete.IsEnabled = vm.All.Count > 1;
                 isUpdating = false;
             }
             document.Changed += change =>

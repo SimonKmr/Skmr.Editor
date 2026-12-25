@@ -14,7 +14,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
     /// </summary>
     public class Graphic : ITimedElement
     {
-        private TemplateContent content = new("");
+        private readonly TemplateContent content = new("");
 
         /// <summary>Name of the composition</summary>
         public string Composition { get; set; } = "";
@@ -51,8 +51,31 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         public IEnumerable<Layer> GetLayers()
         {
             if (Source is not Composition source) return [];
-            if (content.Text != Text || content.Picture != Picture) content = new TemplateContent(Text, Picture);
+            content.Change(Text, Picture);
             return source.Layers.Select(x => content.Fill(Project!, x, isCopy: true));
+        }
+
+        public void Prepare(int frame)
+        {
+            var inner = frame - FirstFrame + SourceFrame;
+            foreach (var layer in GetPreparedLayers().Where(x => x.IsShown && inner >= x.Start && inner < x.End))
+            {
+                if (layer.Element is ITimedElement timed) timed.Prepare(inner);
+            }
+        }
+
+        // Only a sequence tells the layers how to open their files
+        private Layer[] GetPreparedLayers()
+        {
+            if (Source is not Composition source) return [];
+            var layers = GetLayers().ToArray();
+            Project!.CreateSequence(source, layers, Context);
+            return layers;
+        }
+
+        public void Release()
+        {
+            foreach (var element in content.Copies.Select(x => x.Element).OfType<IReleasable>()) element.Release();
         }
 
         public void DrawOn(int frame, SKCanvas canvas)

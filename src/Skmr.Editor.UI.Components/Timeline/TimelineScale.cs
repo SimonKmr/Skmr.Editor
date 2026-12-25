@@ -22,6 +22,8 @@ namespace Skmr.Editor.UI.Components.Timeline
         public double Start { get; private set; }
         public double PixelsPerFrame { get; private set; } = 1;
 
+        /// <summary>Of the visible part</summary>
+        public double Width => width;
         public double VisibleFrames => Math.Max(1, width - 2 * Margin) / PixelsPerFrame;
         public double MaximumStart => Math.Max(0, length - VisibleFrames);
         public double FitPixelsPerFrame => Math.Max(1, width - 2 * Margin) / length;

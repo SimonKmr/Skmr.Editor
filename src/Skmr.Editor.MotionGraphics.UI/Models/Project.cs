@@ -14,7 +14,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         public const int MaximumSize = 8192;
         public const int MaximumLength = 1_000_000;
 
-        private const int Version = 1;
+        // Until version 1 the layers of the video had no tracks
+        private const int Version = 2;
+        private const string DefaultGraphicName = "Motion graphic";
+        private const int DefaultSeconds = 5;
         private static readonly JsonSerializer serializer = JsonSerializer.Create(new JsonSerializerSettings
         {
             Converters = { new StringEnumConverter() },
@@ -26,10 +29,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
 
         public Workspace Workspace { get; set; } = Workspace.General;
 
-        /// <summary>The video, which is exported</summary>
+        /// <summary>The video, which is exported. It is made of clips that are placed on its tracks.</summary>
         public Composition Main { get; } = new("Video");
 
-        /// <summary>Compositions with placeholders, from which the graphics of the script are made</summary>
+        /// <summary>The motion graphics, there is always at least one. With placeholders they can be used for the script.</summary>
         public List<Composition> Templates { get; } = [];
 
         /// <summary>The composition that is edited, it is not saved which one it is</summary>
@@ -66,7 +69,24 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         {
             Current = Main;
             Templates.AddRange(DefaultTemplates.Create(this));
+            Main.Tracks.AddRange(
+            [
+                new("Motion graphics", TrackKind.Graphic),
+                new("Video 2", TrackKind.Video),
+                new("Video 1", TrackKind.Video),
+                new("Voice", TrackKind.Audio),
+                new("Music", TrackKind.Audio),
+            ]);
         }
+
+        /// <summary>For things that do not have a length themselves</summary>
+        public int DefaultLength => Math.Min(Fps * DefaultSeconds, MaximumLength);
+
+        /// <summary>A new one without layers, it is not added yet</summary>
+        public Composition CreateGraphic() => new(GetFreeName(DefaultGraphicName)) { Length = DefaultLength };
+
+        /// <summary>Has to be called after clips were changed.</summary>
+        public void UpdateClips() => Main.UpdateClips(DefaultLength);
 
         /// <param name="content">Only for templates</param>
         public void Open(Composition composition, TemplateContent? content)
@@ -91,6 +111,16 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
         /// <summary>The layers that show another composition, with the one that contains them</summary>
         public IEnumerable<(Composition Parent, Layer Layer, Graphic Graphic)> Graphics
             => from parent in Compositions from layer in parent.Layers where layer.Element is Graphic select (parent, layer, (Graphic)layer.Element);
+
+        /// <summary>Layers that showed a graphic until its end still do so after its length was changed, and none of them is longer than it.</summary>
+        public void FitGraphic(Composition parent, Layer layer, int oldLength)
+        {
+            if (layer.Element is not Graphic graphic || FindTemplate(graphic.Composition) is not Composition source) return;
+            var begin = layer.Start - graphic.SourceFrame;
+            if (layer.End != begin + oldLength && layer.End <= begin + source.Length) return;
+            var limit = parent == Main ? parent.GetClips(layer.Track!).Where(x => x != layer && x.Start >= layer.End).Select(x => x.Start).DefaultIfEmpty(MaximumLength).Min() : parent.Length;
+            layer.End = Math.Max(layer.Start + 1, Math.Min(limit, begin + source.Length));
+        }
 
         /// <summary>Compositions can not contain themselves, also not through another one.</summary>
         public bool CanContain(Composition parent, Composition child)
@@ -149,10 +179,50 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
             ["width"] = Width,
             ["height"] = Height,
             ["fps"] = Fps,
-            ["length"] = Main.Length,
-            ["layers"] = new JArray(Main.Layers.Select(SaveLayer)),
+            ["tracks"] = SaveTracks(Main),
             ["files"] = new JArray(Files),
         }.ToString();
+
+        /// <summary>The whole content of the video</summary>
+        public static JArray SaveTracks(Composition video) => new(video.Tracks.Select(track => new JObject
+        {
+            ["name"] = track.Name,
+            ["kind"] = track.Kind.ToString(),
+            ["visible"] = track.IsVisible,
+            ["clips"] = new JArray(video.GetClips(track).Select(SaveLayer)),
+        }));
+
+        private void LoadTracks(JArray tracks)
+        {
+            Main.Tracks.Clear();
+            foreach (var json in tracks)
+            {
+                var track = new VideoTrack(Get<string>(json, "name"), Enum.Parse<TrackKind>(Get<string>(json, "kind"))) { IsVisible = Get<bool>(json, "visible") };
+                Main.Tracks.Add(track);
+                foreach (var clip in Get<JArray>(json, "clips"))
+                {
+                    var layer = LoadLayer(clip);
+                    layer.Track = track;
+                    Main.Layers.Add(layer);
+                }
+            }
+        }
+
+        // The layers become a motion graphic that is as long as the video
+        private void LoadOldLayers(JArray layers, int length)
+        {
+            if (layers.Count == 0) return;
+            var graphic = CreateGraphic();
+            graphic.Length = length;
+            graphic.Layers.AddRange(layers.Select(LoadLayer));
+            Templates.Add(graphic);
+
+            var clip = CreateLayer(nameof(Graphic));
+            clip.Name = ((Graphic)clip.Element).Composition = graphic.Name;
+            clip.Track = Main.Tracks[0];
+            clip.End = length;
+            Main.Layers.Add(clip);
+        }
 
         public static JObject SaveComposition(Composition composition) => new()
         {
@@ -185,22 +255,25 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
             {
                 var json = JObject.Parse(text);
                 var version = Get<int>(json, "version");
-                if (version != Version) throw new FormatException($"Version {version} of the project file is not supported");
+                if (version is < 1 or > Version) throw new FormatException($"Version {version} of the project file is not supported");
 
                 var project = new Project
                 {
                     Width = Math.Clamp(Get<int>(json, "width"), 1, MaximumSize),
                     Height = Math.Clamp(Get<int>(json, "height"), 1, MaximumSize),
                     Fps = Math.Clamp(Get<int>(json, "fps"), 1, 1000),
-                    Length = Math.Clamp(Get<int>(json, "length"), 1, MaximumLength),
                 };
-                foreach (var layer in Get<JArray>(json, "layers")) project.Layers.Add(project.LoadLayer(layer));
                 // Older projects do not contain a workspace, newer ones can contain one that does not exist here
                 if (Enum.TryParse<Workspace>((string?)json["workspace"], out var workspace) && Enum.IsDefined(workspace)) project.Workspace = workspace;
                 // Older projects do not contain templates
                 project.Templates.Clear();
                 if (json["templates"] is JArray templates) project.Templates.AddRange(templates.Select(x => project.LoadComposition(x)));
                 else project.Templates.AddRange(DefaultTemplates.Create(project));
+
+                if (version == 1) project.LoadOldLayers(Get<JArray>(json, "layers"), Math.Clamp(Get<int>(json, "length"), 1, MaximumLength));
+                else project.LoadTracks(Get<JArray>(json, "tracks"));
+                if (project.Templates.Count == 0) project.Templates.Add(project.CreateGraphic());
+                project.UpdateClips();
 
                 // Older projects do not contain a script
                 project.Script = (string?)json["script"] ?? "";

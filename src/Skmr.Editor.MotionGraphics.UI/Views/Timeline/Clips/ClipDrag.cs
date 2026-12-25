@@ -1,0 +1,154 @@
+﻿using Avalonia;
+using Avalonia.Input;
+using Avalonia.Media;
+using Skmr.Editor.MotionGraphics.UI.Models;
+using Skmr.Editor.MotionGraphics.UI.ViewModels;
+using Skmr.Editor.MotionGraphics.UI.Views.Timeline.Composition;
+using Skmr.Editor.UI.Components.Timeline;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
+{
+    /// <summary>Moves a clip, also to another track, or trims it.</summary>
+    internal class ClipDrag : ITimelineDrag
+    {
+        private readonly MainViewModel vm;
+        private readonly Project project;
+        private readonly Layer clip;
+        private readonly LayerPart part;
+        private readonly Point pressed;
+        private readonly VideoTrack originalTrack;
+        private readonly int originalStart;
+        private readonly int originalEnd;
+        private TimelineScale scale;
+        private int? snapped;
+        private bool isMoved;
+
+        public int? ShownPosition => !isMoved ? null : part == LayerPart.End ? clip.End : clip.Start;
+
+        public ClipDrag(MainViewModel vm, Layer clip, LayerPart part, TimelinePointer pointer)
+        {
+            this.vm = vm;
+            project = vm.Document.Project;
+            this.clip = clip;
+            this.part = part;
+            pressed = pointer.Point;
+            scale = pointer.Scale;
+            (originalTrack, originalStart, originalEnd) = (clip.Track!, clip.Start, clip.End);
+        }
+
+        public void Move(TimelinePointer pointer)
+        {
+            // Undo replaced the clip
+            if (vm.Document.Project != project) return;
+            var distance = pointer.Point - pressed;
+            isMoved |= Math.Max(Math.Abs(distance.X), part == LayerPart.Whole ? Math.Abs(distance.Y) : 0) >= TimelineScale.DragThreshold;
+            if (!isMoved) return;
+
+            scale = pointer.Scale;
+            var offset = scale.ToLength(distance.X);
+            // Shift does the opposite for a moment
+            var targets = vm.Clips.IsSnapping != pointer.IsShift ? vm.Clips.GetSnapFrames(clip).ToArray() : [];
+            switch (part)
+            {
+                case LayerPart.Whole:
+                    var start = Snap(scale, targets, originalStart + offset, originalEnd - originalStart);
+                    vm.Clips.Move(clip, FindTrack(pointer), start);
+                    snapped = FindSnapped(targets, clip);
+                    break;
+
+                case LayerPart.Start:
+                    vm.Clips.Trim(clip, start: scale.Snap(originalStart + offset, targets));
+                    snapped = targets.Contains(clip.Start) ? clip.Start : null;
+                    break;
+
+                case LayerPart.End:
+                    vm.Clips.Trim(clip, end: scale.Snap(originalEnd + offset, targets));
+                    snapped = targets.Contains(clip.End) ? clip.End : null;
+                    break;
+            }
+        }
+
+        /// <summary>Either of both ends, the closer one</summary>
+        public static int Snap(TimelineScale scale, IReadOnlyCollection<int> targets, int start, int length)
+        {
+            if (targets.Contains(start)) return start;
+            var first = scale.Snap(start, targets);
+            var last = scale.Snap(start + length, targets) - length;
+            return first == start || last != start && Math.Abs(last - start) < Math.Abs(first - start) ? last : first;
+        }
+
+        public static int? FindSnapped(IReadOnlyCollection<int> targets, Layer clip)
+            => targets.Contains(clip.Start) ? clip.Start : targets.Contains(clip.End) ? clip.End : null;
+
+        // Above and below the tracks the outer ones are used
+        private VideoTrack FindTrack(TimelinePointer pointer)
+        {
+            var y = pointer.Point.Y;
+            VideoTrack? result = null;
+            foreach (var track in vm.Clips.Tracks)
+            {
+                result = track;
+                y -= TrackRow.GetHeight(track);
+                if (y < 0) break;
+            }
+            return (result is null ? null : vm.Clips.FindSuitable(result, clip)) ?? originalTrack;
+        }
+
+        public void Complete(KeyModifiers modifiers) => Cancel();
+
+        public void Cancel()
+        {
+            if (isMoved && vm.Document.Project == project) vm.Clips.CompleteEdit();
+        }
+
+        public void Draw(DrawingContext context)
+        {
+            if (isMoved && snapped is int frame) ClipTimeline.DrawSnapLine(context, scale, frame);
+        }
+    }
+
+    /// <summary>Something from the explorer that is dragged to a track</summary>
+    internal class NewClipDrag(MainViewModel vm, ClipTimeline timeline, Layer clip) : ITimelineDrag
+    {
+        private readonly Project project = vm.Document.Project;
+        private TimelineScale? scale;
+        private VideoTrack? track;
+        private int? snapped;
+
+        public int? ShownPosition => clip.Start;
+
+        public void Move(TimelinePointer pointer)
+        {
+            // Undo replaced the tracks
+            if (vm.Document.Project != project) return;
+            scale = pointer.Scale;
+            vm.Clips.UpdateLength(clip);
+            var hovered = timeline.FindTrack(pointer.Point.Y);
+            track = hovered is null ? null : vm.Clips.FindSuitable(hovered, clip);
+            var length = clip.End - clip.Start;
+            var targets = vm.Clips.IsSnapping != pointer.IsShift ? vm.Clips.GetSnapFrames(null).ToArray() : [];
+            var start = Math.Max(0, ClipDrag.Snap(scale, targets, pointer.Position, length));
+            clip.Shift((track is null ? start : vm.Clips.FindFree(track, start, length)) - clip.Start);
+            snapped = ClipDrag.FindSnapped(targets, clip);
+        }
+
+        public void Complete(KeyModifiers modifiers)
+        {
+            if (vm.Document.Project != project) return;
+            vm.Clips.UpdateLength(clip);
+            vm.Clips.Insert(clip, track, clip.Start);
+        }
+
+        public void Cancel() { }
+
+        public void Draw(DrawingContext context)
+        {
+            if (scale is null || vm.Document.Project != project) return;
+            TrackRow.DrawNewClip(context, vm.Clips, clip, timeline.GetArea(track), scale);
+            if (snapped is int frame) ClipTimeline.DrawSnapLine(context, scale, frame);
+        }
+    }
+}
