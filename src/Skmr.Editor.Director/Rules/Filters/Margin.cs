@@ -26,7 +26,7 @@
 
         public string? Explain(IReadOnlyList<TimeRange> pictures, IReadOnlyList<float?> values, int picture)
         {
-            if (Selection.IsSelected(values[picture])) return "only adds something around a part";
+            if (Selection.IsSelected(values[picture])) return null;
             if (!Selection.IsSelected(Apply(pictures, values)[picture])) return "no part is close enough";
 
             var parts = Selection.GetRanges(pictures, values);

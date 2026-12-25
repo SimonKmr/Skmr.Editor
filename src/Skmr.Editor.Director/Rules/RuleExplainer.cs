@@ -167,26 +167,28 @@ namespace Skmr.Editor.Director.Rules
         private string WriteValues(IReadOnlyList<Token> source, int picture, Expression? sceneValue)
         {
             var parts = Split(source).ToArray();
-            // true * 6 would be hard to understand
-            var isNumber = source.Any(x => x.Kind == TokenKind.Symbol && arithmetic.Contains(x.Text));
-            var result = parts.Select(x => Write(x, Format)).ToArray();
+            var result = parts.Select((_, i) => Write(i, Format)).ToArray();
 
             for (int i = 1; i + 1 < parts.Length; i++)
             {
                 // Otherwise 5.999 < 6 would look like 6 < 6
                 if (parts[i].First.Kind != TokenKind.Symbol || !comparisons.Contains(parts[i].Name) || result[i - 1] != result[i + 1]) continue;
-                (result[i - 1], result[i + 1]) = (Write(parts[i - 1], FormatExact), Write(parts[i + 1], FormatExact));
+                (result[i - 1], result[i + 1]) = (Write(i - 1, FormatExact), Write(i + 1, FormatExact));
             }
             return Join(parts.Select((x, i) => (result[i], x.First, x.Last)));
 
-            string Write((string Name, Token First, Token Last, Expression? Value) part, Func<object?, string> format)
+            bool IsArithmetic(int index) => index >= 0 && index < parts.Length && parts[index].First.Kind == TokenKind.Symbol && arithmetic.Contains(parts[index].Name);
+
+            string Write(int index, Func<object?, string> format)
             {
+                var part = parts[index];
                 var expression = part.Name == Binder.SceneValue ? sceneValue : part.Value;
                 if (expression is null) return part.Name;
                 var value = expression.GetValue(video, picture);
                 // As it is set, like the numbers in the rules
                 if (expression.IsFixed) format = FormatExact;
-                return format(isNumber && value is bool condition ? condition ? 1 : 0 : value);
+                // true * 6 would be hard to understand
+                return format(value is bool condition && (IsArithmetic(index - 1) || IsArithmetic(index + 1)) ? condition ? 1 : 0 : value);
             }
         }
 
