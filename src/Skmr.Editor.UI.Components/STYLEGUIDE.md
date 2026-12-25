@@ -42,6 +42,8 @@ Everything below then works without further settings. The theme is always dark a
 - Text in panels is 12 high, in small controls and explanations 11. Titles are 12 and semi-bold: `Palette.CreateTitle`. `FontSize` has to be set for it, controls without it have the 14 of the FluentTheme, which only dialogs use.
 - Colors and sizes for all controls of a kind belong to `EditorTheme`, not to `Resources` of a single control.
 
+- Panels in a `DockView` have no title of their own, the tab already shows the name. Tabs and the space next to them have the color of the panel, without lines. Only the panel that gets the keys has a border in the accent color.
+
 ## Change a control
 The names of all colors of a control are in the [source of the FluentTheme](https://github.com/AvaloniaUI/Avalonia/tree/11.3.0/src/Avalonia.Themes.Fluent), for example `SliderThumbBackground` in `Controls/Slider.xaml`. Those that are set in `EditorTheme` replace the original ones:
 ```csharp
