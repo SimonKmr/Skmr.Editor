@@ -88,7 +88,10 @@ namespace Skmr.Editor.UI.Components.Explorer
             };
             tree.DoubleTapped += (_, e) =>
             {
-                if (IsSelectedRow(e)) ((Node)tree.SelectedItem!).Item!.Open();
+                if (!IsSelectedRow(e)) return;
+                var item = ((Node)tree.SelectedItem!).Item!;
+                explorer.SelectAgain(item);
+                item.Open();
             };
             explorer.SelectionChanged += UpdateSelection;
             Content = tree;
