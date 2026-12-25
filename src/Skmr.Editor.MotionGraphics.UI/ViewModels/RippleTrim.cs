@@ -11,6 +11,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
     /// </summary>
     public class RippleTrim
     {
+        private readonly Project project;
         private readonly Composition video;
         private readonly Layer clip;
         private readonly bool isStart;
@@ -30,9 +31,10 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public IReadOnlyCollection<int> SnapFrames { get; }
 
         /// <param name="minimum">Shortest and longest possible change of the length</param>
-        internal RippleTrim(Composition video, Layer clip, bool isStart, IReadOnlySet<Layer> trimmed, int minimum, int maximum, Action<Layer, int> cutStart)
+        internal RippleTrim(Project project, Layer clip, bool isStart, IReadOnlySet<Layer> trimmed, int minimum, int maximum, Action<Layer, int> cutStart)
         {
-            (this.video, this.clip, this.isStart, this.trimmed, this.cutStart) = (video, clip, isStart, trimmed, cutStart);
+            video = project.Main;
+            (this.project, this.clip, this.isStart, this.trimmed, this.cutStart) = (project, clip, isStart, trimmed, cutStart);
             origin = video.Layers.ToDictionary(x => x, x => (x.Start, x.End, (x.Element as ITimedElement)?.SourceStart ?? 0));
 
             next = trimmed.Min(x => Math.Min(x.End, video.GetNext(x)?.Start ?? int.MaxValue));
@@ -59,20 +61,20 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             if (change == 0) return;
             if (!isStart)
             {
-                if (change > 0) change = Ripple.Move(video, next, change, start, trimmed);
+                if (change > 0) change = Ripple.Move(project, next, change, start, trimmed);
                 foreach (var x in trimmed) x.End += change;
-                if (change < 0) Ripple.Move(video, next, change, start, trimmed);
+                if (change < 0) Ripple.Move(project, next, change, start, trimmed);
             }
             else if (change > 0)
             {
                 // Makes the space first
-                change = Ripple.Move(video, start + 1, change, start, trimmed, isMovingTrimmed: true);
+                change = Ripple.Move(project, start + 1, change, start, trimmed, isMovingTrimmed: true);
                 foreach (var x in trimmed) Cut(x, -change);
             }
             else
             {
                 foreach (var x in trimmed) Cut(x, -change);
-                Ripple.Move(video, start - change, change, start, trimmed, isMovingTrimmed: true);
+                Ripple.Move(project, start - change, change, start, trimmed, isMovingTrimmed: true);
             }
         }
 

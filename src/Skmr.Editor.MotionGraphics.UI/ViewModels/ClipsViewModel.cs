@@ -585,7 +585,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             if (isStart && AddGroups([clip]).Any(x => x.Start < clip.Start && x.End > clip.Start)) return null;
             var maximum = trimmed.Min(x => isStart ? GetSourceStart(x)
                 : Math.Min(Project.MaximumLength - x.End, GetSourceLength(x) is int length ? length - GetSourceStart(x) - (x.End - x.Start) : int.MaxValue));
-            return new RippleTrim(Video, clip, isStart, trimmed, -Project.MaximumLength, Math.Min(maximum, Project.MaximumLength), CutStart);
+            return new RippleTrim(Project, clip, isStart, trimmed, -Project.MaximumLength, Math.Min(maximum, Project.MaximumLength), CutStart);
         }
 
         public void Trim(RippleTrim trim, int frame)
@@ -731,7 +731,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             if (Selected is null) return;
             document.CompleteInput();
             var selection = Selection;
-            if (IsRippling) Ripple.Delete(Video, selection);
+            if (IsRippling) Ripple.Delete(Project, selection);
             else Video.Layers.RemoveAll(selection.Contains);
             Complete(null);
         }
