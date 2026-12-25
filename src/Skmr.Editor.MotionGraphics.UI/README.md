@@ -16,8 +16,9 @@ The menu at the left side switches between the areas of the editor. A click on t
 | Workspaces | The kind of video the project is made for. It is saved with the project and can be changed at any time, in `Video essay` every project has a script | `Ctrl` + `0` |
 | Files | Everything the video is made of: videos, sounds, pictures and scripts. Replaces preview and timeline while it is open | `Ctrl` + `1` |
 | Motion Graphics | Which composition is edited, its size, frame rate and length, adding elements, and everything about the selected layer | `Ctrl` + `2` |
-| Nonlinear Editor | Puts videos, sounds, pictures and motion graphics together to the video | `Ctrl` + `3` |
-| Export | Saves the video of the Nonlinear Editor as a file, editing remains possible meanwhile | `Ctrl` + `4` |
+| Soundbooth | Records the script, passage by passage | `Ctrl` + `3` |
+| Nonlinear Editor | Puts videos, sounds, pictures and motion graphics together to the video | `Ctrl` + `4` |
+| Export | Saves the video of the Nonlinear Editor as a file, editing remains possible meanwhile | `Ctrl` + `5` |
 
 A new area needs an entry in `Area` and in the list in `MainView`. Each part of the editor has its own view model, `MainViewModel` only connects them.
 
@@ -83,6 +84,24 @@ The list at the top of the area Motion Graphics switches between the motion grap
 `Add motion graphic` uses a motion graphic inside of the opened one, as a layer that begins at the playhead. It has its own `Text` and `Picture`, position, scale and opacity. Changes of the original apply everywhere it is used, `Edit` opens it.
 
 The other areas always mean the video. Afterwards the area Motion Graphics continues with the same composition.
+
+## Soundbooth
+![Soundbooth](Images/Soundbooth.png)
+
+Shows the passages of the script of the project, to read them aloud one after the other. The next one is already visible below the current one.
+
+| Action | While recording | Otherwise |
+|---|---|---|
+| `Space` | Stop | Play the take |
+| `R` | Start again, what was recorded until then is lost | Record another take |
+| `Enter` | Keep the take and record the next passage | |
+| `↑` `↓` | | Other passage |
+
+Every passage can have several takes. The newest one is used, `Use` chooses another one. The silence at both ends is cut off, the blue handles in the waveform correct that. The file always contains the whole take.
+
+If the words of a passage are changed afterwards it is marked with `Text changed`, all other recordings stay as they are. Punctuation does not matter.
+
+The takes are WAV files in the folder `<project> recordings` next to the project, therefore it has to be saved before. They are never deleted, also not after `Undo` or `Remove take`. Recording is only possible on Windows. Desktop apps need access to the microphone in its privacy settings.
 
 ## Nonlinear Editor
 ![Nonlinear Editor](Images/NonlinearEditor.png)

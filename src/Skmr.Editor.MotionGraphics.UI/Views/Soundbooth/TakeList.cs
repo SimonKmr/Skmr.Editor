@@ -32,6 +32,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
             var title = Palette.CreateTitle("Takes");
             title.Margin = new(12, 12, 8, 6);
             var number = new TextBlock { FontSize = 11, Foreground = Palette.DimText, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 6, 12, 0) };
+            Background = Palette.Background;
             Content = new Grid
             {
                 RowDefinitions = new RowDefinitions("Auto,*"),
@@ -97,7 +98,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
             if (isUsed) state = CreateText("✓ Used", Palette.Accent);
             else
             {
-                var use = Palette.CreateButton("Use", "Uses this take for the video", () => vm.Use(take));
+                var use = Palette.CreateButton("Use", "Uses this take for the passage", () => vm.Use(take));
                 use.Background = Palette.Item;
                 use.IsHitTestVisible = !vm.IsRecording;
                 use.Opacity = vm.IsRecording ? 0.4 : 1;

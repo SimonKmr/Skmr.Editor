@@ -60,7 +60,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             Media = new(Document);
             Clips = new(Document, Layers, Playback, Media, Blocks);
             Explorer = new(Document, Files, Media, Blocks);
-            Soundbooth = new(Document, Blocks, Clips, Media, microphones ?? new WindowsMicrophones());
+            Soundbooth = new(Document, Blocks, Media, microphones ?? new WindowsMicrophones());
             Export = new(Document);
 
             // Last, so that all others already know the restored project
@@ -110,12 +110,6 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public void EditGraphic(Graphic graphic)
         {
             if (Document.Project.FindTemplate(graphic.Composition) is Composition source) EditTemplate(source, new TemplateContent(graphic.Text, graphic.Picture));
-        }
-
-        /// <summary>Adds what was recorded to the video and shows it.</summary>
-        public void AddRecordings()
-        {
-            if (Soundbooth.AddToVideo()) Open(Area.NonlinearEditor);
         }
 
         /// <summary>Adds an element and shows its properties.</summary>

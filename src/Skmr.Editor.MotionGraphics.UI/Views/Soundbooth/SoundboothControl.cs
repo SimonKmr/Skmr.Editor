@@ -22,7 +22,6 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
     {
         private const string DefaultMicrophone = "Default microphone";
 
-        private readonly MainViewModel main;
         private readonly SoundboothViewModel vm;
         private readonly Func<Task<bool>> save;
 
@@ -30,9 +29,9 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
         private Key? heldKey;
 
         /// <param name="save">Saves the project, false if the user does not want to</param>
-        public SoundboothControl(MainViewModel main, Func<Task<bool>> save)
+        public SoundboothControl(SoundboothViewModel vm, Func<Task<bool>> save)
         {
-            (this.main, vm, this.save) = (main, main.Soundbooth, save);
+            (this.vm, this.save) = (vm, save);
 
             Background = Palette.Border;
             Focusable = false;
@@ -47,12 +46,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
                         RowDefinitions = new RowDefinitions("42,*,1,128"),
                         Children = { CreateMicrophoneBar().Row(0), CreateReader().Row(1), CreateRecorder().Row(3) },
                     }.Col(2),
-                    new Grid
-                    {
-                        RowDefinitions = new RowDefinitions("*,1,Auto"),
-                        Background = Palette.Background,
-                        Children = { new TakeList(vm).Row(0), new Border { Background = Palette.Border }.Row(1), CreateVideoPanel().Row(2) },
-                    }.Col(4),
+                    new TakeList(vm).Col(4),
                 },
             };
 
@@ -230,57 +224,6 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
                         new Panel { Margin = new(0, 8, 0, 0), Children = { hints, note } }.Row(1).ColSpan(4),
                         problem.Row(2).ColSpan(4),
                     },
-                },
-            };
-        }
-
-        private Border CreateVideoPanel()
-        {
-            var recorded = new TextBlock { FontSize = 12, Foreground = Palette.Text };
-            var pause = new NumberBox { Minimum = 0, Maximum = SoundboothViewModel.MaximumPause, Step = 0.02, Value = vm.Pause, Width = 64 };
-            pause.ValueChanged += x => vm.Pause = x;
-            ToolTip.SetTip(pause, "In seconds");
-            var graphics = new CheckBox { IsChecked = vm.PlacesGraphics, MinWidth = 0, Margin = new(0, -5), Focusable = false };
-            graphics.IsCheckedChanged += (_, _) => vm.PlacesGraphics = graphics.IsChecked == true;
-            ToolTip.SetTip(graphics, "They begin together with the passage that follows them in the script");
-
-            var add = Palette.CreateButton("Add to Nonlinear Editor", "Adds the used takes one after the other, beginning at the playhead", () =>
-            {
-                TopLevel.GetTopLevel(this)?.FocusManager?.ClearFocus();
-                main.AddRecordings();
-            });
-            add.Background = Palette.Accent;
-            add.Foreground = Palette.Track;
-            add.FontWeight = FontWeight.SemiBold;
-            add.Height = 30;
-            add.Margin = new(0, 6, 0, 0);
-            add.HorizontalAlignment = HorizontalAlignment.Stretch;
-            add.VerticalContentAlignment = VerticalAlignment.Center;
-
-            static Grid CreateRow(string label, Control value) => new()
-            {
-                ColumnDefinitions = new ColumnDefinitions("*,Auto"),
-                Height = 24,
-                Children = { CreateLabel(label).Col(0), value.VerticalAlignment(VerticalAlignment.Center).Col(1) },
-            };
-            void Update()
-            {
-                var takes = vm.Passages.Select(x => x.Take).Where(x => x is not null).ToArray();
-                recorded.Text = takes.Length == 0 ? "Nothing yet" : $"{takes.Length} {(takes.Length == 1 ? "passage" : "passages")}, {VideoTexts.GetDuration(TimeSpan.FromSeconds(takes.Sum(x => x!.UsedLength)))}";
-                add.IsEnabled = takes.Length > 0 && !vm.IsRecording;
-            }
-            vm.Changed += Update;
-            Update();
-
-            var title = Palette.CreateTitle("Into the video");
-            title.Margin = new(0, 0, 0, 4);
-            return new Border
-            {
-                Padding = new Thickness(12, 14),
-                Child = new StackPanel
-                {
-                    Spacing = 2,
-                    Children = { title, CreateRow("Recorded", recorded), CreateRow("Pause between passages", pause), CreateRow("Place motion graphics as well", graphics), add },
                 },
             };
         }

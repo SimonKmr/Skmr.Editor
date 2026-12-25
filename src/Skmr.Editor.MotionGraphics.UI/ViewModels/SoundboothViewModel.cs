@@ -32,8 +32,6 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
     /// </summary>
     public class SoundboothViewModel
     {
-        public const double MaximumPause = 10;
-
         // Without samples the microphone does not work anymore
         private static readonly TimeSpan maximumSilence = TimeSpan.FromSeconds(3);
 
@@ -42,7 +40,6 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 
         private readonly DocumentViewModel document;
         private readonly ScriptBlocksViewModel blocks;
-        private readonly ClipsViewModel clips;
         private readonly MediaViewModel media;
         private readonly IMicrophones microphones;
         private readonly SoundPlayer player = new();
@@ -66,12 +63,6 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         /// <summary>null for the default one of Windows</summary>
         public string? Microphone { get; private set; }
         public IReadOnlyList<string> Microphones { get; private set; } = [];
-
-        /// <summary>Between two passages in the video, in seconds</summary>
-        public double Pause { get; set; } = 0.4;
-
-        /// <summary>Whether the motion graphics of the script are added to the video as well</summary>
-        public bool PlacesGraphics { get; set; } = true;
 
         /// <summary>The selected passage is being recorded</summary>
         public bool IsRecording => recorder is not null;
@@ -99,9 +90,9 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         /// <summary>More was recorded or played, or a take was trimmed</summary>
         public event Action? Progressed;
 
-        public SoundboothViewModel(DocumentViewModel document, ScriptBlocksViewModel blocks, ClipsViewModel clips, MediaViewModel media, IMicrophones microphones)
+        public SoundboothViewModel(DocumentViewModel document, ScriptBlocksViewModel blocks, MediaViewModel media, IMicrophones microphones)
         {
-            (this.document, this.blocks, this.clips, this.media, this.microphones) = (document, blocks, clips, media, microphones);
+            (this.document, this.blocks, this.media, this.microphones) = (document, blocks, media, microphones);
             recordTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(33), DispatcherPriority.Input, (_, _) => CheckRecording());
             recordTimer.Stop();
             playTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Input, (_, _) => AdvancePlaying());
@@ -467,27 +458,5 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         }
 
         #endregion
-
-        /// <summary>
-        /// Adds the used takes of all passages to the video one after the other, beginning at the playhead. The motion
-        /// graphics begin together with the passage that follows them in the script.
-        /// </summary>
-        /// <returns>false if nothing was added</returns>
-        public bool AddToVideo()
-        {
-            Stop();
-            Refresh();
-            var passages = Passages.ToDictionary(x => x.Number);
-            var parts = new List<ScriptPart>();
-            foreach (var item in blocks.GetProjectItems())
-            {
-                if (item is PassageItem passage && passages[passage.Number].Take is Take take) parts.Add(new SpokenPart(take, GetStart(passage.Text, MaximumNameLength)));
-                else if (PlacesGraphics && item is GraphicItem graphic && blocks.GetTemplate(graphic) is Composition template) parts.Add(new GraphicPart(template, graphic.CreateContent()));
-            }
-            if (!parts.OfType<SpokenPart>().Any()) return false;
-            if (clips.InsertScript(parts, Pause)) return true;
-            SetError("The video would be too long");
-            return false;
-        }
     }
 }

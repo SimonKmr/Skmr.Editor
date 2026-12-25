@@ -11,22 +11,12 @@ using VideoElement = Skmr.Editor.MotionGraphics.Elements.Video;
 
 namespace Skmr.Editor.MotionGraphics.UI.ViewModels
 {
-    /// <summary>A part of the script that becomes a clip</summary>
-    public abstract record ScriptPart;
-
-    public record SpokenPart(Take Take, string Name) : ScriptPart;
-
-    public record GraphicPart(Composition Template, TemplateContent Content) : ScriptPart;
-
     /// <summary>
     /// The clips of the video and their tracks. A clip is a layer that belongs to a track. Clips that overlap on it fade into each other.
     /// The selected clip is the selected layer.
     /// </summary>
     public class ClipsViewModel(DocumentViewModel document, LayersViewModel layers, PlaybackViewModel playback, MediaViewModel media, ScriptBlocksViewModel blocks)
     {
-        // Of the tracks of a new project
-        private const string VoiceTrack = "Voice";
-
         private Project Project => document.Project;
         private Composition Video => Project.Main;
 
@@ -357,75 +347,6 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
                 start = last.End;
             }
             if (last is not null) Complete(last);
-        }
-
-        /// <summary>
-        /// Adds what was said one after the other, beginning at the playhead or where there is enough space after it. Graphics begin
-        /// together with what follows them and end before the next one.
-        /// </summary>
-        /// <param name="pause">Between two spoken parts, in seconds</param>
-        /// <returns>false if the video would be too long</returns>
-        public bool InsertScript(IReadOnlyList<ScriptPart> parts, double pause)
-        {
-            document.CompleteInput();
-            var voices = new List<Layer>();
-            var graphics = new List<Layer>();
-            var position = 0;
-            var graphicPosition = 0;
-            foreach (var part in parts)
-            {
-                if (part is SpokenPart { Take: var take, Name: var name })
-                {
-                    var voice = Project.CreateLayer(nameof(Audio));
-                    var element = (Audio)voice.Element;
-                    (voice.Name, element.AudioPath, element.AudioStart) = (name, take.Path, (float)take.Start);
-                    voice.Start = position;
-                    voice.End = position + Math.Max(1, (int)(take.UsedLength * Project.Fps));
-                    voices.Add(voice);
-                    position = voice.End + (int)Math.Round(pause * Project.Fps);
-                }
-                else if (part is GraphicPart { Template: var template, Content: var content })
-                {
-                    var graphic = Create(template, content);
-                    var start = position;
-                    if (graphics.LastOrDefault() is Layer last)
-                    {
-                        // Several ones without speech in between follow each other. The others are shortened, but stay visible.
-                        start = position == graphicPosition ? last.End : Math.Max(position, last.Start + Math.Min(last.End - last.Start, Project.Fps));
-                        last.End = Math.Min(last.End, start);
-                    }
-                    graphicPosition = position;
-                    graphic.Shift(start - graphic.Start);
-                    graphics.Add(graphic);
-                }
-            }
-            var clips = voices.Concat(graphics).ToArray();
-            if (clips.Length == 0) return true;
-
-            var voiceTrack = Tracks.FirstOrDefault(x => x.IsAudio && x.Name == VoiceTrack) ?? Tracks.FirstOrDefault(x => x.IsAudio);
-            var graphicTrack = Tracks.FirstOrDefault(x => x.Kind == TrackKind.Graphic);
-            var places = new List<Place>();
-            if (voiceTrack is not null) places.AddRange(voices.Select(x => new Place(voiceTrack, x.Start, x.End - x.Start)));
-            if (graphicTrack is not null) places.AddRange(graphics.Select(x => new Place(graphicTrack, x.Start, x.End - x.Start)));
-            if (FindFree(places, GetInsertPosition(), isForward: true) is not int begin) return false;
-
-            void AddAll(List<Layer> added, VideoTrack? track, TrackKind kind)
-            {
-                if (added.Count == 0) return;
-                track ??= CreateTrack(kind);
-                foreach (var clip in added)
-                {
-                    clip.Track = track;
-                    clip.Shift(begin);
-                    Video.Layers.Add(clip);
-                }
-            }
-            AddAll(voices, voiceTrack, TrackKind.Audio);
-            AddAll(graphics, graphicTrack, TrackKind.Graphic);
-            marked.Clear();
-            Complete(null);
-            playback.GoTo(begin);
-            return true;
         }
 
         #endregion
