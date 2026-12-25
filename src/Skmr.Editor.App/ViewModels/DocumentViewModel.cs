@@ -40,6 +40,9 @@ namespace Skmr.Editor.App.ViewModels
         public bool CanRedo => redoSteps.Count > 0;
         public bool HasUnsavedChanges => committed != saved;
 
+        /// <summary>Is the same as before after undo</summary>
+        public object State => committed;
+
         public event Action<Change>? Changed;
 
         /// <summary>Another project was opened</summary>

@@ -20,6 +20,7 @@ namespace Skmr.Editor.App.ViewModels
         public LayoutsViewModel Layouts { get; }
         public FilesViewModel Files { get; }
         public FileDetailsViewModel Details { get; }
+        public NotesViewModel Notes { get; }
         public ScriptViewModel Script { get; }
         public ScriptBlocksViewModel Blocks { get; }
         public CompositionsViewModel Compositions { get; }
@@ -69,6 +70,7 @@ namespace Skmr.Editor.App.ViewModels
             Layouts = new(Document);
             Files = new(Document);
             Details = new(Document, Files);
+            Notes = new(Document, Files);
             Script = new(Document);
             Blocks = new(Document, Files);
             Compositions = new(Document, Blocks);
