@@ -34,9 +34,31 @@ fn split_by_index(data: &[u8]) -> Option<Vec<&[u8]>> {
     Some(frames)
 }
 
+/// Combines up to 8 frames to one packet. Only the last one can be shown.
+pub fn join(mut frames: Vec<Vec<u8>>) -> Vec<u8> {
+    if frames.len() == 1 {
+        return frames.remove(0);
+    }
+    let marker = 0b1101_1000 | (frames.len() as u8 - 1);
+    let mut data = frames.concat();
+    data.push(marker);
+    for frame in &frames {
+        data.extend((frame.len() as u32).to_le_bytes());
+    }
+    data.push(marker);
+    data
+}
+
 #[cfg(test)]
 mod tests {
-    use super::split;
+    use super::{join, split};
+
+    #[test]
+    fn joined_frames_are_split_again() {
+        let frames = vec![vec![1; 300], vec![2], vec![3; 70000]];
+        assert_eq!(split(&join(frames.clone())), frames);
+        assert_eq!(join(vec![vec![5, 6]]), [5, 6]);
+    }
 
     #[test]
     fn frames_with_index() {

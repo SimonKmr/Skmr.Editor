@@ -201,7 +201,7 @@ fn update_all(r: &mut BoolReader, probs: &mut [u8]) {
     }
 }
 
-fn read_change(r: &mut BoolReader) -> usize {
+pub fn read_change(r: &mut BoolReader) -> usize {
     let value = if !r.bit() {
         r.literal(4)
     } else if !r.bit() {
@@ -217,7 +217,8 @@ fn read_change(r: &mut BoolReader) -> usize {
     value as usize
 }
 
-fn changed(prob: u8, change: usize) -> u8 {
+/// The new value of a probability
+pub fn changed(prob: u8, change: usize) -> u8 {
     let around = |value: i32, middle: i32| match value {
         _ if value > 2 * middle => value,
         _ if value & 1 == 1 => middle - ((value + 1) >> 1),

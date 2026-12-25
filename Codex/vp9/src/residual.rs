@@ -23,7 +23,7 @@ impl Default for Coefs {
 }
 
 /// Probabilities of the larger values, by the probability that a value is not larger than one
-static LARGE_VALUES: [[u8; 8]; 256] = {
+pub static LARGE_VALUES: [[u8; 8]; 256] = {
     let mut all = [[0; 8]; 256];
     let mut prob = 1;
     while prob < 256 {
@@ -40,7 +40,7 @@ static LARGE_VALUES: [[u8; 8]; 256] = {
 };
 
 /// Bits of large values. The first ones exist only with 10 or 12 bits.
-static CATEGORY_6: [u8; 18] =
+pub static CATEGORY_6: [u8; 18] =
     [255, 255, 255, 255, 254, 254, 254, 252, 249, 243, 230, 196, 177, 153, 140, 133, 130, 129];
 
 #[inline]
@@ -50,7 +50,7 @@ fn read_extra(r: &mut BoolReader, probs: &[u8]) -> i32 {
 
 /// Values from 2
 #[inline]
-fn read_large(r: &mut BoolReader, prob: u8, bit_depth: u8) -> i32 {
+pub fn read_large(r: &mut BoolReader, prob: u8, bit_depth: u8) -> i32 {
     let probs = &LARGE_VALUES[prob as usize];
     if !r.read(probs[0]) {
         if !r.read(probs[1]) {
@@ -90,7 +90,7 @@ struct CoefKind<'a> {
 #[derive(Default)]
 pub struct Extent {
     /// Number of coefficients that were read
-    count: usize,
+    pub count: usize,
     /// Sum of all absolute values, no intermediate result of the transform is much larger.
     pub sum: u32,
     /// Everything behind the last position is zero.
@@ -159,6 +159,16 @@ fn read_coefs(
     extent
 }
 
+/// `part` is the index of a 4x4 block in a block of 8x8.
+pub fn tx_type(block: &ModeInfo, plane: usize, tx: usize, part: usize, is_lossless: bool) -> TxType {
+    match (plane, tx) {
+        (1.., _) | (_, 3) => TxType::Dct,
+        (_, 0) if is_lossless || block.is_inter() => TxType::Dct,
+        (_, 0) if (block.size as usize) < BLOCK_8X8 => TxType::of_mode(block.sub_modes[part]),
+        _ => TxType::of_mode(block.mode),
+    }
+}
+
 /// Position of a transform block, in units of 4 samples
 struct Place {
     plane: usize,
@@ -221,12 +231,7 @@ impl Tile<'_, '_> {
                     if block.is_skipped {
                         continue;
                     }
-                    let kind = match (plane, tx) {
-                        (1.., _) | (_, 3) => TxType::Dct,
-                        (_, 0) if frame.header.is_lossless || block.is_inter() => TxType::Dct,
-                        (_, 0) if at.size < BLOCK_8X8 => TxType::of_mode(block.sub_modes[part]),
-                        _ => TxType::of_mode(block.mode),
-                    };
+                    let kind = tx_type(block, plane, tx, part, frame.header.is_lossless);
                     let place = Place { plane, x: above_start + x, y: start_y + y, left: left_start + y };
                     // Contexts beyond the edge of the frame stay zero.
                     let visible = (step.min(end_x - x), step.min(end_y - y));

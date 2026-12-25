@@ -16,7 +16,7 @@ fn rotate_raw<V: Lanes>(a: V, b: V, n: usize) -> (V, V) {
 }
 
 #[inline(always)]
-fn rotate<V: Lanes>(a: V, b: V, n: usize) -> (V, V) {
+pub fn rotate<V: Lanes>(a: V, b: V, n: usize) -> (V, V) {
     let (x, y) = rotate_raw(a, b, n);
     (x.round14(), y.round14())
 }
@@ -30,7 +30,7 @@ fn rotate_flipped<V: Lanes>(a: V, b: V, n: usize) -> (V, V) {
 
 /// Difference and sum, scaled by the square root of 1/2
 #[inline(always)]
-fn halve<V: Lanes>(a: V, b: V) -> (V, V) {
+pub fn halve<V: Lanes>(a: V, b: V) -> (V, V) {
     (a.sub(b).times(C[16]).round14(), a.add(b).times(C[16]).round14())
 }
 

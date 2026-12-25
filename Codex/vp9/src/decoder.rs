@@ -201,7 +201,8 @@ fn split_tiles<'a>(mut data: &'a [u8], h: &Header) -> Result<Vec<Vec<&'a [u8]>>>
     Ok(tiles)
 }
 
-fn quantizers(h: &Header, segmentation: &Segmentation, bit_depth: u8) -> [[[i32; 2]; 2]; 8] {
+/// By segment, luma or chroma, and first or other coefficients
+pub fn quantizers(h: &Header, segmentation: &Segmentation, bit_depth: u8) -> [[[i32; 2]; 2]; 8] {
     let depth = (bit_depth as usize - 8) / 2;
     segmentation.segments.map(|segment| {
         let index = match segment.quantizer {

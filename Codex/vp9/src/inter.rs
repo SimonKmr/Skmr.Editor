@@ -35,7 +35,7 @@ pub struct Prediction {
     middle: Middle,
 }
 
-const SOURCE_SIZE: usize = 2 * 64 + 8;
+pub const SOURCE_SIZE: usize = 2 * 64 + 8;
 
 impl Default for Prediction {
     fn default() -> Self {
@@ -44,7 +44,7 @@ impl Default for Prediction {
 }
 
 /// Returns the samples from column `x` and row `y`, which can be outside of the plane. There the edge is repeated.
-fn source<'a>(
+pub fn source<'a>(
     plane: &'a PicturePlane,
     memory: &'a mut [u16],
     (x, y): (i32, i32),

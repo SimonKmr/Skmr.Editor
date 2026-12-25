@@ -1,14 +1,14 @@
 //! Memory for decoded pictures.
 
 use crate::header::Format;
-use codex_common::{Error, Frame, Plane, Result};
+use codex_common::{Chroma, Error, Frame, Plane, Result};
 use std::sync::Arc;
 
 /// Larger pictures than 8192 x 8192 are refused, so that damaged data can not use up the memory.
 const MAX_SAMPLES: usize = 1 << 26;
 
 /// Has space for whole superblocks, so that blocks at the edge of the frame need no special treatment.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct PicturePlane {
     pub data: Vec<u16>,
     pub stride: usize,
@@ -17,7 +17,7 @@ pub struct PicturePlane {
     pub height: usize,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Picture {
     pub format: Format,
     pub width: usize,
@@ -39,6 +39,33 @@ impl Picture {
             plane.width = (width + shift_x as usize) >> shift_x;
             plane.height = (height + shift_y as usize) >> shift_y;
             plane.data.resize(plane.stride * (height.next_multiple_of(64) >> shift_y), 0);
+        }
+        Ok(picture)
+    }
+
+    /// Copies the samples of a picture with the same size.
+    pub fn copy_from(&mut self, other: &Picture) {
+        for (to, from) in self.planes.iter_mut().zip(&other.planes) {
+            to.data.copy_from_slice(&from.data);
+        }
+    }
+
+    /// The opposite of [`Picture::to_frame`], outside of the visible part the edges are repeated.
+    pub fn from_frame(frame: &Frame, format: Format) -> Result<Self> {
+        let mut picture = Picture::new(None, format, frame.width, frame.height)?;
+        for (i, to) in picture.planes.iter_mut().enumerate() {
+            let Some(from) = frame.planes.get(i).filter(|_| frame.chroma != Chroma::Monochrome || i == 0) else {
+                to.data.fill(1 << (format.bit_depth - 1));
+                continue;
+            };
+            if (from.width, from.height) != (to.width, to.height) || from.data.len() != to.width * to.height {
+                return Err(Error::Invalid("size of a plane"));
+            }
+            for (y, row) in to.data.chunks_exact_mut(to.stride).enumerate() {
+                row[..to.width].copy_from_slice(from.row(y.min(to.height - 1)));
+                let last = row[to.width - 1];
+                row[to.width..].fill(last);
+            }
         }
         Ok(picture)
     }

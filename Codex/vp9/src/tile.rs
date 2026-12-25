@@ -13,6 +13,7 @@ use crate::trees;
 use codex_common::Result;
 
 /// What all tiles of a frame have in common
+#[derive(Clone)]
 pub struct FrameContext<'a> {
     pub header: &'a Header,
     pub format: Format,
@@ -93,16 +94,21 @@ pub fn tile_start(tile: usize, size: usize, tiles_log2: u32) -> usize {
     ((tile * size.div_ceil(8)) >> tiles_log2 << 3).min(size)
 }
 
-/// Decodes all tiles, each column of them in its own thread. `data` has a list for each column.
-pub fn decode_tiles(
+/// The part of the picture and of the blocks that belongs to a column of tiles
+pub struct TileColumn<'a> {
+    pub col: usize,
+    pub col_end: usize,
+    blocks: Vec<&'a mut [ModeInfo]>,
+    planes: [TilePlane<'a>; 3],
+}
+
+pub fn split_into_tiles<'a>(
     frame: &FrameContext,
-    data: &[Vec<&[u8]>],
-    picture: &mut Picture,
-    blocks: &mut [ModeInfo],
-    threads: usize,
-) -> Result<Vec<Box<Counts>>> {
-    let h = frame.header;
-    let starts: Vec<_> = (0..=data.len()).map(|i| tile_start(i, frame.cols, h.tile_cols_log2)).collect();
+    picture: &'a mut Picture,
+    blocks: &'a mut [ModeInfo],
+) -> Vec<TileColumn<'a>> {
+    let tiles_log2 = frame.header.tile_cols_log2;
+    let starts: Vec<_> = (0..=1 << tiles_log2).map(|i| tile_start(i, frame.cols, tiles_log2)).collect();
     let mut planes: Vec<_> = Vec::new();
     for (i, plane) in picture.planes.iter_mut().enumerate() {
         let shift = if i > 0 { frame.format.shift_x } else { 0 };
@@ -111,63 +117,97 @@ pub fn decode_tiles(
         let parts = split_columns(&mut plane.data, plane.stride, &bounds);
         planes.push(parts.into_iter().zip(bounds).map(|(rows, start)| TilePlane { rows, start }));
     }
-    let blocks = split_columns(blocks, frame.cols, &starts);
-    let mut jobs = Vec::new();
-    for ((data, blocks), bounds) in data.iter().zip(blocks).zip(starts.windows(2)) {
+    let mut columns = Vec::new();
+    for (blocks, bounds) in split_columns(blocks, frame.cols, &starts).into_iter().zip(starts.windows(2)) {
         let planes = [0, 1, 2].map(|i| planes[i].next().unwrap());
-        jobs.push((bounds[0], bounds[1], data.as_slice(), blocks, planes));
+        columns.push(TileColumn { col: bounds[0], col_end: bounds[1], blocks, planes });
     }
-    let run = |(col, col_end, data, blocks, planes)| decode_column(frame, col, col_end, data, blocks, planes);
+    columns
+}
+
+/// Decodes all tiles, each column of them in its own thread. `data` has a list for each column.
+pub fn decode_tiles(
+    frame: &FrameContext,
+    data: &[Vec<&[u8]>],
+    picture: &mut Picture,
+    blocks: &mut [ModeInfo],
+    threads: usize,
+) -> Result<Vec<Box<Counts>>> {
+    let jobs = data.iter().zip(split_into_tiles(frame, picture, blocks)).collect();
+    let run = |(data, column): (&Vec<&[u8]>, _)| decode_column(frame, data, column);
     crate::threads::run_all(jobs, threads, run).into_iter().collect()
 }
 
-fn decode_column(
-    frame: &FrameContext,
-    col: usize,
-    col_end: usize,
-    data: &[&[u8]],
-    blocks: Vec<&mut [ModeInfo]>,
-    planes: [TilePlane; 3],
-) -> Result<Box<Counts>> {
-    let width = (col_end - col).next_multiple_of(8);
-    let area = |row: usize| TileArea {
-        row: tile_start(row, frame.rows, frame.header.tile_rows_log2),
-        row_end: tile_start(row + 1, frame.rows, frame.header.tile_rows_log2),
-        col,
-        col_end,
-    };
-    let mut tile = Tile {
-        frame,
-        r: BoolReader::new(data[0])?,
-        area: area(0),
-        blocks,
-        planes,
-        neighbors: Neighbors {
+fn decode_column(frame: &FrameContext, data: &[&[u8]], column: TileColumn) -> Result<Box<Counts>> {
+    let mut tile = Tile::new(frame, column, BoolReader::new(data[0])?);
+    for (row, data) in data.iter().enumerate() {
+        tile.r = BoolReader::new(data)?;
+        tile.area.row = tile_start(row, frame.rows, frame.header.tile_rows_log2);
+        tile.area.row_end = tile_start(row + 1, frame.rows, frame.header.tile_rows_log2);
+        tile.decode()?;
+    }
+    Ok(tile.counts)
+}
+
+impl Neighbors {
+    /// `width` is the one of the tile in units of 8 samples.
+    pub fn new(width: usize) -> Self {
+        let width = width.next_multiple_of(8);
+        Neighbors {
             above_partition: vec![0; width],
             left_partition: [0; 8],
             above_segment_predicted: vec![false; width],
             left_segment_predicted: [false; 8],
             above_coefs: [0, 1, 2].map(|_| vec![0; width * 2]),
             left_coefs: [[0; 16]; 3],
-        },
-        counts: Box::default(),
-        coefs: Box::default(),
-        prediction: Box::default(),
-    };
-    for (row, data) in data.iter().enumerate() {
-        tile.r = BoolReader::new(data)?;
-        tile.area = area(row);
-        tile.decode()?;
+        }
     }
-    Ok(tile.counts)
+
+    /// At the start of a row of superblocks
+    pub fn clear_left(&mut self) {
+        self.left_partition = [0; 8];
+        self.left_segment_predicted = [false; 8];
+        self.left_coefs = [[0; 16]; 3];
+    }
+
+    /// Selects the probabilities for the partition of a square block. `col` is relative to the tile.
+    pub fn partition_context(&self, row: usize, col: usize, width: usize) -> usize {
+        // Every size that is smaller sets one more bit.
+        let bit = 8 >> width.ilog2();
+        let above = self.above_partition[col..col + width].iter().any(|&sizes| sizes & bit != 0);
+        let left = self.left_partition[row & 7..][..width].iter().any(|&sizes| sizes & bit != 0);
+        width.ilog2() as usize * 4 + left as usize * 2 + above as usize
+    }
+
+    /// Stores that a square block consists of blocks with the size `part`.
+    pub fn set_partition(&mut self, row: usize, col: usize, width: usize, part: usize) {
+        self.above_partition[col..col + width].fill(15 >> WIDTH_4[part].ilog2());
+        self.left_partition[row & 7..][..width].fill(15 >> HEIGHT_4[part].ilog2());
+    }
+}
+
+impl<'a, 'f> Tile<'a, 'f> {
+    /// The area has all rows of the frame.
+    pub fn new(frame: &'f FrameContext<'f>, column: TileColumn<'a>, r: BoolReader<'f>) -> Self {
+        let TileColumn { col, col_end, blocks, planes } = column;
+        Tile {
+            frame,
+            r,
+            area: TileArea { row: 0, row_end: frame.rows, col, col_end },
+            blocks,
+            planes,
+            neighbors: Neighbors::new(col_end - col),
+            counts: Box::default(),
+            coefs: Box::default(),
+            prediction: Box::default(),
+        }
+    }
 }
 
 impl Tile<'_, '_> {
     fn decode(&mut self) -> Result<()> {
         for row in (self.area.row..self.area.row_end).step_by(8) {
-            self.neighbors.left_partition = [0; 8];
-            self.neighbors.left_segment_predicted = [false; 8];
-            self.neighbors.left_coefs = [[0; 16]; 3];
+            self.neighbors.clear_left();
             for col in (self.area.col..self.area.col_end).step_by(8) {
                 self.decode_partition(row, col, BLOCK_64X64)?;
             }
@@ -205,20 +245,13 @@ impl Tile<'_, '_> {
             self.decode_partition(row + half, col + half, part)?;
         }
         if size == BLOCK_8X8 || partition != PARTITION_SPLIT {
-            let col = col - self.area.col;
-            self.neighbors.above_partition[col..col + width].fill(15 >> WIDTH_4[part].ilog2());
-            self.neighbors.left_partition[row & 7..][..width].fill(15 >> HEIGHT_4[part].ilog2());
+            self.neighbors.set_partition(row, col - self.area.col, width, part);
         }
         Ok(())
     }
 
     fn read_partition(&mut self, row: usize, col: usize, width: usize, has_rows: bool, has_cols: bool) -> usize {
-        // Every size that is smaller sets one more bit.
-        let bit = 8 >> width.ilog2();
-        let col = col - self.area.col;
-        let above = self.neighbors.above_partition[col..col + width].iter().any(|&sizes| sizes & bit != 0);
-        let left = self.neighbors.left_partition[row & 7..][..width].iter().any(|&sizes| sizes & bit != 0);
-        let context = width.ilog2() as usize * 4 + left as usize * 2 + above as usize;
+        let context = self.neighbors.partition_context(row, col - self.area.col, width);
         let table = if self.frame.header.is_intra { &KEY_PARTITION } else { &self.frame.probs.partition };
         let probs = &table[context];
         let partition = match (has_rows, has_cols) {
