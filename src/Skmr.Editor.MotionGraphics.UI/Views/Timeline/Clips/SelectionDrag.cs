@@ -18,6 +18,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
 
         private readonly MainViewModel vm;
         private readonly ClipTimeline timeline;
+        private readonly Project project;
         private readonly Layer[] previous;
         private readonly bool isAdding;
         private readonly Point pressed;
@@ -26,12 +27,16 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
         // The timeline can be scrolled or zoomed meanwhile
         private readonly double start;
         private readonly TimelineScale scale;
-        private Rect? frame;
+        private Point? mouse;
+
+        // Undo replaced all clips, or another area was opened
+        private bool IsValid => vm.Document.Project == project && vm.Compositions.IsVideo;
 
         public SelectionDrag(MainViewModel vm, ClipTimeline timeline, TimelinePointer pointer)
         {
             this.vm = vm;
             this.timeline = timeline;
+            project = vm.Document.Project;
             previous = [.. vm.Clips.Selection];
             isAdding = pointer.IsAdding;
             pressed = pointer.Point;
@@ -43,10 +48,18 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
 
         public void Move(TimelinePointer pointer)
         {
-            if (frame is null && Math.Abs(pointer.Point.X - pressed.X) < Threshold && Math.Abs(pointer.Point.Y - pressed.Y) < Threshold) return;
-            var area = new Rect(new Point(scale.ToX(start), pressed.Y), pointer.Point).Normalize();
-            frame = area;
-            vm.Clips.Select(isAdding ? previous.Concat(Find(area)) : Find(area));
+            if (!IsValid) return;
+            if (mouse is null && Math.Abs(pointer.Point.X - pressed.X) < Threshold && Math.Abs(pointer.Point.Y - pressed.Y) < Threshold) return;
+            mouse = pointer.Point;
+            Select(pointer.Point);
+        }
+
+        private Rect GetFrame(Point end) => new Rect(new Point(scale.ToX(start), pressed.Y), end).Normalize();
+
+        private void Select(Point end)
+        {
+            var found = Find(GetFrame(end));
+            vm.Clips.Select(isAdding ? previous.Concat(found) : found);
         }
 
         private IEnumerable<Layer> Find(Rect area)
@@ -64,20 +77,26 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
 
         public void Complete(KeyModifiers modifiers)
         {
-            if (frame is not null) return;
-            if (clip is null)
+            if (!IsValid) return;
+            // What is visible inside of the frame can have changed without the mouse
+            if (mouse is Point end) Select(end);
+            else if (clip is null)
             {
                 if (!isAdding) vm.Clips.Select([]);
             }
+            else if (!project.Main.Layers.Contains(clip)) return;
             else if (isAdding) vm.Clips.Select(clip, isAdding: true);
             else vm.Clips.Select([clip]);
         }
 
-        public void Cancel() => vm.Clips.Select(previous);
+        public void Cancel()
+        {
+            if (IsValid) vm.Clips.Select(previous);
+        }
 
         public void Draw(DrawingContext context)
         {
-            if (frame is Rect area) context.DrawRectangle(Palette.Graph, new Pen(Palette.Accent), area);
+            if (mouse is Point end && IsValid) context.DrawRectangle(Palette.Graph, new Pen(Palette.Accent), GetFrame(end));
         }
     }
 }
