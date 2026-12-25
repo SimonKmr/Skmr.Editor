@@ -9,6 +9,7 @@ namespace Skmr.Editor.Engine.Codecs.Encoders
     {
         private const string FastestSpeed = "10";
         private const int MaximumTiles = 16;
+        private const int MinimumSize = 16;
 
         private IntPtr context;
         private IntPtr config;
@@ -21,6 +22,10 @@ namespace Skmr.Editor.Engine.Codecs.Encoders
 
         public Rav1e(int width, int height, int fps = 30)
         {
+            //rav1e does not create an encoder for them
+            if (width < MinimumSize) throw new ArgumentOutOfRangeException(nameof(width), width, $"Has to be at least {MinimumSize}");
+            if (height < MinimumSize) throw new ArgumentOutOfRangeException(nameof(height), height, $"Has to be at least {MinimumSize}");
+
             this.Width = width;
             this.Height = height;
             this.Fps = fps;
@@ -77,6 +82,11 @@ namespace Skmr.Editor.Engine.Codecs.Encoders
 
             //Creates a context out of the config
             context = Functions.rav1e_context_new(config);
+            if (context == IntPtr.Zero)
+            {
+                Functions.rav1e_config_unref(config);
+                throw new NotSupportedException($"AV1 can not be encoded with {width}x{height} and {fps} fps");
+            }
         }
 
         private EncoderState SendFrame(Frame<RGB> input)
@@ -103,8 +113,8 @@ namespace Skmr.Editor.Engine.Codecs.Encoders
             //move frame data into encoder frame
             //Stride => count of bytes till next line
             Functions.rav1e_frame_fill_plane(frame, 0, arr1.AddrOfPinnedObject(), new IntPtr(y.Length), new IntPtr(Width), 1);
-            Functions.rav1e_frame_fill_plane(frame, 1, arr2.AddrOfPinnedObject(), new IntPtr(cb.Length), new IntPtr(Width / 2), 1);
-            Functions.rav1e_frame_fill_plane(frame, 2, arr3.AddrOfPinnedObject(), new IntPtr(cr.Length), new IntPtr(Width / 2), 1);
+            Functions.rav1e_frame_fill_plane(frame, 1, arr2.AddrOfPinnedObject(), new IntPtr(cb.Length), new IntPtr(ycbcr.ChromaWidth), 1);
+            Functions.rav1e_frame_fill_plane(frame, 2, arr3.AddrOfPinnedObject(), new IntPtr(cr.Length), new IntPtr(ycbcr.ChromaWidth), 1);
 
             //Appends Frame on queue
             var status = Functions.rav1e_send_frame(context, frame);
