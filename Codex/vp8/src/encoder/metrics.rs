@@ -4,9 +4,11 @@
 #[inline]
 pub fn sad<const N: usize>(a: &[u8], a_stride: usize, b: &[u8], b_stride: usize) -> u32 {
     let mut sum = 0;
-    for (a, b) in a.chunks(a_stride).zip(b.chunks(b_stride)).take(N) {
-        let (a, b): (&[u8; N], &[u8; N]) = (a.first_chunk().expect("N pixels"), b.first_chunk().expect("N pixels"));
-        sum += a.iter().zip(b).map(|(a, b)| a.abs_diff(*b) as u32).sum::<u32>();
+    // Faster than `chunks`, which divides by the stride
+    for y in 0..N {
+        let row = |pixels: &'_ [u8], stride: usize| -> [u8; N] { *pixels[y * stride..].first_chunk().expect("N pixels") };
+        let (a, b) = (row(a, a_stride), row(b, b_stride));
+        sum += a.iter().zip(&b).map(|(a, b)| a.abs_diff(*b) as u32).sum::<u32>();
     }
     sum
 }

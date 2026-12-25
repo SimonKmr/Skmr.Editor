@@ -11,10 +11,16 @@ use super::syntax::{write_motion, write_part, write_split_kind};
 
 /// A vector for the whole macroblock that could be good
 #[derive(Clone, Copy)]
-struct Choice {
-    cost: u64,
-    reference: usize,
-    mv: Mv,
+pub struct Choice {
+    pub cost: u64,
+    pub reference: usize,
+    pub mv: Mv,
+}
+
+impl Choice {
+    pub fn min(self, other: Choice) -> Choice {
+        if other.cost < self.cost { other } else { self }
+    }
 }
 
 pub struct InterSearch {
@@ -59,7 +65,7 @@ impl InterSearch {
         best.cost
     }
 
-    fn attempt(
+    pub fn attempt(
         &mut self,
         frame: &FrameSettings,
         position: &Position,
@@ -85,7 +91,7 @@ impl InterSearch {
     }
 }
 
-fn modes_of(frame: &FrameSettings, choice: Choice) -> MacroblockModes {
+pub fn modes_of(frame: &FrameSettings, choice: Choice) -> MacroblockModes {
     let mut modes = MacroblockModes::new(0);
     modes.reference = frame.references[choice.reference].0;
     modes.motion = if choice.mv == Mv::ZERO { Motion::Zero } else { Motion::Whole };
@@ -93,7 +99,7 @@ fn modes_of(frame: &FrameSettings, choice: Choice) -> MacroblockModes {
     modes
 }
 
-fn target<'a, const N: usize>(
+pub fn target<'a, const N: usize>(
     frame: &'a FrameSettings,
     position: &Position,
     reference: &'a Picture,
@@ -115,7 +121,7 @@ fn target<'a, const N: usize>(
 }
 
 /// Bits which tell the reference frame
-fn reference_bits(frame: &FrameSettings, reference: u8) -> u32 {
+pub fn reference_bits(frame: &FrameSettings, reference: u8) -> u32 {
     let probs = &frame.mode_probs;
     let mut bits = bit_cost(probs.inter, true) + bit_cost(probs.last, reference > 1);
     if reference > 1 {

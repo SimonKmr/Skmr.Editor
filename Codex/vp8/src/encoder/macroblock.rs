@@ -8,9 +8,9 @@ use crate::tokens::{BlockFactors, Coefficients, Context, Factors};
 
 use super::cost::{bit_cost, Cost, MvCosts, TokenCosts};
 use super::metrics::sse;
-use super::quantize::{BlockSettings, Lambda};
+use super::quantize::{BlockSettings, Lambda, QuickFactors};
 use super::syntax::{write_modes, ModeProbs};
-use super::transform::{forward, forward_walsh};
+use super::transform::{forward_row, forward_walsh};
 use super::Effort;
 
 /// What stays the same for a whole frame
@@ -24,15 +24,19 @@ pub struct FrameSettings<'a> {
     pub mvs: MvCosts,
     pub factors: Factors,
     pub lambda: Lambda,
+    /// By kind of block, only for `Effort::is_quick`
+    pub quick: Option<[QuickFactors; 4]>,
     /// Below this cost a macroblock without coefficients is accepted immediately.
     pub good_enough: u64,
+    /// Below this rough cost the predicted vectors are not improved, only for `Effort::is_quick`.
+    pub quiet: u64,
     pub effort: Effort,
 }
 
 impl FrameSettings<'_> {
     pub fn block(&self, factors: BlockFactors, kind: usize) -> BlockSettings<'_> {
         let scale = if kind == 1 { 4 } else { 2 };
-        BlockSettings { factors, costs: &self.tokens[kind], first: (kind == 0) as usize, scale, lambda: self.lambda }
+        BlockSettings { factors, costs: &self.tokens[kind], first: (kind == 0) as usize, scale, lambda: self.lambda, quick: self.quick.as_ref().map(|quick| &quick[kind]) }
     }
 }
 
@@ -144,10 +148,10 @@ impl Coder {
         let empty_error = sse::<16>(source, stride, &pixels.data, 16);
 
         self.coefficients.clear();
-        let mut transformed: [[i16; 16]; 16] = std::array::from_fn(|i| {
-            let (x, y) = (i % 4 * 4, i / 4 * 4);
-            forward(&difference(&source[y * stride + x..], stride, &pixels.data[y * 16 + x..], 16))
-        });
+        let mut transformed = [[0; 16]; 16];
+        for (i, blocks) in transformed.chunks_exact_mut(4).enumerate() {
+            blocks.copy_from_slice(&forward_row::<16>(&source[i * 4 * stride..], stride, &pixels.data[i * 64..], 16));
+        }
         let (mut above, mut left) = (position.above, position.left);
         let mut bits = 0;
         let mut kind = 3;
@@ -179,9 +183,9 @@ impl Coder {
             prediction.planes[plane].data.copy_from_slice(&pixels.data);
             let (source, stride) = from(&frame.source.planes[plane], position.column * 8, position.row * 8);
             part.empty_error += sse::<8>(source, stride, &pixels.data, 8);
+            let rows = [0, 4].map(|y| forward_row::<8>(&source[y * stride..], stride, &pixels.data[y * 8..], 8));
             for i in 0..4 {
-                let (x, y) = (i % 2 * 4, i / 2 * 4);
-                let input = forward(&difference(&source[y * stride + x..], stride, &pixels.data[y * 8 + x..], 8));
+                let input = rows[i / 2][i % 2];
                 let (above, left) = (&mut above.0[plane * 2 + 2 + i % 2], &mut left.0[plane * 2 + 2 + i / 2]);
                 let index = 12 + plane * 4 + i;
                 part.bits += self.block(&settings, &input, (*above + *left) as usize, levels, index);

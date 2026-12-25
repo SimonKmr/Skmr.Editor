@@ -14,6 +14,7 @@ use crate::tokens::Context;
 use super::inter_search::InterSearch;
 use super::intra_search::IntraSearch;
 use super::macroblock::{Candidate, Coder, FrameSettings, Levels, Position};
+use super::quick_search::activity;
 
 /// How a macroblock is stored
 pub struct Macroblock {
@@ -141,8 +142,13 @@ impl Worker {
             let mut with_intra = true;
             if !frame.references.is_empty() {
                 let vectors = vectors_before(before, size, column, row);
-                let estimate = inter.search(frame, &position, coder, best, &vectors);
-                let intra_estimate = intra.estimate(frame, &position, &result.picture);
+                let (estimate, intra_estimate) = if frame.effort.is_quick {
+                    let activity = frame.lambda.rough_cost(activity(frame, &position), 0);
+                    (inter.quick(frame, &position, coder, best, &vectors), activity)
+                } else {
+                    let estimate = inter.search(frame, &position, coder, best, &vectors);
+                    (estimate, intra.estimate(frame, &position, &result.picture))
+                };
                 result.best_sum += estimate.min(intra_estimate);
                 result.intra_sum += intra_estimate;
                 let limit = (estimate as f64 * frame.effort.intra_limit) as u64;

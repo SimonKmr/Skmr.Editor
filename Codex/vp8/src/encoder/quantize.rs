@@ -43,6 +43,44 @@ pub struct BlockSettings<'a> {
     /// By how many bits squared errors of coefficients are larger than the ones of pixels
     pub scale: u32,
     pub lambda: Lambda,
+    /// For rounding without trying combinations
+    pub quick: Option<&'a QuickFactors>,
+}
+
+/// Rounds towards zero, because small coefficients need more bits than they are worth. DC and then the others
+#[derive(Clone, Copy)]
+pub struct QuickFactors {
+    factors: [i16; 16],
+    /// 65536 divided by the factors
+    inverse: [u16; 16],
+    /// Added before the division
+    rounding: [u16; 16],
+}
+
+impl QuickFactors {
+    pub fn new(factors: BlockFactors, rounding: f64) -> Self {
+        let all = |value: &dyn Fn(i32) -> i32| std::array::from_fn(|i| value(if i == 0 { factors.dc } else { factors.ac }));
+        QuickFactors {
+            factors: all(&|factor| factor).map(|value| value as i16),
+            inverse: all(&|factor| 65535 / factor + 1).map(|value| value as u16),
+            rounding: all(&|factor| (factor as f64 * rounding) as i32).map(|value| value as u16),
+        }
+    }
+
+    /// The values and what the decoder gets, both not in the order of the scan
+    #[inline]
+    fn round(&self, input: &[i16; 16]) -> ([i16; 16], [i16; 16]) {
+        let (mut levels, mut output) = ([0; 16], [0; 16]);
+        for i in 0..16 {
+            let sum = input[i].unsigned_abs().saturating_add(self.rounding[i]);
+            let size = ((sum as u32 * self.inverse[i] as u32) >> 16) as i16;
+            let size = size.min(MAX_LEVEL as i16);
+            let sign = input[i] >> 15;
+            levels[i] = (size ^ sign) - sign;
+            output[i] = levels[i].wrapping_mul(self.factors[i]);
+        }
+        (levels, output)
+    }
 }
 
 impl BlockSettings<'_> {
@@ -51,6 +89,9 @@ impl BlockSettings<'_> {
     /// `levels` are in the order of the scan, `output` is what the decoder gets. Both must be 0 before.
     /// Returns the position after the last value and the number of bits.
     pub fn quantize(&self, input: &[i16; 16], context: usize, levels: &mut [i16; 16], output: &mut [i16; 16]) -> (u8, u32) {
+        if let Some(factors) = self.quick {
+            return self.round(factors, input, context, levels, output);
+        }
         let first = self.first;
         let factor = |i: usize| if i == 0 { self.factors.dc } else { self.factors.ac };
         let mut nearest = [0i32; 16];
@@ -122,5 +163,52 @@ impl BlockSettings<'_> {
             output[position] = (level as i32 * factor(i)) as i16;
         }
         (last as u8 + 1, bits)
+    }
+
+    /// The same as `quantize`, but every coefficient only gets one value. If the block is better without all of them, it gets none.
+    fn round(
+        &self,
+        factors: &QuickFactors,
+        input: &[i16; 16],
+        mut context: usize,
+        levels: &mut [i16; 16],
+        output: &mut [i16; 16],
+    ) -> (u8, u32) {
+        let empty_bits = self.costs[self.first][context].end as u32;
+        let mut input = *input;
+        if self.first > 0 {
+            input[0] = 0;
+        }
+        let (found, restored) = factors.round(&input);
+        if found == [0; 16] {
+            return (0, empty_bits);
+        }
+        let mut bits = 0;
+        let mut end = 0;
+        // Bits which are only needed if there is another coefficient
+        let mut waiting = 0;
+        let mut is_after_zero = false;
+        let mut scanned = [0; 16];
+        for i in self.first..16 {
+            let level = found[ZIGZAG[i] as usize];
+            let costs = &self.costs[i][context];
+            waiting += costs.level(level.unsigned_abs() as i32) + if is_after_zero { 0 } else { costs.more as u32 };
+            context = level.unsigned_abs().min(2) as usize;
+            is_after_zero = level == 0;
+            scanned[i] = level;
+            if level != 0 {
+                bits += std::mem::take(&mut waiting);
+                end = i + 1;
+            }
+        }
+        let last = scanned[end - 1].unsigned_abs().min(2) as usize;
+        bits += self.costs[end][last].end as u32;
+        let gain: i32 = input.iter().zip(&restored).map(|(&a, &b)| b as i32 * (2 * a as i32 - b as i32)).sum();
+        if self.lambda.cost((gain >> self.scale).max(0) as u32, empty_bits) <= self.lambda.cost(0, bits) {
+            return (0, empty_bits);
+        }
+        *levels = scanned;
+        *output = restored;
+        (end as u8, bits)
     }
 }

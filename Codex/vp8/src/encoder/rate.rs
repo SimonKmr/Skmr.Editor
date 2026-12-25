@@ -3,7 +3,7 @@
 use crate::tables::AC_QUANT;
 
 use super::frame::Kind;
-use super::{Rate, Settings};
+use super::{Rate, Settings, Speed};
 
 /// Keyframes and golden frames are used longer than others, so that errors in them cost more.
 fn boost(kind: Kind) -> f64 {
@@ -28,6 +28,8 @@ pub struct RateControl {
     key_complexity: f64,
     /// Average of the other frames, without their boost
     complexity: f64,
+    /// Whether a second try would take too much time
+    is_realtime: bool,
     /// Whether the values above are only guessed
     is_unknown: bool,
     /// Bits that were used too much
@@ -49,6 +51,7 @@ impl RateControl {
             frame_rate,
             key_complexity: 1.0,
             complexity: 1.0,
+            is_realtime: settings.speed == Speed::Realtime,
             is_unknown: true,
             debt: 0.0,
             last_step: None,
@@ -95,9 +98,12 @@ impl RateControl {
         if kind == Kind::Key {
             self.key_complexity = bits * step;
             if std::mem::take(&mut self.is_unknown) {
-                self.complexity = self.key_complexity / 10.0;
+                // The size of noise is nearly the same in all frames. It is better to start too small, because the following
+                // frames repair that, but one that is much too large would also take too long.
+                self.complexity = self.key_complexity / if self.is_realtime { 2.0 } else { 10.0 };
                 let expected = self.target * KEY_SHARE;
-                if !(expected / 1.5..expected * 1.5).contains(&bits) && nearest_quantizer(self.step(kind)) != quantizer {
+                let limit = if self.is_realtime { 4.0 } else { 1.5 };
+                if !(expected / limit..expected * limit).contains(&bits) && nearest_quantizer(self.step(kind)) != quantizer {
                     return true;
                 }
             }

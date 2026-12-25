@@ -15,7 +15,7 @@ use super::cost::{token_costs, MvCosts};
 use super::header::{best_prob, choose_probs, write_header, HeaderSettings};
 use super::macroblock::FrameSettings;
 use super::metrics::sse_row;
-use super::quantize::Lambda;
+use super::quantize::{Lambda, QuickFactors};
 use super::rows::{self, Macroblock, Size};
 use super::syntax::{write_block, write_modes, Count, Counter, ModeProbs, Sink, Writer};
 use super::Effort;
@@ -26,6 +26,7 @@ const FILTER_DELTAS: FilterDeltas = FilterDeltas { is_enabled: true, by_referenc
 /// How many bits an error is worth, found by experiments
 const LAMBDA: f64 = 0.13;
 
+const R0:f64=0.33; const R1:f64=0.2;
 /// The size of the first partition has only 19 bits.
 const MODES_LIMIT: usize = 1 << 19;
 
@@ -156,6 +157,9 @@ impl Stream {
         let factor = AC_QUANT[quantizer as usize] as i32;
         let step = factor as f64 / 2.0;
         let lambda = Lambda::new(factor, LAMBDA);
+        let factors = Factors::for_segments(&quantizers, &Segmentation::default())[0];
+        let rounding = if is_keyframe { R0 } else { R1 };
+        let quick = |factors| QuickFactors::new(factors, rounding);
         let frame = FrameSettings {
             source: &self.source,
             references,
@@ -163,9 +167,11 @@ impl Stream {
             probs,
             tokens: token_costs(probs),
             mvs: MvCosts::new(probs),
-            factors: Factors::for_segments(&quantizers, &Segmentation::default())[0],
+            factors,
+            quick: effort.is_quick.then(|| [factors.y, factors.y2, factors.uv, factors.y].map(quick)),
             lambda,
             good_enough: lambda.cost((384.0 * step * step * effort.accepted_error) as u32, 0),
+            quiet: lambda.rough_cost((256.0 * step * 0.08) as u32, 0),
             effort,
         };
 
