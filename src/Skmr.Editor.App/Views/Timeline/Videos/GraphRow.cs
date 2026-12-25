@@ -28,6 +28,9 @@ namespace Skmr.Editor.App.Views.Timeline.Videos
         private readonly IBrush line;
         private readonly IReadOnlyList<Limit> limits;
 
+        // The shown values, the limits are always visible
+        private readonly float minimum, range;
+
         public double Height { get; init; } = 72;
         public Control Header { get; }
 
@@ -41,6 +44,8 @@ namespace Skmr.Editor.App.Views.Timeline.Videos
         {
             this.isRule = isRule;
             this.limits = limits ?? [];
+            minimum = Math.Min(track.Minimum, this.limits.Select(x => x.Value).DefaultIfEmpty(0).Min());
+            range = Math.Max(Math.Max(track.Maximum, this.limits.Select(x => x.Value).DefaultIfEmpty(0).Max()) - minimum, float.Epsilon);
             line = isRule ? Palette.GraphicAccent : Palette.Accent;
             this.getPosition = getPosition ?? (() => video.Position);
             this.video = video;
@@ -106,13 +111,7 @@ namespace Skmr.Editor.App.Views.Timeline.Videos
             }
         }
 
-        private double GetY(Rect area, float x)
-        {
-            // The limits are always visible
-            var minimum = Math.Min(track.Minimum, limits.Select(x => x.Value).DefaultIfEmpty(0).Min());
-            var range = Math.Max(Math.Max(track.Maximum, limits.Select(x => x.Value).DefaultIfEmpty(0).Max()) - minimum, float.Epsilon);
-            return area.Bottom - Padding - (x - minimum) / range * (area.Height - 2 * Padding);
-        }
+        private double GetY(Rect area, float x) => area.Bottom - Padding - (x - minimum) / range * (area.Height - 2 * Padding);
 
         // Numbers of features and conditions stay the same until the next picture
         private bool IsStep => track.Info.Kind == DataKind.Feature || isRule;
