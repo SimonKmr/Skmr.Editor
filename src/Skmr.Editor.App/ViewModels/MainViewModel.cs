@@ -26,6 +26,7 @@ namespace Skmr.Editor.App.ViewModels
         public ScriptViewModel Script { get; }
         public ScriptBlocksViewModel Blocks { get; }
         public CompositionsViewModel Compositions { get; }
+        public ProfilesViewModel Profiles { get; }
         public VideosViewModel Videos { get; }
         public SoundsViewModel Sounds { get; }
         public PlaybackViewModel Playback { get; }
@@ -72,12 +73,13 @@ namespace Skmr.Editor.App.ViewModels
             Layouts = new(Document);
             var projectFiles = new ProjectFiles(Document);
             Files = new(projectFiles);
-            Details = new(projectFiles, Document, Files);
+            Details = new(projectFiles, Files);
             Notes = new(Document, Files);
             Script = new(Document);
             Blocks = new(Document, Files);
             Compositions = new(Document, Blocks);
-            Videos = new(Files);
+            Profiles = new(Files);
+            Videos = new(Files, Profiles);
             Sounds = new(Files);
             Playback = new(Document);
             Layers = new(Document);

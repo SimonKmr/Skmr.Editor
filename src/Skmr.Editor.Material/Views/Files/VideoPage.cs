@@ -30,17 +30,19 @@ namespace Skmr.Editor.Material.Views.Files
         public FileKind Kind => FileKind.Video;
         Control IFilePage.Content => this;
 
-        public VideoPage(FilesViewModel files, VideosViewModel vm, NotesViewModel notes, FileDetailsViewModel details)
+        /// <param name="details">null if the program shows the metadata at another place, for example with a <see cref="MetadataPanel"/></param>
+        public VideoPage(FilesViewModel files, VideosViewModel vm, ProfilesViewModel profiles, NotesViewModel notes, FileDetailsViewModel? details = null)
         {
             (this.vm, this.notes) = (vm, notes);
 
-            var game = Palette.CreateComboBox();
-            game.ItemsSource = VideosViewModel.Games.Select(x => x.Name);
-            game.SelectedIndex = 0;
-            game.VerticalAlignment = VerticalAlignment.Center;
-            game.SelectionChanged += (_, _) => vm.Game = VideosViewModel.Games[game.SelectedIndex];
-            var gameName = new TextBlock { Text = "Search features of", FontSize = 11, Foreground = Palette.DimText, VerticalAlignment = VerticalAlignment.Center };
-            ToolTip.SetTip(gameName, "Used by the next analysis. Motion and loudness are always measured.");
+            var profile = Palette.CreateComboBox();
+            profile.VerticalAlignment = VerticalAlignment.Center;
+            var isUpdating = false;
+            profile.SelectionChanged += (_, _) =>
+            {
+                if (!isUpdating && profile.SelectedIndex >= 0) profiles.Choose(profiles.Choices[profile.SelectedIndex]);
+            };
+            var profileName = new TextBlock { Text = "Profile", FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
             var state = new TextBlock { FontSize = 11, Foreground = Palette.DimText, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
             var analyze = Palette.CreateButton("", null, () =>
             {
@@ -63,23 +65,21 @@ namespace Skmr.Editor.Material.Views.Files
                 IsHitTestVisible = false,
             };
 
-            var header = new FileHeader(files, details, state, gameName, game, analyze, analyzeAll);
+            var header = new FileHeader(files, details, state, profileName, profile, analyze, analyzeAll);
+            var upper = new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+                Children = { new Panel { Background = Palette.Track, Children = { new Border { Child = image, Margin = new(8) }, error } }.Col(0) },
+            };
+            // Not next to the timeline, which needs the complete width
+            if (details is not null) upper.Children.Add(new DetailsView(details, isBelow: false).Col(1));
             var content = new Grid
             {
                 RowDefinitions = new RowDefinitions("Auto,1,*,4,300"),
                 Children =
                 {
                     header.Row(0),
-                    new Grid
-                    {
-                        ColumnDefinitions = new ColumnDefinitions("*,Auto"),
-                        Children =
-                        {
-                            new Panel { Background = Palette.Track, Children = { new Border { Child = image, Margin = new(8) }, error } }.Col(0),
-                            // Not next to the timeline, which needs the complete width
-                            new DetailsView(details, isBelow: false).Col(1),
-                        },
-                    }.Row(2),
+                    upper.Row(2),
                     new GridSplitter { Background = Palette.Border, ResizeDirection = GridResizeDirection.Rows, Focusable = false }.Row(3),
                     new Panel { Children = { new TimelineView(new VideoTimeline(vm, notes), 280), noTracks } }.Row(4),
                 },
@@ -102,6 +102,19 @@ namespace Skmr.Editor.Material.Views.Files
                 image.IsVisible = video.Error is null;
                 error.Text = video.Error;
             }
+
+            void UpdateProfile()
+            {
+                isUpdating = true;
+                profile.ItemsSource = profiles.Choices.Select(x => x.Name).ToArray();
+                profile.SelectedIndex = profiles.Opened is { } opened ? profiles.Choices.ToList().IndexOf(opened) : -1;
+                isUpdating = false;
+                profileName.Foreground = profiles.Error is null ? Palette.DimText : Palette.Error;
+                var used = profiles.Opened is null ? "" : $"\nMeasured: {string.Join(", ", profiles.Opened.GetAnalyzers().Select(x => x.Name))}";
+                ToolTip.SetTip(profileName, profiles.Error ?? $"Used by the next analysis of the videos in this folder{(profiles.Source is null ? "" : $", remembered by {profiles.Source}")}{used}");
+            }
+            profiles.OpenedChanged += UpdateProfile;
+            UpdateProfile();
 
             vm.SelectionChanged += () =>
             {

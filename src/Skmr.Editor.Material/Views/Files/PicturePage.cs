@@ -27,12 +27,13 @@ namespace Skmr.Editor.Material.Views.Files
         public FileKind Kind => FileKind.Picture;
         Control IFilePage.Content => this;
 
-        public PicturePage(FilesViewModel vm, FileDetailsViewModel details)
+        /// <param name="details">null if the program shows the metadata at another place, for example with a <see cref="MetadataPanel"/></param>
+        public PicturePage(FilesViewModel vm, FileDetailsViewModel? details = null)
         {
             this.vm = vm;
             header = new FileHeader(vm, details);
             Background = Palette.Track;
-            Content = new Grid
+            var content = new Grid
             {
                 RowDefinitions = new RowDefinitions("Auto,1,*"),
                 ColumnDefinitions = new ColumnDefinitions("*,Auto"),
@@ -40,9 +41,10 @@ namespace Skmr.Editor.Material.Views.Files
                 {
                     header.Row(0).ColSpan(2),
                     new Panel { Children = { image, error } }.Row(2).Col(0),
-                    new DetailsView(details, isBelow: false).Row(2).Col(1),
                 },
             };
+            if (details is not null) content.Children.Add(new DetailsView(details, isBelow: false).Row(2).Col(1));
+            Content = content;
             vm.OpenedChanged += Load;
         }
 

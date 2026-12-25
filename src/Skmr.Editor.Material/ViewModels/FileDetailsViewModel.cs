@@ -9,7 +9,6 @@ namespace Skmr.Editor.Material.ViewModels
     public class FileDetailsViewModel
     {
         private readonly IFileCollection collection;
-        private readonly IEditHistory history;
         private readonly FilesViewModel files;
         private int loads;
 
@@ -22,9 +21,9 @@ namespace Skmr.Editor.Material.ViewModels
         public event Action? VisibilityChanged;
         public event Action? SectionsChanged;
 
-        public FileDetailsViewModel(IFileCollection collection, IEditHistory history, FilesViewModel files)
+        public FileDetailsViewModel(IFileCollection collection, FilesViewModel files)
         {
-            (this.collection, this.history, this.files) = (collection, history, files);
+            (this.collection, this.files) = (collection, files);
             files.OpenedChanged += () => Load(isOther: true);
             // Another program can have changed it
             files.OpenedAgain += () => Load(isOther: false);
@@ -34,11 +33,12 @@ namespace Skmr.Editor.Material.ViewModels
             };
         }
 
-        public void Toggle()
+        public void Toggle() => SetVisible(!IsVisible);
+
+        public void SetVisible(bool isVisible)
         {
-            // Hiding a text box does not complete its input
-            if (IsVisible) history.CompleteInput();
-            IsVisible = !IsVisible;
+            if (IsVisible == isVisible) return;
+            IsVisible = isVisible;
             if (IsVisible) Load(isOther: true);
             VisibilityChanged?.Invoke();
         }

@@ -1,8 +1,6 @@
-﻿using Skmr.Editor.Analyzer.Audio;
-using Skmr.Editor.Analyzer.Video;
+﻿using Skmr.Editor.Analyzer;
 using Skmr.Editor.Data.Analysis;
 using Skmr.Editor.Director.Rules;
-using Skmr.Editor.Engine.Video;
 
 if (args.Length < 2)
 {
@@ -19,8 +17,7 @@ var analysisPath = VideoAnalysis.GetPath(path);
 if (!File.Exists(analysisPath))
 {
     var progress = new Progress<double>(x => Console.Write($"\rAnalyzing {x:P0} "));
-    var pictures = FeatureExtractor.Analyze(VideoFile.Open(path), [new LostArk()], [new Motion()], TimeSpan.FromSeconds(0.2), progress);
-    SoundExtractor.Analyze(pictures, path, [new Loudness()]).Save(analysisPath);
+    VideoAnalyzer.Analyze(path, [Analyzers.Motion, Analyzers.Loudness, Analyzers.LostArkHealthbars], progress).Save(analysisPath);
     Console.WriteLine();
 }
 var analysis = VideoAnalysis.Load(analysisPath);

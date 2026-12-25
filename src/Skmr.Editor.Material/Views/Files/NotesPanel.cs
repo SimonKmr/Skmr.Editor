@@ -32,8 +32,8 @@ namespace Skmr.Editor.Material.Views.Files
             (this.vm, this.playhead) = (vm, playhead);
             var error = new TextBlock { FontSize = 11, Foreground = Palette.Error, TextWrapping = TextWrapping.Wrap, Margin = new(12, 4, 8, 4) };
             // They stay the same, because something can be typed in them
-            var tags = DetailsView.CreateSection("Tags", error, new TagEditor(vm));
-            var times = DetailsView.CreateSection("Segments and markers", NoteList.CreateButtons(vm, playhead), new NoteList(vm));
+            var tags = MetadataPanel.CreateSection("Tags", error, new TagEditor(vm));
+            var times = MetadataPanel.CreateSection("Segments and markers", NoteList.CreateButtons(vm, playhead), new NoteList(vm));
             var sections = new StackPanel { Margin = new(0, 0, 0, 12), Children = { tags, times } };
             var hint = new TextBlock
             {

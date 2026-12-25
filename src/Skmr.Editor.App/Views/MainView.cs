@@ -128,7 +128,7 @@ namespace Skmr.Editor.App.Views
             var files = new FilePanels(vm.Files, vm.Videos, vm.Notes,
             [
                 new ScriptPage(vm),
-                new VideoPage(vm.Files, vm.Videos, vm.Notes, vm.Details),
+                new VideoPage(vm.Files, vm.Videos, vm.Profiles, vm.Notes, vm.Details),
                 new AudioPage(vm.Files, vm.Sounds, vm.Notes, vm.Details),
                 new PicturePage(vm.Files, vm.Details),
             ], () => vm.IsVisible(PanelIds.FileList));

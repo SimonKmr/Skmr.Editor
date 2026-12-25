@@ -1,5 +1,4 @@
-﻿using Skmr.Editor.Analyzer.Audio;
-using Skmr.Editor.Analyzer.Video;
+﻿using Skmr.Editor.Analyzer;
 using Skmr.Editor.Data.Analysis;
 using Skmr.Editor.Engine.Audio;
 using Skmr.Editor.Engine.Video;
@@ -15,19 +14,11 @@ using System.Threading.Tasks;
 
 namespace Skmr.Editor.Material.ViewModels
 {
-    /// <summary>What the analyzer can search for in the pictures of a game</summary>
-    /// <param name="Create">null if only things are measured that every video has</param>
-    public record Game(string Name, Func<IVision>? Create);
-
     /// <summary>The recordings of the project and of the opened folder, and their analysis</summary>
     public class VideosViewModel
     {
-        private static readonly TimeSpan analysisInterval = TimeSpan.FromSeconds(0.2);
-
-        // Of the progress, the sound is much faster
-        private const double PictureShare = 0.95;
-
         private readonly FilesViewModel files;
+        private readonly ProfilesViewModel profiles;
 
         // Decoding uses all processors, more at once would only take more memory
         private readonly SemaphoreSlim loading = new(2);
@@ -39,17 +30,6 @@ namespace Skmr.Editor.Material.ViewModels
 
         // Of the folder, only the opened one, the ones that are analyzed, and results that could not be saved
         private VideoViewModel[] others = [];
-
-        public static IReadOnlyList<Game> Games { get; } =
-        [
-            new("None", null),
-            new("Lost Ark", () => new LostArk()),
-            new("League of Legends", () => new LeagueOfLegends()),
-            new("Valorant", () => new Valorant()),
-        ];
-
-        /// <summary>Used by the next analyses</summary>
-        public Game Game { get; set; } = Games[0];
 
         /// <summary>The ones that belong to the project</summary>
         public IReadOnlyList<VideoViewModel> Videos => videos;
@@ -72,9 +52,9 @@ namespace Skmr.Editor.Material.ViewModels
         /// <summary>More of the sound of the selected video was loaded</summary>
         public event Action? SoundChanged;
 
-        public VideosViewModel(FilesViewModel files)
+        public VideosViewModel(FilesViewModel files, ProfilesViewModel profiles)
         {
-            this.files = files;
+            (this.files, this.profiles) = (files, profiles);
             files.ListChanged += Update;
             files.OpenedChanged += Update;
         }
@@ -243,14 +223,14 @@ namespace Skmr.Editor.Material.ViewModels
             {
                 var video = running = waiting[0];
                 waiting.RemoveAt(0);
-                using (cancellation = new CancellationTokenSource()) await Analyze(video, Game, cancellation.Token);
+                using (cancellation = new CancellationTokenSource()) await Analyze(video, cancellation.Token);
                 cancellation = null;
                 running = null;
                 VideoChanged?.Invoke(video);
             }
         }
 
-        private async Task Analyze(VideoViewModel video, Game game, CancellationToken token)
+        private async Task Analyze(VideoViewModel video, CancellationToken token)
         {
             video.State = AnalysisState.Running;
             video.Progress = 0;
@@ -269,10 +249,9 @@ namespace Skmr.Editor.Material.ViewModels
             {
                 var (analysis, tracks) = await Task.Run(() =>
                 {
-                    var start = pictures is null ? PictureShare : 0;
-                    IVision[] visions = game.Create is null ? [] : [game.Create()];
-                    pictures ??= FeatureExtractor.Analyze(VideoFile.Open(video.Path), visions, [new Motion()], analysisInterval, new PartialProgress(progress, 0, start), token);
-                    var result = SoundExtractor.Analyze(pictures, video.Path, [new Loudness()], new PartialProgress(progress, start, 1), token);
+                    // Everything about the sound is fast, and something of it is missing
+                    var result = pictures is null ? VideoAnalyzer.Analyze(video.Path, profiles.Get(video.Path).GetAnalyzers(), progress, token)
+                        : VideoAnalyzer.AnalyzeSound(pictures, video.Path, Analyzers.All, progress, token);
                     return (result, VideoViewModel.CreateTracks(result));
                 });
                 video.SetAnalysis(analysis, tracks);
@@ -285,11 +264,6 @@ namespace Skmr.Editor.Material.ViewModels
                 video.AnalysisError = "The analysis failed: " + e.GetBaseException().Message;
             }
             video.State = AnalysisState.None;
-        }
-
-        private class PartialProgress(IProgress<double> whole, double start, double end) : IProgress<double>
-        {
-            public void Report(double value) => whole.Report(start + (end - start) * value);
         }
 
         // It can still be used until the program is closed

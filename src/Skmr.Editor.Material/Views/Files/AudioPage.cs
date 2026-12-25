@@ -22,7 +22,8 @@ namespace Skmr.Editor.Material.Views.Files
         public FileKind Kind => FileKind.Audio;
         Control IFilePage.Content => this;
 
-        public AudioPage(FilesViewModel files, SoundsViewModel vm, NotesViewModel notes, FileDetailsViewModel details)
+        /// <param name="details">null if the program shows the metadata at another place, for example with a <see cref="MetadataPanel"/></param>
+        public AudioPage(FilesViewModel files, SoundsViewModel vm, NotesViewModel notes, FileDetailsViewModel? details = null)
         {
             (this.vm, this.notes) = (vm, notes);
             var play = Palette.CreateButton("", "Play or stop (Space)", vm.TogglePlaying);
@@ -40,11 +41,13 @@ namespace Skmr.Editor.Material.Views.Files
             var timeline = new TimelineView(new SoundTimeline(vm, notes), 160);
 
             Background = Palette.Track;
-            Content = new Grid
+            var content = new Grid
             {
                 RowDefinitions = new RowDefinitions("Auto,1,*,Auto"),
-                Children = { header.Row(0), new Panel { Children = { timeline, error } }.Row(2), new DetailsView(details, isBelow: true).Row(3) },
+                Children = { header.Row(0), new Panel { Children = { timeline, error } }.Row(2) },
             };
+            if (details is not null) content.Children.Add(new DetailsView(details, isBelow: true).Row(3));
+            Content = content;
 
             void Update()
             {

@@ -20,7 +20,8 @@ namespace Skmr.Editor.Material.Views.Files
         private readonly StackPanel buttons = new() { Orientation = Orientation.Horizontal, Spacing = Spacing, Margin = new(8) };
         private readonly TextBlock details = new() { FontSize = 11, Foreground = Palette.DimText, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new(8, 0, 8, 8) };
 
-        public FileHeader(FilesViewModel vm, FileDetailsViewModel metadata, params Control[] pageTools)
+        /// <param name="metadata">null if they can not be shown in the page</param>
+        public FileHeader(FilesViewModel vm, FileDetailsViewModel? metadata, params Control[] pageTools)
         {
             this.vm = vm;
             var name = Palette.CreateTitle("");
@@ -34,7 +35,8 @@ namespace Skmr.Editor.Material.Views.Files
             collection.Background = Palette.Item;
 
             tools.Children.AddRange(pageTools);
-            buttons.Children.AddRange([collection, DetailsView.CreateButton(metadata)]);
+            buttons.Children.Add(collection);
+            if (metadata is not null) buttons.Children.Add(DetailsView.CreateButton(metadata));
 
             Background = Palette.Background;
             Content = new Grid
