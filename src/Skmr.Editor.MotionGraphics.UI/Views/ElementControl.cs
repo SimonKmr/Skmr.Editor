@@ -334,10 +334,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
 
         private void ShowPictures(Control owner, string selected, Action<string> use, Action browse)
         {
-            var flyout = new Flyout { Placement = PlacementMode.LeftEdgeAlignedTop };
+            var flyout = new ChooserFlyout { Placement = PlacementMode.LeftEdgeAlignedTop };
             var explorer = new PictureExplorer(vm, selected, path =>
             {
-                flyout.Hide();
+                flyout.Complete();
                 use(path);
             }, () =>
             {
