@@ -256,7 +256,8 @@ impl<'a> SliceDecoder<'a> {
     fn finish(&mut self) {
         self.mb.qp = self.qp as i8;
         if self.mb.is(PCM) {
-            self.mb.qp = 0;
+            // The deblocking takes the smallest one. For more than 8 bits that is what other decoders and encoders do too.
+            self.mb.qp = -6 * (self.sps.bit_depth as i8 - 8);
         }
         self.work.mbs[self.index] = self.mb.clone();
         self.work.motion[self.index] = self.motion;
