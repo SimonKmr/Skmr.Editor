@@ -273,7 +273,11 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         private IEnumerable<Layer> FindClips(int passage, PlanColumn? column) => places.Where(x => x.Value.Passage == passage
             && (column is null ? x.Value.Column is not null || x.Value.IsChosen : x.Value.Column?.Id == column.Id)).Select(x => x.Key).OrderBy(x => x.Start);
 
-        /// <summary>The place of a clip of the example, null for music</summary>
+        /// <summary>The video that fills a gap at the beginning of a passage, null if there is none</summary>
+        public Video? GetFilling(PlanPassage passage, PlanColumn column)
+            => FindClips(passage.Number - 1, column).FirstOrDefault(x => !places[x].IsChosen)?.Element as Video;
+
+        /// <summary>The place of a clip of the example</summary>
         public PlanPlace? GetPlace(Layer clip) => places.GetValueOrDefault(clip);
 
         /// <summary>The video that the selected clip shows, null if it is something else</summary>

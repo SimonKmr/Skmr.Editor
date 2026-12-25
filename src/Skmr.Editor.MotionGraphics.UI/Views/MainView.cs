@@ -6,6 +6,7 @@ using Avalonia.Markup.Declarative;
 using Avalonia.Platform.Storage;
 using Skmr.Editor.MotionGraphics.UI.Models;
 using Skmr.Editor.MotionGraphics.UI.ViewModels;
+using Skmr.Editor.MotionGraphics.UI.Views.Director;
 using Skmr.Editor.MotionGraphics.UI.Views.Explorer;
 using Skmr.Editor.MotionGraphics.UI.Views.Files;
 using Skmr.Editor.MotionGraphics.UI.Views.Soundbooth;
@@ -28,6 +29,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
         private readonly MainViewModel vm;
         private readonly FilesControl files;
         private readonly SoundboothControl soundbooth;
+        private readonly DirectorControl director;
         private readonly Button playButton;
         private readonly StackPanel transport = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
 
@@ -46,6 +48,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
 
             files = new FilesControl(vm);
             soundbooth = new SoundboothControl(vm, () => Save(false));
+            director = new DirectorControl(vm);
             var clipTimeline = new ClipTimelineControl(vm);
 
             // New areas only have to be added here and to the enum
@@ -55,6 +58,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 new(Area.Files, "Files", "M0,0 M20,20 M2,4 H8 L10,6 H18 V16 H2 Z M2,9 H18", files, IsFullSize: true),
                 new(Area.MotionGraphics, "Motion Graphics", "M0,0 M20,20 M2,2 H8 V8 H2 Z M2,12 H8 V18 H2 Z M12,2 H18 V8 H12 Z M15,12 V18 M12,15 H18", new MotionGraphicsControl(vm)),
                 new(Area.Soundbooth, "Soundbooth", "M0,0 M20,20 M7,5 A3,3 0 0 1 13,5 V10 A3,3 0 0 1 7,10 Z M4,9 V10 A6,6 0 0 0 16,10 V9 M10,16 V18 M7,18 H13", soundbooth, IsFullSize: true),
+                new(Area.Director, "Director", "M0,0 M20,20 M2,8 H18 V17 H2 Z M2,8 L1.5,5 L16.5,2 L17,5 L2,8 M6,4 L8,6.8 M11,3 L13,5.8", director, IsFullSize: true),
                 new(Area.NonlinearEditor, "Nonlinear Editor", "M0,0 M20,20 M2,4 H11 V9 H2 Z M13,4 H18 V9 H13 Z M2,12 H7 V17 H2 Z M9,12 H18 V17 H9 Z", new ExplorerView(new ClipExplorer(vm, clipTimeline), ExplorerLayout.Tiles) { Width = 366 }),
                 new(Area.Export, "Export", "M0,0 M20,20 M10,13 V2 M6,6 L10,2 L14,6 M3,11 V18 H17 V11", new ExportControl(vm.Document, vm.Export)),
             ];
@@ -225,6 +229,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 action ??= isCommand ? GetUndoCommand(e.Key, isShift) : null;
                 if (vm.OpenArea == Area.Files) action ??= isCommand ? null : files.GetCommand(e.Key, isShift);
                 else if (vm.OpenArea == Area.Soundbooth) action ??= isCommand || isAlt ? null : soundbooth.GetCommand(e.Key);
+                else if (vm.OpenArea == Area.Director) action ??= isCommand || isAlt ? null : director.GetCommand(e.Key, isShift);
                 else if (vm.IsCompositionVisible) action ??= isCommand ? GetEditCommand(e.Key, isShift) : GetTimelineCommand(e.Key, isShift, isAlt);
             }
 
