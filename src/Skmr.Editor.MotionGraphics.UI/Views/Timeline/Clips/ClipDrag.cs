@@ -24,6 +24,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
         private readonly int originalEnd;
         private readonly IReadOnlyDictionary<Layer, ClipsViewModel.ClipPosition> origin;
         private readonly IReadOnlySet<Layer> edited;
+        private readonly RippleTrim? ripple;
         private TimelineScale scale;
         private int? snapped;
         private bool isMoved;
@@ -31,7 +32,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
         // Undo replaced the clip, or it was deleted
         private bool IsValid => vm.Document.Project == project && project.Main.Layers.Contains(clip);
 
-        public int? ShownPosition => !isMoved ? null : part == LayerPart.End ? clip.End : clip.Start;
+        public int? ShownPosition => !isMoved ? null : part == LayerPart.End || ripple is not null ? clip.End : clip.Start;
 
         public ClipDrag(MainViewModel vm, Layer clip, LayerPart part, TimelinePointer pointer)
         {
@@ -44,6 +45,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
             (originalTrack, originalStart, originalEnd) = (clip.Track!, clip.Start, clip.End);
             edited = part == LayerPart.Whole ? vm.Clips.GetEdited(clip) : vm.Clips.GetTrimmed(clip, part == LayerPart.Start);
             origin = vm.Clips.GetArrangement();
+            if (part != LayerPart.Whole && vm.Clips.IsRippling) ripple = vm.Clips.CreateRippleTrim(clip, part == LayerPart.Start);
         }
 
         public void Move(TimelinePointer pointer)
@@ -56,6 +58,15 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Timeline.Clips
             scale = pointer.Scale;
             var offset = scale.ToLength(distance.X);
             // Shift does the opposite for a moment
+            if (ripple is not null)
+            {
+                var original = part == LayerPart.Start ? originalStart : originalEnd;
+                int[] staying = vm.Clips.IsSnapping != pointer.IsShift ? [.. ripple.SnapFrames, vm.Playback.CurrentFrame] : [];
+                vm.Clips.Trim(ripple, scale.Snap(original + offset, staying));
+                // The beginning of the clip does not move
+                snapped = part == LayerPart.End && staying.Contains(clip.End) ? clip.End : null;
+                return;
+            }
             var targets = vm.Clips.IsSnapping != pointer.IsShift ? vm.Clips.GetSnapFrames(edited).ToArray() : [];
             switch (part)
             {

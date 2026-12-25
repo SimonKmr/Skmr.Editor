@@ -297,6 +297,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 Key.K => () => vm.Timeline.GoToNextPoint(true),
                 Key.F9 => () => vm.Keyframes.SetEasing(Easing.EaseInOut),
                 Key.Delete or Key.Back => Delete,
+                Key.X when !isAlt => Delete,
+                Key.R when vm.Compositions.IsVideo => vm.Clips.ToggleRippling,
                 _ => null,
             };
         }
