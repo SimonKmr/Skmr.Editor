@@ -13,6 +13,7 @@ namespace Skmr.Editor.UI.Components.Timeline
     {
         private const double MinimumLabelDistance = 70;
         private const double MinimumTickDistance = 6;
+        private const double CacheHeight = 3;
 
         private readonly ITimeline timeline;
         private readonly TimelineScale scale;
@@ -49,6 +50,13 @@ namespace Skmr.Editor.UI.Components.Timeline
 
                 var text = i % second == 0 ? $"{i / second / 60}:{i / second % 60:00}s" : timeline.FormatPart(i % second);
                 context.DrawText(CreateText(text, Palette.DimText), new Point(x + 4, 1));
+            }
+
+            foreach (var (start, stop) in timeline.CachedRanges)
+            {
+                var left = Math.Max(0, scale.ToX(start));
+                var right = Math.Min(Bounds.Width, scale.ToX(stop));
+                if (right > left) context.FillRectangle(Palette.Cached, new Rect(left, height - CacheHeight, right - left, CacheHeight));
             }
 
             var playhead = scale.ToX(timeline.Position);

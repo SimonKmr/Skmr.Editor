@@ -31,6 +31,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public ExplorerViewModel Explorer { get; }
         public SoundboothViewModel Soundbooth { get; }
         public ExportViewModel Export { get; }
+        public RenderCacheViewModel RenderCache { get; }
 
         /// <summary>null when the area is closed to have more space for the preview</summary>
         public Area? OpenArea { get; private set; } = Area.MotionGraphics;
@@ -64,6 +65,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             Explorer = new(Document, Files, Media, Blocks);
             Soundbooth = new(Document, Blocks, Media, microphones ?? new WindowsMicrophones(), cameras ?? new WindowsCameras());
             Export = new(Document);
+            RenderCache = new(Document, Compositions, Playback, Export);
 
             // Last, so that all others already know the restored project
             Document.Restored += old =>
@@ -79,6 +81,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
                 if (showsGraphics) Compositions.OpenFirst();
             };
             Compositions.Continue();
+            RenderCache.IsActive = IsCompositionVisible;
         }
 
         public void Open(Area? area)
@@ -95,6 +98,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             if (!IsCompositionVisible && Playback.IsPlaying) Playback.TogglePlaying();
             Sounds.Stop();
             if (area == Area.Soundbooth) Soundbooth.IsActive = true;
+            RenderCache.IsActive = IsCompositionVisible;
             OpenAreaChanged?.Invoke();
         }
 

@@ -42,8 +42,27 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 if (change != Change.Selection) image.RequestDraw();
             };
             vm.Playback.SoundErrorChanged += image.RequestDraw;
+            string? cacheError = null;
+            vm.RenderCache.Changed += () =>
+            {
+                if (vm.RenderCache.Error == cacheError) return;
+                cacheError = vm.RenderCache.Error;
+                image.RequestDraw();
+            };
             videos.Loaded += image.RequestDraw;
             image.RequestDraw();
+        }
+
+        private bool DrawCached(SKCanvas canvas)
+        {
+            if (vm.RenderCache.GetPicture(vm.Playback.CurrentFrame) is not byte[] data) return false;
+            using var picture = SKBitmap.Decode(data);
+            if (picture is null) return false;
+            var project = vm.Document.Project;
+            // It can be smaller than the video
+            using var paint = new SKPaint { FilterQuality = picture.Width == project.Width ? SKFilterQuality.None : SKFilterQuality.Medium };
+            canvas.DrawBitmap(picture, SKRect.Create(project.Width, project.Height), paint);
+            return true;
         }
 
         private void Draw()
@@ -54,12 +73,13 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
                 image.Draw(new PixelSize(project.Width, project.Height), canvas =>
                 {
                     videos.Prepare();
+                    if (DrawCached(canvas)) return;
                     project.CreateSequence(videos.Context).DrawOn(vm.Playback.CurrentFrame, canvas);
 
                     // Like in the exported video, which has no transparency
                     canvas.DrawColor(SKColors.Black, SKBlendMode.DstOver);
                 });
-                error.Text = videos.Error ?? vm.Playback.SoundError;
+                error.Text = videos.Error ?? vm.Playback.SoundError ?? vm.RenderCache.Error;
             }
             catch (Exception e)
             {

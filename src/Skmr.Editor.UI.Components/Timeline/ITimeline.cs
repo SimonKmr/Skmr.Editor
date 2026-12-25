@@ -18,6 +18,8 @@ namespace Skmr.Editor.UI.Components.Timeline
         Rows = 4,
         /// <summary>Something else is shown, the zoom does not fit anymore</summary>
         Subject = 8,
+        /// <summary>Only <see cref="ITimeline.CachedRanges"/> changed</summary>
+        Cache = 16,
         All = Position | Content | Rows,
     }
 
@@ -39,6 +41,9 @@ namespace Skmr.Editor.UI.Components.Timeline
 
         /// <summary>What the playhead snaps to while it is dragged</summary>
         IEnumerable<int> SnapPositions => [];
+
+        /// <summary>What is already rendered and can be played smoothly, marked with a green line</summary>
+        IReadOnlyList<(int Start, int End)> CachedRanges => [];
 
         /// <summary>Lies above all rows and does not react to the mouse</summary>
         Control? Overlay => null;

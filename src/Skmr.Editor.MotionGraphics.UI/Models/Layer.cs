@@ -85,7 +85,17 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
             else if (Element is IReleasable releasable)
             {
                 // Opened shortly before, so that there is no gap after the previous clip. The others would only take memory.
-                if (IsShown && frame < Start && frame >= Start - PreparedFrames) (Element as ITimedElement)?.Prepare(Start);
+                if (IsShown && frame < Start && frame >= Start - PreparedFrames)
+                {
+                    try
+                    {
+                        (Element as ITimedElement)?.Prepare(Start);
+                    }
+                    catch (Exception)
+                    {
+                        // Does not belong to this frame, the error comes again as soon as the element is visible
+                    }
+                }
                 else if (!IsShown || frame < Start - ReleasedFrames || frame > End + ReleasedFrames) releasable.Release();
             }
         }

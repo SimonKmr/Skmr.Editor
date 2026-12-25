@@ -22,6 +22,8 @@ namespace Skmr.Editor.UI.Components
         public static IBrush GraphicAccent { get; } = Create(0x78, 0xC8, 0xA8);
         public static IBrush Sound { get; } = Create(0x6B, 0x53, 0x2E);
         public static IBrush SoundAccent { get; } = Create(0xD9, 0xA8, 0x58);
+        /// <summary>Already rendered</summary>
+        public static IBrush Cached { get; } = Create(0x3F, 0xC0, 0x50);
         /// <summary>Where something snaps to</summary>
         public static IBrush Snap { get; } = Create(0xF0, 0xB0, 0x50);
         public static IBrush Graph { get; } = new ImmutableSolidColorBrush(new Color(60, 0x78, 0x96, 0xF0));

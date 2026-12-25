@@ -19,19 +19,27 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
         {
             this.vm = vm;
             var snap = Palette.CreateButton("Snap", "Clips snap to other ones and to the playhead, Shift does the opposite while dragging", vm.Clips.ToggleSnapping);
+            var cache = Palette.CreateButton("Cache", "Renders the video in the background while it is paused, so that it plays smoothly. The green line shows which parts are ready.", vm.RenderCache.Toggle);
             timeline = new ClipTimeline(vm);
             Content = view = new TimelineView(timeline, 162,
                 Palette.CreateButton("Split", "Split the selected clip at the playhead, or all of them if none is selected (S)", vm.Clips.Split),
                 Palette.CreateButton("Duplicate", "Duplicate the clip (Ctrl+D)", vm.Clips.Duplicate),
                 Palette.CreateButton("Delete", "Delete the clip", vm.Clips.Delete),
-                snap);
+                snap,
+                cache);
 
             void Update()
             {
-                snap.Background = vm.Clips.IsSnapping ? Palette.Accent : Palette.Item;
-                snap.Foreground = vm.Clips.IsSnapping ? Palette.Track : Palette.Text;
+                Show(snap, vm.Clips.IsSnapping);
+                Show(cache, vm.RenderCache.IsEnabled);
+            }
+            static void Show(Button button, bool isOn)
+            {
+                button.Background = isOn ? Palette.Accent : Palette.Item;
+                button.Foreground = isOn ? Palette.Track : Palette.Text;
             }
             vm.Clips.IsSnappingChanged += Update;
+            vm.RenderCache.Changed += Update;
             Update();
         }
 
