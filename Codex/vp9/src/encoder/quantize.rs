@@ -13,6 +13,7 @@ pub struct Quantizer<'a> {
     pub costs: BlockCosts<'a>,
     /// Error that is as bad as 1/512 bit
     pub lambda: f32,
+    pub bit_depth: u8,
 }
 
 /// Rate in 1/512 bit and error, 64 times as large as the squared error of the samples
@@ -139,6 +140,15 @@ impl Quantizer<'_> {
         (level * self.quantizers[!is_first as usize]) >> self.is_largest as u32
     }
 
+    /// The largest levels whose values are allowed. A value can be larger than the coefficient, because it is rounded.
+    fn max_levels(&self) -> [i32; 2] {
+        // The specification allows more for blocks of 4x4 with 10 bits, but FFmpeg calculates them with 16 bits.
+        let bits = if self.steps.len() == 16 { 8 } else { self.bit_depth };
+        let max = (128 << bits) - 1;
+        let scaled = if self.is_largest { 2 * max + 1 } else { max };
+        self.quantizers.map(|quantizer| scaled / quantizer)
+    }
+
     /// If an error, in the units of [`Rd`], is so small that all levels are 0
     pub fn is_negligible(&self, error: u64) -> bool {
         let limit = self.quantizers[0].min(self.quantizers[1]) as u64;
@@ -159,6 +169,7 @@ impl Quantizer<'_> {
         let factors = self.quantizers.map(|quantizer| scale / quantizer as f32);
         let (all, has_levels) = round(&coefs[..steps.len()], levels, factors[1]);
         levels[0] = (coefs[0].abs() as f32 * factors[0] + ROUND) as i32;
+        let max_levels = self.max_levels();
 
         let start = to.len();
         to.push(0);
@@ -179,7 +190,7 @@ impl Quantizer<'_> {
         let mut count = 0;
         for i in 0..=last {
             let position = position(i);
-            let mut level = levels[position];
+            let mut level = levels[position].min(max_levels[(i > 0) as usize]);
             let more = if has_zero_before { 0 } else { costs.has_more[1] };
             let mut level_rate = more + self.costs.level(costs, level as u32);
             if level > 0 {
@@ -219,5 +230,37 @@ impl Quantizer<'_> {
         to.truncate(start + 1 + count);
         to[start] = count as i32;
         Rd { rate: best_rate, error: (all * error_scale + best_change).max(0.0) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::encoder::tokens::CoefCosts;
+    use crate::probs::Probs;
+    use crate::scan::{scan, TxType};
+
+    #[test]
+    fn values_have_enough_bits() {
+        for (tx, bit_depth, max) in [(0, 10, 32767), (2, 8, 32767), (2, 10, 131071), (3, 8, 32767), (3, 10, 131071)] {
+            let costs = CoefCosts::new(&Probs::default().coef, bit_depth);
+            for quantizer in 4..7000 {
+                let quantizer = Quantizer {
+                    steps: scan(tx, TxType::Dct),
+                    quantizers: [quantizer, quantizer + 1],
+                    is_largest: tx == 3,
+                    costs: costs.block(tx, false, false),
+                    lambda: 0.0,
+                    bit_depth,
+                };
+                let mut coefs = [0; 1024];
+                coefs[..2].fill(max - 40);
+                let mut levels = Vec::new();
+                quantizer.run(&coefs, 0, &mut levels, &mut Scratch::default());
+                let first = quantizer.value(levels[1], true);
+                assert!(first <= max && first > max - 7100, "{first} for {tx} {bit_depth}");
+                assert!(levels[2..].iter().all(|&level| quantizer.value(level, false) <= max));
+            }
+        }
     }
 }
