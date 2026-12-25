@@ -62,21 +62,26 @@ pub fn inter_macroblock(
     column: usize,
     row: usize,
 ) {
-    interpolation.predict(modes, reference, picture, column, row);
+    interpolation.predict(modes, reference, picture.macroblock(column, row), column, row);
     let [y, u, v] = &mut picture.planes;
     add_luma(modes, coefficients, y, column, row);
     add_chroma(coefficients, u, v, column, row);
 }
 
 fn intra_plane<const N: usize>(mode: u8, plane: &mut Pixels, above: &[u8], column: usize, row: usize) {
-    let stride = plane.width;
-    let start = row * N * stride + column * N;
+    let edges = edges::<N>(plane, above, column, row);
+    let target = plane.from(column * N, row * N);
+    intra::predict(mode, &edges, target.data, target.stride);
+}
+
+pub fn edges<const N: usize>(plane: &Pixels, above: &[u8], column: usize, row: usize) -> Edges<N> {
     let mut edges = Edges { above: [0; N], left: [LEFT; N], corner: above[column * N], has_above: row > 0, has_left: column > 0 };
     edges.above.copy_from_slice(&above[column * N + 1..][..N]);
     if column > 0 {
-        edges.left = std::array::from_fn(|y| plane.data[start + y * stride - 1]);
+        let start = row * N * plane.width + column * N;
+        edges.left = std::array::from_fn(|y| plane.data[start + y * plane.width - 1]);
     }
-    intra::predict(mode, &edges, &mut plane.data[start..], stride);
+    edges
 }
 
 fn intra_blocks(
@@ -87,35 +92,43 @@ fn intra_blocks(
     column: usize,
     row: usize,
 ) {
-    let stride = plane.width;
-    let above = &above[column * 16..][..21];
     for (i, &mode) in modes.b_modes.iter().enumerate() {
-        let (x, y) = (i % 4 * 4, i / 4 * 4);
-        let start = (row * 16 + y) * stride + column * 16 + x;
-        let mut edge = [LEFT; 13];
-        if column > 0 || x > 0 {
-            for (y, pixel) in edge[..4].iter_mut().rev().enumerate() {
-                *pixel = plane.data[start + y * stride - 1];
-            }
-        }
-        if y == 0 {
-            edge[4..].copy_from_slice(&above[x..x + 9]);
-        } else {
-            let line = start - stride;
-            if column > 0 || x > 0 {
-                edge[4] = plane.data[line - 1];
-            }
-            edge[5..9].copy_from_slice(&plane.data[line..line + 4]);
-            // The macroblock on the right is not decoded yet, therefore its blocks use the row above the macroblock
-            edge[9..].copy_from_slice(if x == 12 { &above[17..21] } else { &plane.data[line + 4..line + 8] });
-        }
-        intra::predict_block(mode, &edge, &mut plane.data[start..], stride);
-        add(coefficients, i, &mut plane.data[start..], stride);
+        let edge = block_edge(plane, above, column, row, i);
+        let target = plane.from(column * 16 + i % 4 * 4, row * 16 + i / 4 * 4);
+        intra::predict_block(mode, &edge, target.data, target.stride);
+        add(coefficients, i, target.data, target.stride);
     }
 }
 
+/// The pixels around the 4x4 block `i`, from the lower left to the upper right
 #[inline]
-fn add(coefficients: &Coefficients, index: usize, pixels: &mut [u8], stride: usize) {
+pub fn block_edge(plane: &Pixels, above: &[u8], column: usize, row: usize, i: usize) -> [u8; 13] {
+    let stride = plane.width;
+    let above = &above[column * 16..][..21];
+    let (x, y) = (i % 4 * 4, i / 4 * 4);
+    let start = (row * 16 + y) * stride + column * 16 + x;
+    let mut edge = [LEFT; 13];
+    if column > 0 || x > 0 {
+        for (y, pixel) in edge[..4].iter_mut().rev().enumerate() {
+            *pixel = plane.data[start + y * stride - 1];
+        }
+    }
+    if y == 0 {
+        edge[4..].copy_from_slice(&above[x..x + 9]);
+    } else {
+        let line = start - stride;
+        if column > 0 || x > 0 {
+            edge[4] = plane.data[line - 1];
+        }
+        edge[5..9].copy_from_slice(&plane.data[line..line + 4]);
+        // The macroblock on the right is not decoded yet, therefore its blocks use the row above the macroblock
+        edge[9..].copy_from_slice(if x == 12 { &above[17..21] } else { &plane.data[line + 4..line + 8] });
+    }
+    edge
+}
+
+#[inline]
+pub fn add(coefficients: &Coefficients, index: usize, pixels: &mut [u8], stride: usize) {
     let block = &coefficients.blocks[index];
     match coefficients.ends[index] {
         0 | 1 if block[0] == 0 => {}
@@ -124,7 +137,7 @@ fn add(coefficients: &Coefficients, index: usize, pixels: &mut [u8], stride: usi
     }
 }
 
-fn add_luma(modes: &MacroblockModes, coefficients: &mut Coefficients, plane: &mut Pixels, column: usize, row: usize) {
+pub fn add_luma(modes: &MacroblockModes, coefficients: &mut Coefficients, plane: &mut Pixels, column: usize, row: usize) {
     if modes.has_y2() && coefficients.ends[24] > 0 {
         let values = inverse_walsh(&coefficients.blocks[24]);
         for ((block, end), dc) in coefficients.blocks.iter_mut().zip(&mut coefficients.ends).zip(values) {
@@ -139,7 +152,7 @@ fn add_luma(modes: &MacroblockModes, coefficients: &mut Coefficients, plane: &mu
     }
 }
 
-fn add_chroma(coefficients: &Coefficients, u: &mut Pixels, v: &mut Pixels, column: usize, row: usize) {
+pub fn add_chroma(coefficients: &Coefficients, u: &mut Pixels, v: &mut Pixels, column: usize, row: usize) {
     let stride = u.width;
     for i in 0..4 {
         let start = (row * 8 + i / 2 * 4) * stride + column * 8 + i % 2 * 4;

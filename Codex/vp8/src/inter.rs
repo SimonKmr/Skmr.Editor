@@ -1,7 +1,7 @@
 //! Prediction from another picture, with motion vectors that can point between pixels.
 
 use crate::modes::{MacroblockModes, Motion, Mv};
-use crate::picture::{Picture, Pixels};
+use crate::picture::{Picture, Pixels, PixelsMut};
 
 /// The filters by eighths of a pixel. The second and the fifth value are subtracted.
 const SIX_TAP: [[u16; 6]; 8] = [
@@ -16,7 +16,7 @@ const SIX_TAP: [[u16; 6]; 8] = [
 ];
 
 /// Rows of the largest block with the ones the filter needs around it
-const ROWS: usize = 16 + 5;
+pub const ROWS: usize = 16 + 5;
 
 /// How the profile of the stream interpolates.
 #[derive(Clone, Copy)]
@@ -31,10 +31,10 @@ impl Interpolation {
         Interpolation { is_bilinear: version > 0, has_full_chroma: version == 3 }
     }
 
-    /// Predicts the macroblock at `column` and `row`.
-    pub fn predict(self, modes: &MacroblockModes, reference: &Picture, target: &mut Picture, column: usize, row: usize) {
+    /// Predicts the macroblock at `column` and `row`, `target` starts with its first pixels.
+    pub fn predict(self, modes: &MacroblockModes, reference: &Picture, target: [PixelsMut; 3], column: usize, row: usize) {
         let [y, u, v] = &reference.planes;
-        let [to_y, to_u, to_v] = &mut target.planes;
+        let [mut to_y, mut to_u, mut to_v] = target;
         let (px, py) = (column * 16, row * 16);
         // Two times the vector are eighths of pixels
         let double = |mv: Mv| Mv { y: mv.y * 2, x: mv.x * 2 };
@@ -50,11 +50,11 @@ impl Interpolation {
         if modes.has_large_parts {
             for i in 0..4 {
                 let (bx, by) = (i % 2, i / 2);
-                self.block::<8>(y, to_y, px + bx * 8, py + by * 8, double(modes.mvs[by * 8 + bx * 2]));
+                self.block::<8>(y, to_y.at(bx * 8, by * 8), px + bx * 8, py + by * 8, double(modes.mvs[by * 8 + bx * 2]));
             }
         } else {
             for (i, &mv) in modes.mvs.iter().enumerate() {
-                self.block::<4>(y, to_y, px + i % 4 * 4, py + i / 4 * 4, double(mv));
+                self.block::<4>(y, to_y.at(i % 4 * 4, i / 4 * 4), px + i % 4 * 4, py + i / 4 * 4, double(mv));
             }
         }
         for i in 0..4 {
@@ -67,28 +67,20 @@ impl Interpolation {
                 y: average(blocks.iter().map(|mv| mv.y).sum()),
                 x: average(blocks.iter().map(|mv| mv.x).sum()),
             });
-            self.block::<4>(u, to_u, px / 2 + bx * 4, py / 2 + by * 4, mv);
-            self.block::<4>(v, to_v, px / 2 + bx * 4, py / 2 + by * 4, mv);
+            self.block::<4>(u, to_u.at(bx * 4, by * 4), px / 2 + bx * 4, py / 2 + by * 4, mv);
+            self.block::<4>(v, to_v.at(bx * 4, by * 4), px / 2 + bx * 4, py / 2 + by * 4, mv);
         }
     }
 
-    /// One square of N pixels, `mv` is in eighths of a pixel.
-    fn block<const N: usize>(self, source: &Pixels, target: &mut Pixels, x: usize, y: usize, mv: Mv) {
+    /// One square of N pixels, whose position in the source is `x` and `y` moved by `mv` in eighths of a pixel.
+    pub fn block<const N: usize>(self, source: &Pixels, target: PixelsMut, x: usize, y: usize, mv: Mv) {
         let (fx, fy) = ((mv.x & 7) as usize, (mv.y & 7) as usize);
         let (left, top) = (x as i32 + (mv.x >> 3), y as i32 + (mv.y >> 3));
-        let stride = target.width;
-        let target = &mut target.data[y * stride + x..];
+        let PixelsMut { data: target, stride } = target;
 
         // Everything around the block is fetched for all vectors, that is only more than necessary at the borders
-        let size = N as i32 + 5;
-        let is_inside = left >= 2 && top >= 2 && left - 2 + size <= source.width as i32 && top - 2 + size <= source.height as i32;
-        let copy;
-        let (around, around_stride) = if is_inside {
-            (&source.data[(top as usize - 2) * source.width + left as usize - 2..], source.width)
-        } else {
-            copy = copy_with_border(source, left - 2, top - 2, N + 5);
-            (&copy[..], ROWS)
-        };
+        let mut copy = [0; ROWS * ROWS];
+        let (around, around_stride) = area(source, left - 2, top - 2, N + 5, &mut copy);
 
         if fx == 0 && fy == 0 {
             for (row, from) in target.chunks_mut(stride).zip(around[2 * around_stride..].chunks(around_stride)).take(N) {
@@ -142,10 +134,21 @@ fn first_chunk<const N: usize>(slice: &[u8]) -> &[u8; N] {
     slice.first_chunk().expect("rows contain the block and 5 more pixels")
 }
 
+/// The pixels from a position on and their stride. If a part is outside of the picture, they are put together in `copy`.
+#[inline(always)]
+pub fn area<'a>(source: &'a Pixels, left: i32, top: i32, size: usize, copy: &'a mut [u8; ROWS * ROWS]) -> (&'a [u8], usize) {
+    let end = |start: i32| start + size as i32;
+    if left >= 0 && top >= 0 && end(left) <= source.width as i32 && end(top) <= source.height as i32 {
+        (&source.data[top as usize * source.width + left as usize..], source.width)
+    } else {
+        copy_with_border(source, left, top, size, copy);
+        (&copy[..], ROWS)
+    }
+}
+
 /// Pixels outside of the picture are the same as the nearest one inside.
 #[cold]
-fn copy_with_border(source: &Pixels, left: i32, top: i32, size: usize) -> [u8; ROWS * ROWS] {
-    let mut copy = [0; ROWS * ROWS];
+fn copy_with_border(source: &Pixels, left: i32, top: i32, size: usize, copy: &mut [u8; ROWS * ROWS]) {
     let inside = |value: i32, size: usize| value.clamp(0, size as i32 - 1) as usize;
     for (y, row) in copy.chunks_exact_mut(ROWS).take(size).enumerate() {
         let start = inside(top + y as i32, source.height) * source.width;
@@ -154,5 +157,4 @@ fn copy_with_border(source: &Pixels, left: i32, top: i32, size: usize) -> [u8; R
             *pixel = from[inside(left + x as i32, source.width)];
         }
     }
-    copy
 }

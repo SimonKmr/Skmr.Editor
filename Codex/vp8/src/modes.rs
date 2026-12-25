@@ -12,9 +12,9 @@ pub struct Mv {
 }
 
 impl Mv {
-    const ZERO: Mv = Mv { y: 0, x: 0 };
+    pub const ZERO: Mv = Mv { y: 0, x: 0 };
 
-    fn plus(self, other: Mv) -> Mv {
+    pub fn plus(self, other: Mv) -> Mv {
         Mv { y: self.y + other.y, x: self.x + other.x }
     }
 }
@@ -65,10 +65,8 @@ struct Neighbor {
 
 const OUTSIDE: Neighbor = Neighbor { reference: 0, is_split: false, mv: Mv::ZERO, mvs: [Mv::ZERO; 4], b_modes: [B_DC; 4] };
 
-pub struct ModeReader<'a> {
-    header: &'a FrameHeader,
-    state: &'a Persistent,
-    is_keyframe: bool,
+/// The macroblocks around the current one, from which its modes and vectors are predicted
+pub struct Surroundings {
     columns: usize,
     rows: usize,
     above: Vec<Neighbor>,
@@ -76,15 +74,126 @@ pub struct ModeReader<'a> {
     above_left: Neighbor,
 }
 
-impl<'a> ModeReader<'a> {
-    pub fn new(header: &'a FrameHeader, state: &'a Persistent, is_keyframe: bool, columns: usize, rows: usize) -> Self {
-        let above = vec![OUTSIDE; columns];
-        ModeReader { header, state, is_keyframe, columns, rows, above, left: OUTSIDE, above_left: OUTSIDE }
+/// Vectors that are predicted for a macroblock.
+pub struct Candidates {
+    /// What new vectors are relative to
+    pub best: Mv,
+    pub nearest: Mv,
+    pub near: Mv,
+    /// For the branches of the tree: not zero, not nearest, not near, split
+    pub probs: [u8; 4],
+}
+
+impl Surroundings {
+    pub fn new(columns: usize, rows: usize) -> Self {
+        Surroundings { columns, rows, above: vec![OUTSIDE; columns], left: OUTSIDE, above_left: OUTSIDE }
     }
 
     pub fn start_row(&mut self) {
         self.left = OUTSIDE;
         self.above_left = OUTSIDE;
+    }
+
+    pub fn remember(&mut self, column: usize, modes: &MacroblockModes) {
+        let side = |blocks: [usize; 4]| Neighbor {
+            reference: modes.reference,
+            is_split: modes.motion == Motion::Split,
+            mv: modes.mvs[15],
+            mvs: blocks.map(|i| modes.mvs[i]),
+            b_modes: blocks.map(|i| modes.b_modes[i]),
+        };
+        self.left = side([3, 7, 11, 15]);
+        self.above_left = std::mem::replace(&mut self.above[column], side([12, 13, 14, 15]));
+    }
+
+    /// Modes of the 4x4 blocks above and on the left of block `i`
+    pub fn b_modes(&self, column: usize, modes: &MacroblockModes, i: usize) -> (u8, u8) {
+        let above = if i < 4 { self.above[column].b_modes[i] } else { modes.b_modes[i - 4] };
+        let left = if i % 4 == 0 { self.left.b_modes[i / 4] } else { modes.b_modes[i - 1] };
+        (above, left)
+    }
+
+    /// Vectors on the left and above of block `i`, and the probabilities that follow from them
+    pub fn part_mvs(&self, column: usize, mvs: &[Mv; 16], i: usize) -> (Mv, Mv, &'static [u8; 3]) {
+        let left = if i % 4 == 0 { self.left.mvs[i / 4] } else { mvs[i - 1] };
+        let above = if i < 4 { self.above[column].mvs[i] } else { mvs[i - 4] };
+        let probs = &PART_MOTION_PROBS[match () {
+            _ if left == above => 3 + (above == Mv::ZERO) as usize,
+            _ if above == Mv::ZERO => 2,
+            _ if left == Mv::ZERO => 1,
+            _ => 0,
+        }];
+        (left, above, probs)
+    }
+
+    /// `bias` tells which reference frames have vectors to the other direction.
+    pub fn candidates(&self, column: usize, row: usize, reference: u8, bias: &[bool; 4]) -> Candidates {
+        let above = &self.above[column];
+        // Different vectors around the macroblock after a zero, and how much weight they have
+        let mut near = [Mv::ZERO; 4];
+        let mut weights = [0usize; 4];
+        let mut last = 0;
+        for (neighbor, weight) in [(above, 2), (&self.left, 2), (&self.above_left, 1)] {
+            if neighbor.reference == 0 {
+                continue;
+            }
+            if neighbor.mv == Mv::ZERO {
+                weights[0] += weight;
+                continue;
+            }
+            let mut mv = neighbor.mv;
+            if bias[neighbor.reference as usize] != bias[reference as usize] {
+                mv = Mv { y: -mv.y, x: -mv.x };
+            }
+            if last == 0 || mv != near[last] {
+                last += 1;
+                near[last] = mv;
+            }
+            weights[last] += weight;
+        }
+        if weights[3] > 0 && near[3] == near[1] {
+            weights[1] += 1;
+        }
+        weights[3] = (above.is_split as usize + self.left.is_split as usize) * 2 + self.above_left.is_split as usize;
+        if weights[2] > weights[1] {
+            weights.swap(1, 2);
+            near.swap(1, 2);
+        }
+        if weights[1] >= weights[0] {
+            near[0] = near[1];
+        }
+
+        Candidates {
+            best: self.clamp(near[0], column, row),
+            nearest: self.clamp(near[1], column, row),
+            near: self.clamp(near[2], column, row),
+            probs: std::array::from_fn(|i| MOTION_MODE_PROBS[weights[i]][i]),
+        }
+    }
+
+    /// At most one macroblock outside of the picture
+    pub fn clamp(&self, mv: Mv, column: usize, row: usize) -> Mv {
+        let limit = |value: i32, position: usize, count: usize| {
+            value.clamp(-(position as i32 * 64) - 64, (count - 1 - position) as i32 * 64 + 64)
+        };
+        Mv { y: limit(mv.y, row, self.rows), x: limit(mv.x, column, self.columns) }
+    }
+}
+
+pub struct ModeReader<'a> {
+    header: &'a FrameHeader,
+    state: &'a Persistent,
+    is_keyframe: bool,
+    surroundings: Surroundings,
+}
+
+impl<'a> ModeReader<'a> {
+    pub fn new(header: &'a FrameHeader, state: &'a Persistent, is_keyframe: bool, columns: usize, rows: usize) -> Self {
+        ModeReader { header, state, is_keyframe, surroundings: Surroundings::new(columns, rows) }
+    }
+
+    pub fn start_row(&mut self) {
+        self.surroundings.start_row();
     }
 
     /// `segment` is the one of the previous frame.
@@ -121,28 +230,15 @@ impl<'a> ModeReader<'a> {
             }
             modes.uv_mode = reader.tree(&UV_MODE_TREE, &self.state.probs.uv_mode);
         }
-        self.remember(column, &modes);
+        self.surroundings.remember(column, &modes);
         modes
-    }
-
-    fn remember(&mut self, column: usize, modes: &MacroblockModes) {
-        let side = |blocks: [usize; 4]| Neighbor {
-            reference: modes.reference,
-            is_split: modes.motion == Motion::Split,
-            mv: modes.mvs[15],
-            mvs: blocks.map(|i| modes.mvs[i]),
-            b_modes: blocks.map(|i| modes.b_modes[i]),
-        };
-        self.left = side([3, 7, 11, 15]);
-        self.above_left = std::mem::replace(&mut self.above[column], side([12, 13, 14, 15]));
     }
 
     fn read_key_modes(&self, reader: &mut BoolReader, column: usize, modes: &mut MacroblockModes) {
         modes.y_mode = reader.tree(&KEY_Y_MODE_TREE, &KEY_Y_MODE_PROBS);
         if modes.y_mode == BLOCKS {
             for i in 0..16 {
-                let above = if i < 4 { self.above[column].b_modes[i] } else { modes.b_modes[i - 4] };
-                let left = if i % 4 == 0 { self.left.b_modes[i / 4] } else { modes.b_modes[i - 1] };
+                let (above, left) = self.surroundings.b_modes(column, modes, i);
                 modes.b_modes[i] = reader.tree(&B_MODE_TREE, &KEY_B_MODE_PROBS[above as usize][left as usize]);
             }
         } else {
@@ -153,57 +249,21 @@ impl<'a> ModeReader<'a> {
     }
 
     fn read_motion(&self, reader: &mut BoolReader, column: usize, row: usize, modes: &mut MacroblockModes) {
-        let above = &self.above[column];
-        // Different vectors around the macroblock after a zero, and how much weight they have
-        let mut near = [Mv::ZERO; 4];
-        let mut weights = [0usize; 4];
-        let mut last = 0;
-        for (neighbor, weight) in [(above, 2), (&self.left, 2), (&self.above_left, 1)] {
-            if neighbor.reference == 0 {
-                continue;
-            }
-            if neighbor.mv == Mv::ZERO {
-                weights[0] += weight;
-                continue;
-            }
-            let mut mv = neighbor.mv;
-            let bias = &self.state.sign_bias;
-            if bias[neighbor.reference as usize] != bias[modes.reference as usize] {
-                mv = Mv { y: -mv.y, x: -mv.x };
-            }
-            if last == 0 || mv != near[last] {
-                last += 1;
-                near[last] = mv;
-            }
-            weights[last] += weight;
-        }
-        if weights[3] > 0 && near[3] == near[1] {
-            weights[1] += 1;
-        }
-        weights[3] = (above.is_split as usize + self.left.is_split as usize) * 2 + self.above_left.is_split as usize;
-        if weights[2] > weights[1] {
-            weights.swap(1, 2);
-            near.swap(1, 2);
-        }
-        if weights[1] >= weights[0] {
-            near[0] = near[1];
-        }
-
-        let best = self.clamp(near[0], column, row);
-        let probs: [u8; 4] = std::array::from_fn(|i| MOTION_MODE_PROBS[weights[i]][i]);
+        let near = self.surroundings.candidates(column, row, modes.reference, &self.state.sign_bias);
+        let probs = near.probs;
         modes.motion = Motion::Whole;
         let mv = if !reader.read(probs[0]) {
             modes.motion = Motion::Zero;
             Mv::ZERO
         } else if !reader.read(probs[1]) {
-            self.clamp(near[1], column, row)
+            near.nearest
         } else if !reader.read(probs[2]) {
-            self.clamp(near[2], column, row)
+            near.near
         } else if !reader.read(probs[3]) {
-            best.plus(self.read_mv(reader))
+            near.best.plus(self.read_mv(reader))
         } else {
             modes.motion = Motion::Split;
-            return self.read_split(reader, column, best, modes);
+            return self.read_split(reader, column, near.best, modes);
         };
         modes.mvs = [mv; 16];
     }
@@ -214,14 +274,7 @@ impl<'a> ModeReader<'a> {
         let parts = &SPLITS[kind];
         for part in 0..=parts[15] {
             let first = parts.iter().position(|&p| p == part).unwrap_or(0);
-            let left = if first % 4 == 0 { self.left.mvs[first / 4] } else { modes.mvs[first - 1] };
-            let above = if first < 4 { self.above[column].mvs[first] } else { modes.mvs[first - 4] };
-            let probs = &PART_MOTION_PROBS[match () {
-                _ if left == above => 3 + (above == Mv::ZERO) as usize,
-                _ if above == Mv::ZERO => 2,
-                _ if left == Mv::ZERO => 1,
-                _ => 0,
-            }];
+            let (left, above, probs) = self.surroundings.part_mvs(column, &modes.mvs, first);
             let mv = if !reader.read(probs[0]) {
                 left
             } else if !reader.read(probs[1]) {
@@ -235,14 +288,6 @@ impl<'a> ModeReader<'a> {
                 *target = mv;
             }
         }
-    }
-
-    /// At most one macroblock outside of the picture
-    fn clamp(&self, mv: Mv, column: usize, row: usize) -> Mv {
-        let limit = |value: i32, position: usize, count: usize| {
-            value.clamp(-(position as i32 * 64) - 64, (count - 1 - position) as i32 * 64 + 64)
-        };
-        Mv { y: limit(mv.y, row, self.rows), x: limit(mv.x, column, self.columns) }
     }
 
     fn read_mv(&self, reader: &mut BoolReader) -> Mv {
