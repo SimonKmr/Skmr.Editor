@@ -43,6 +43,7 @@ scene fight = attention * moving {
 | Data of the analyzer | Meaning |
 |---|---|
 | `Track::Motion` | Difference to the previous picture in percent. Every `IMeasurement` is a track |
+| `Track::Loudness` | How loud the sound is in decibels, from 0 for silence to 60 for the maximum. Every `ISoundMeasurement` is a track |
 | `count(Feature::Healthbar)` | How many of them are visible. Every `IVision` states which features it finds |
 
 Names with `::` come from the program, all others from the file, so they never collide.

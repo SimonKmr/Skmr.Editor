@@ -149,11 +149,12 @@ namespace Skmr.Editor.App.Views.Director
                 if (Kind == FileKind.Audio) return new(file.Waveform is { } waveform ? new WaveformImage(waveform) : null, State: length, ToolTip: Path);
                 if (Kind == FileKind.Picture || Vm.Videos.Find(Path) is not { } video) return new(file.Picture, State: length, ToolTip: Path);
 
-                var isAnalyzed = video.Analysis is not null;
+                var isOutdated = Vm.Director.Rules.IsOutdated(video);
+                var isAnalyzed = video.Analysis is not null && !isOutdated;
                 var state = video.State != AnalysisState.None ? VideoTexts.GetState(video) : video.AnalysisError ?? $"{length}, {GetRulesState(video)}";
                 return new(file.Picture, State: state, Progress: video.State == AnalysisState.Running ? video.Progress : null, HasProblem: video.AnalysisError is not null, ToolTip: Path,
                     Command: isAnalyzed || video.Info is null ? null
-                        : video.State == AnalysisState.None ? new("Analyze", "Measures the video, so that the rules can choose its best parts", () => Vm.Videos.Analyze(video))
+                        : video.State == AnalysisState.None ? new("Analyze", isOutdated ? "Measures the loudness, which the rules use" : "Measures the video, so that the rules can choose its best parts", () => Vm.Director.Rules.Analyze(video))
                         : new("Cancel", null, () => Vm.Videos.Cancel(video)));
             }
 

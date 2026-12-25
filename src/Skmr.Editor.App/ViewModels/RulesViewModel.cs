@@ -1,4 +1,5 @@
-﻿using Skmr.Editor.Analyzer.Video;
+﻿using Skmr.Editor.Analyzer.Audio;
+using Skmr.Editor.Analyzer.Video;
 using Skmr.Editor.App.Directing;
 using Skmr.Editor.App.Models;
 using Skmr.Editor.Data.Analysis;
@@ -19,7 +20,8 @@ namespace Skmr.Editor.App.ViewModels
         public const string Extension = "rules";
 
         // Every analysis contains it, therefore the rules are also right before the first one
-        private static readonly DataInfo motion = new(Motion.MeasurementName, DataKind.Measurement);
+        private static readonly DataInfo loudness = new(Loudness.MeasurementName, DataKind.Measurement);
+        private static readonly DataInfo[] measurements = [new(Motion.MeasurementName, DataKind.Measurement), loudness];
 
         private readonly DocumentViewModel document;
         private readonly VideosViewModel videos;
@@ -40,7 +42,7 @@ namespace Skmr.Editor.App.ViewModels
         public RuleFile? Valid { get; private set; }
 
         /// <summary>What can be used in the rules</summary>
-        public IReadOnlyList<DataInfo> Data { get; private set; } = [motion];
+        public IReadOnlyList<DataInfo> Data { get; private set; } = measurements;
 
         /// <summary>Name of a preset or path of a file</summary>
         public string Source => Plan.Rules.Source;
@@ -95,7 +97,7 @@ namespace Skmr.Editor.App.ViewModels
             foreach (var video in videos.Videos) analyses[video] = video.Analysis;
             foreach (var video in results.Keys.Where(x => !analyses.ContainsKey(x)).ToArray()) results.Remove(video);
 
-            DataInfo[] data = [.. videos.Videos.SelectMany(x => x.Analysis?.Data ?? []).Prepend(motion).Distinct()];
+            DataInfo[] data = [.. measurements.Union(videos.Videos.SelectMany(x => x.Analysis?.Data ?? []))];
             if (!data.SequenceEqual(Data))
             {
                 Data = data;
@@ -104,6 +106,20 @@ namespace Skmr.Editor.App.ViewModels
             }
             Changed?.Invoke();
             ResultsChanged?.Invoke();
+        }
+
+        /// <summary>The rules use the loudness, but it was not measured yet when the video was analyzed</summary>
+        public bool IsOutdated(VideoViewModel video) => video.Analysis is { } analysis && !analysis.Data.Contains(loudness)
+            && File.Text.Split('\n').Any(x => x.Split("//")[0].Contains(RuleInsert.GetText(loudness), StringComparison.Ordinal));
+
+        public bool CanAnalyze(VideoViewModel video) => video.State == AnalysisState.None && video.Info is not null && (video.Analysis is null || IsOutdated(video));
+
+        /// <summary>Only measures what the rules can not find in the analysis, and never replaces a complete one.</summary>
+        public void Analyze(VideoViewModel video)
+        {
+            if (!CanAnalyze(video)) return;
+            if (IsOutdated(video)) videos.AnalyzeSound(video);
+            else videos.Analyze(video);
         }
 
         private void Parse()

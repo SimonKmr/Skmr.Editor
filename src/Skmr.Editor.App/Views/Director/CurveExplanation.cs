@@ -1,4 +1,5 @@
-﻿using Skmr.Editor.App.Directing;
+﻿using Skmr.Editor.Analyzer.Audio;
+using Skmr.Editor.App.Directing;
 using Skmr.Editor.App.ViewModels;
 using Skmr.Editor.App.Views.Files;
 using Skmr.Editor.Data.Analysis;
@@ -76,6 +77,8 @@ namespace Skmr.Editor.App.Views.Director
         {
             if (step.Data is not { } data) return "";
             if (data.Kind == DataKind.Feature) return step.Value > 0 ? "found in this picture" : "not found in this picture";
+            if (!Analysis.Data.Contains(data)) return "not measured yet, the video has to be analyzed again";
+            if (data.Name == Loudness.MeasurementName) return step.Value is null ? "the sound could not be measured" : $"measured, 0 is silence and {Loudness.Maximum} the maximum";
             if (data.Name != Skmr.Editor.Analyzer.Video.Motion.MeasurementName) return "measured";
             if (step.Value is null) return Picture == 0 ? "the first picture can not be compared with another one" : "not measured";
             return $"measured, the picture changed by {step.Calculation} %{(Picture > 0 ? $" since {GetTime(Picture - 1)}" : "")}";

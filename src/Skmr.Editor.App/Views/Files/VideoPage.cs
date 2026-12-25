@@ -39,7 +39,7 @@ namespace Skmr.Editor.App.Views.Files
             game.VerticalAlignment = VerticalAlignment.Center;
             game.SelectionChanged += (_, _) => vm.Game = VideosViewModel.Games[game.SelectedIndex];
             var gameName = new TextBlock { Text = "Search features of", FontSize = 11, Foreground = Palette.DimText, VerticalAlignment = VerticalAlignment.Center };
-            ToolTip.SetTip(gameName, "Used by the next analysis. Motion is always measured.");
+            ToolTip.SetTip(gameName, "Used by the next analysis. Motion and loudness are always measured.");
             var state = new TextBlock { FontSize = 11, Foreground = Palette.DimText, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
             var analyze = Palette.CreateButton("", null, () =>
             {
