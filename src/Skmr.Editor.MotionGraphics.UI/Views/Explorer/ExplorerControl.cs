@@ -24,11 +24,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Explorer
 
         private readonly MainViewModel vm;
         private readonly ClipTimelineControl timeline;
-        private readonly TextBox search = new() { Watermark = "Search", FontSize = 11, MinHeight = 0, Height = 24, Padding = new(6, 2), VerticalContentAlignment = VerticalAlignment.Center };
+        private readonly SearchBar<ExplorerKind> search;
         private readonly StackPanel sections = new() { Margin = new(8, 0, 0, 12) };
         private readonly HashSet<ExplorerKind> closed = [];
         private readonly List<ExplorerTile> tiles = [];
-        private ExplorerKind? filter;
         private ExplorerItem? selected;
 
         public ExplorerControl(MainViewModel vm, ClipTimelineControl timeline)
@@ -36,29 +35,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Explorer
             this.vm = vm;
             this.timeline = timeline;
 
-            var filters = new WrapPanel();
-            var updates = new List<Action>();
-            void AddFilter(string text, ExplorerKind? kind)
-            {
-                var button = Palette.CreateButton(text, null, () =>
-                {
-                    filter = kind;
-                    foreach (var update in updates) update();
-                    Rebuild();
-                });
-                button.FontSize = 11;
-                button.Margin = new(0, 0, 4, 4);
-                filters.Children.Add(button);
-                updates.Add(() =>
-                {
-                    button.Background = filter == kind ? Palette.Accent : Palette.Item;
-                    button.Foreground = filter == kind ? Palette.Track : Palette.Text;
-                });
-            }
-            AddFilter("All", null);
-            foreach (var (kind, name) in kinds.OrderBy(x => x.Kind == ExplorerKind.MotionGraphics)) AddFilter(name, kind);
-            foreach (var update in updates) update();
-            search.TextChanged += (_, _) => Rebuild();
+            search = new([.. kinds.OrderBy(x => x.Kind == ExplorerKind.MotionGraphics)]);
+            search.Changed += Rebuild;
 
             var title = Palette.CreateTitle("Explorer");
             title.Margin = new(0, 10, 0, 6);
@@ -69,7 +47,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Explorer
                 RowDefinitions = new RowDefinitions("Auto,*"),
                 Children =
                 {
-                    new StackPanel { Spacing = 6, Margin = new(8, 0, 8, 4), Children = { title, search, filters } }.Row(0),
+                    new StackPanel { Spacing = 6, Margin = new(8, 0, 8, 4), Children = { title, search } }.Row(0),
                     new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = sections }.Row(1),
                 },
             };
@@ -86,17 +64,16 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Explorer
         {
             sections.Children.Clear();
             tiles.Clear();
-            var text = (search.Text ?? "").Trim();
-            foreach (var (kind, name) in kinds.Where(x => filter is null || x.Kind == filter))
+            foreach (var (kind, name) in kinds)
             {
-                var items = vm.Explorer.Items.Where(x => x.Kind == kind && x.Name.Contains(text, StringComparison.CurrentCultureIgnoreCase)).ToArray();
+                var items = vm.Explorer.Items.Where(x => x.Kind == kind && search.Matches(kind, x.Name)).ToArray();
                 if (items.Length > 0) sections.Children.Add(CreateSection(kind, name, items));
             }
-            if (sections.Children.Count == 0 || text == "" && filter is null && vm.Explorer.Items.All(x => x.Kind == ExplorerKind.MotionGraphics))
+            if (sections.Children.Count == 0 || !search.IsFiltering && vm.Explorer.Items.All(x => x.Kind == ExplorerKind.MotionGraphics))
             {
                 sections.Children.Add(new TextBlock
                 {
-                    Text = text != "" ? "Nothing was found" : "Videos, sounds and pictures appear here after they were added in Files.",
+                    Text = search.Text != "" ? "Nothing was found" : "Videos, sounds and pictures appear here after they were added in Files.",
                     FontSize = 12,
                     Foreground = Palette.DimText,
                     TextWrapping = TextWrapping.Wrap,
