@@ -54,10 +54,11 @@ impl Picture {
     pub fn from_frame(frame: &Frame, format: Format) -> Result<Self> {
         let mut picture = Picture::new(None, format, frame.width, frame.height)?;
         for (i, to) in picture.planes.iter_mut().enumerate() {
-            let Some(from) = frame.planes.get(i).filter(|_| frame.chroma != Chroma::Monochrome || i == 0) else {
+            if frame.chroma == Chroma::Monochrome && i > 0 {
                 to.data.fill(1 << (format.bit_depth - 1));
                 continue;
-            };
+            }
+            let from = frame.planes.get(i).ok_or(Error::Invalid("number of planes"))?;
             if (from.width, from.height) != (to.width, to.height) || from.data.len() != to.width * to.height {
                 return Err(Error::Invalid("size of a plane"));
             }

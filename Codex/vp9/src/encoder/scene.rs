@@ -7,6 +7,8 @@ pub struct Thumbnail {
     data: Vec<i32>,
     width: usize,
     height: usize,
+    /// Average difference of neighboring samples
+    detail: f32,
 }
 
 /// Size of the compared blocks, and how far they are moved
@@ -16,11 +18,11 @@ const RANGE: isize = 3;
 /// Average difference of the samples in units of 1/16, for 8 bits
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Difficulty {
-    /// Inside of the frame
-    pub intra: f32,
-    /// To the previous frame, never larger than `intra`
+    /// To the previous frame, never larger than the one inside of the frame
     pub inter: f32,
     pub is_new_scene: bool,
+    /// Between neighboring samples
+    pub detail: f32,
 }
 
 impl Thumbnail {
@@ -37,7 +39,20 @@ impl Thumbnail {
             }
             to.iter_mut().for_each(|sum| *sum >>= shift);
         }
-        Thumbnail { data, width, height }
+        let mut detail = 0;
+        let mut rows = plane.data.chunks_exact(plane.stride).take(plane.height);
+        let mut above = rows.next().unwrap_or(&[]);
+        for row in rows {
+            let mut sum = 0;
+            for x in 1..plane.width {
+                sum += (row[x].abs_diff(above[x]) + row[x].abs_diff(row[x - 1])) as u32;
+            }
+            detail += sum as u64;
+            above = row;
+        }
+        let scale = 8.0 / (1 << (picture.format.bit_depth - 8)) as f32;
+        let detail = detail as f32 * scale / (plane.width * plane.height) as f32;
+        Thumbnail { data, width, height, detail }
     }
 
     pub fn compare(&self, previous: Option<&Thumbnail>) -> Difficulty {
@@ -72,6 +87,6 @@ impl Thumbnail {
         let (intra, inter) = (average(intra_sum), average(inter_sum));
         // In a new scene nearly no block is similar to one before.
         let is_new_scene = previous.is_none() || (inter > 0.7 * intra && inter > 24.0);
-        Difficulty { intra, inter, is_new_scene }
+        Difficulty { inter, is_new_scene, detail: self.detail }
     }
 }

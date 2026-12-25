@@ -72,6 +72,8 @@ pub struct Found {
     /// Sum of absolute differences with the size of the vector, only for comparisons with other results
     pub cost: f32,
     has_fraction: bool,
+    /// Where the best fraction probably is
+    guess: Mv,
 }
 
 impl Search<'_, '_> {
@@ -133,15 +135,18 @@ impl Search<'_, '_> {
         // A good start needs only a small search.
         let is_good = found.cost < (width * height) as f32 * shared.good_sad;
         let mut step = if is_good { max_step.min(2) } else { max_step };
+        let mut sides = [f32::INFINITY; 8];
         while step > 0 {
             for _ in 0..8 {
                 let (row, col) = (found.row, found.col);
-                for (dy, dx) in &AROUND[..if step > 1 { 8 } else { 4 }] {
+                sides = [f32::INFINITY; 8];
+                for (side, (dy, dx)) in sides.iter_mut().zip(&AROUND[..if step > 1 { 8 } else { 4 }]) {
                     let (row, col) = (row + dy * step, col + dx * step);
                     if row < range.rows.0 || row > range.rows.1 || col < range.cols.0 || col > range.cols.1 {
                         continue;
                     }
                     let cost = cost_at(row, col);
+                    *side = cost;
                     if cost < found.cost {
                         found = Center { row, col, cost };
                     }
@@ -159,7 +164,13 @@ impl Search<'_, '_> {
             && is_near(found_start.row, whole.row)
             && is_near(found_start.col, whole.col)
             && (self.is_precise(best) || (found_start.row | found_start.col) & 1 == 0);
-        Some(Found { mv: if has_fraction { found_start } else { whole }, cost: found.cost, has_fraction })
+        // As if the cost would rise by the same amount in both directions
+        let fraction = |before: f32, after: f32| {
+            let offset = (before - after) / (before.max(after) - found.cost).max(1.0) * 2.0;
+            if offset.is_finite() { offset.clamp(-2.0, 2.0).round() as i16 * 2 } else { 0 }
+        };
+        let guess = Mv { row: whole.row + fraction(sides[0], sides[3]), col: whole.col + fraction(sides[1], sides[2]) };
+        Some(Found { mv: if has_fraction { found_start } else { whole }, cost: found.cost, has_fraction, guess })
     }
 
     fn is_precise(&self, best: Mv) -> bool {
@@ -168,13 +179,20 @@ impl Search<'_, '_> {
 
     /// Finds the fraction of a vector. Returns the vector and the cost after a transform, without the size of the mode.
     pub fn refine_motion(&mut self, at: Position, reference: i8, best: Mv, found: Found) -> (Mv, f32) {
+        let uses_guess = !self.shared.effort.is_thorough;
         let mut block = ModeInfo { references: [reference, 0], size: at.size as u8, ..Default::default() };
         let is_precise = self.is_precise(best);
         let mut center = found.mv;
         let mut cost = self.motion_cost(at, &mut block, center, best, is_precise);
         let last_step = if is_precise { 1 } else { 2 };
         // A vector with a fraction comes from a similar block and is nearly correct.
-        let mut step = if found.has_fraction { 2 } else { 4 };
+        let mut step = if found.has_fraction || uses_guess { 2 } else { 4 };
+        if !found.has_fraction && uses_guess && found.guess != center {
+            let guess = self.motion_cost(at, &mut block, found.guess, best, is_precise);
+            if guess < cost {
+                (cost, center) = (guess, found.guess);
+            }
+        }
         while step >= last_step {
             let before = center;
             let mut costs = [cost; 4];

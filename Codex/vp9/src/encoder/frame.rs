@@ -40,6 +40,17 @@ pub struct Plan {
     pub context: usize,
 }
 
+/// A frame that has no influence on the next ones until [`Stream::accept`]
+pub struct Coded {
+    pub data: Vec<u8>,
+    header: Header,
+    picture: Picture,
+    blocks: Vec<ModeInfo>,
+    probs: Probs,
+    /// Index and new value of [`Stream::filter_offsets`]
+    filter_offset: (usize, i32),
+}
+
 /// State between frames, like in the decoder
 pub struct Stream {
     pub format: Format,
@@ -56,6 +67,9 @@ pub struct Stream {
     /// Strength of the loop filter compared to a guess, by kind of frame
     filter_offsets: [i32; 4],
     pool: Pool,
+    /// All pictures in the order of coding
+    #[cfg(test)]
+    pub coded: Vec<Arc<Picture>>,
 }
 
 impl Stream {
@@ -73,10 +87,12 @@ impl Stream {
             is_previous_key: false,
             filter_offsets: [0; 4],
             pool: Pool::default(),
+            #[cfg(test)]
+            coded: Vec::new(),
         }
     }
 
-    pub fn encode(&mut self, source: &Picture, plan: &Plan) -> Result<Vec<u8>> {
+    pub fn encode(&mut self, source: &Picture, plan: &Plan) -> Result<Coded> {
         let (cols, rows) = (self.width.div_ceil(8), self.height.div_ceil(8));
         let mut h = self.header(plan);
         if h.is_key {
@@ -172,9 +188,9 @@ impl Stream {
                 loopfilter::filter(picture, &blocks, &frame, &deltas, self.threads);
             }
         };
-        let offset = &mut self.filter_offsets[kind];
+        let mut offset = self.filter_offsets[kind];
         let level =
-            choose_filter_level(&mut picture, source, quantizer, offset, self.effort.filter_tries, self.threads, filter);
+            choose_filter_level(&mut picture, source, quantizer, &mut offset, self.effort.filter_tries, self.threads, filter);
 
         let tx_mode = frame.tx_mode;
         h.filter_level = level;
@@ -195,20 +211,28 @@ impl Stream {
         if !h.is_intra {
             adapt_others(&mut probs, before, &all, &h, tx_mode);
         }
-        self.contexts[context] = probs;
-        self.is_previous_shown = h.is_shown;
-        self.is_previous_key = h.is_key;
+        Ok(Coded { data, header: h, picture, blocks, probs, filter_offset: (kind, offset) })
+    }
+
+    /// Makes a frame the previous one of the next. Returns the data.
+    pub fn accept(&mut self, coded: Coded) -> Vec<u8> {
+        let Coded { data, header, picture, blocks, probs, filter_offset } = coded;
+        self.contexts[header.context] = probs;
+        self.filter_offsets[filter_offset.0] = filter_offset.1;
+        self.is_previous_shown = header.is_shown;
+        self.is_previous_key = header.is_key;
         self.blocks = blocks;
-        drop(pictures);
         let picture = Arc::new(picture);
+        #[cfg(test)]
+        self.coded.push(picture.clone());
         for (i, reference) in self.references.iter_mut().enumerate() {
-            if h.refresh >> i & 1 == 1 {
+            if header.refresh >> i & 1 == 1 {
                 if let Some(old) = reference.replace(picture.clone()) {
                     self.pool.give_back(old);
                 }
             }
         }
-        Ok(data)
+        data
     }
 
     fn header(&self, plan: &Plan) -> Header {

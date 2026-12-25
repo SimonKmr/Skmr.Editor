@@ -109,8 +109,14 @@ impl Search<'_, '_> {
         let mut nears = Vec::new();
         let default_filter = if frame.header.filter == SWITCHABLE { 0 } else { frame.header.filter };
         let level = 3 - WIDTH_8[at.size].max(HEIGHT_8[at.size]).ilog2() as usize;
+        let is_square = WIDTH_8[at.size] == HEIGHT_8[at.size];
+        let parent = if is_square { level.checked_sub(1) } else { Some(level) };
+        let is_similar = parent.map_or([true; 4], |parent| self.levels[parent].is_similar);
+        let range = shared.effort.motion_range >> if parent.is_some() { shared.effort.range_shift } else { 0 };
         for reference in 1..=3i8 {
-            if frame.references[reference as usize - 1].is_none() || !shared.uses_reference[reference as usize - 1] {
+            if frame.references[reference as usize - 1].is_none() || !shared.uses_reference[reference as usize - 1]
+                || !is_similar[reference as usize]
+            {
                 continue;
             }
             let found = self.tile.find_mvs(at, reference, None);
@@ -150,13 +156,18 @@ impl Search<'_, '_> {
             motions[reference as usize] = ReferenceMotion {
                 near,
                 context: context as u8,
-                found: self.find_motion(at, reference, near.nearest, &starts, shared.effort.motion_range),
+                found: self.find_motion(at, reference, near.nearest, &starts, range),
                 new: None,
             };
         }
         // The fraction is only searched for the most similar references.
         let costs = motions.iter().flat_map(|motion| motion.found).map(|found| found.cost);
-        let max = costs.fold(f32::INFINITY, f32::min) * shared.effort.max_reference_cost;
+        let min = costs.fold(f32::INFINITY, f32::min);
+        let max = min * shared.effort.max_reference_cost;
+        if is_square {
+            let max = min * shared.effort.max_similar_cost;
+            self.levels[level].is_similar = motions.map(|motion| motion.found.is_some_and(|found| found.cost <= max));
+        }
         for (mut leaf, mode_size) in nears {
             let reference = leaf.block.references[0];
             let motion = &mut motions[reference as usize];
@@ -172,7 +183,7 @@ impl Search<'_, '_> {
                     candidates.add(&leaf, cost + mode_size as f32 * lambda);
                 }
             }
-            if WIDTH_8[at.size] == HEIGHT_8[at.size] {
+            if is_square {
                 self.levels[level].vectors[reference as usize] = motion.new;
             }
         }
