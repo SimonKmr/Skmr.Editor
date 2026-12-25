@@ -1,0 +1,135 @@
+﻿using Skmr.Editor.Engine.Audio;
+using Skmr.Editor.Engine.Containers.Wav;
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+
+namespace Skmr.Editor.MotionGraphics.UI.Sound
+{
+    /// <param name="Levels">The loudest sample of every part from 0 to 1, see <see cref="TakeRecorder.LevelsPerSecond"/></param>
+    /// <param name="Error">Why it could not be written completely</param>
+    public record RecordedTake(string Path, TimeSpan Length, IReadOnlyList<float> Levels, string? Error);
+
+    /// <summary>Writes what is received from a microphone to WAV files, one after the other without a gap.</summary>
+    internal sealed class TakeRecorder
+    {
+        public const int SampleRate = AudioMixer.SampleRate;
+        public const int LevelsPerSecond = Waveform.PartsPerSecond;
+        private const int LevelLength = SampleRate / LevelsPerSecond;
+
+        private readonly object writing = new();
+        private readonly Stopwatch sinceReceived = Stopwatch.StartNew();
+        private string path;
+        private WavWriter writer;
+        private List<float> levels = [];
+        private int current;
+        private int currentCount;
+        private string? error;
+
+        /// <exception cref="IOException">The file can not be created</exception>
+        /// <exception cref="UnauthorizedAccessException">The file can not be created</exception>
+        public TakeRecorder(string path)
+        {
+            this.path = path;
+            writer = new WavWriter(path, SampleRate, 1);
+        }
+
+        public TimeSpan Length
+        {
+            get { lock (writing) return TimeSpan.FromSeconds(writer.Length / (double)SampleRate); }
+        }
+
+        /// <summary>Since the last samples</summary>
+        public TimeSpan Silence
+        {
+            get { lock (writing) return sinceReceived.Elapsed; }
+        }
+
+        /// <summary>The file could not be written</summary>
+        public string? Error
+        {
+            get { lock (writing) return error; }
+        }
+
+        public float[] GetLevels()
+        {
+            lock (writing) return [.. levels];
+        }
+
+        /// <summary>Called by the thread of the microphone</summary>
+        public void Receive(ReadOnlySpan<short> samples)
+        {
+            lock (writing)
+            {
+                sinceReceived.Restart();
+                if (error is not null) return;
+                try
+                {
+                    writer.Write(samples);
+                }
+                catch (IOException e)
+                {
+                    error = e.Message;
+                    return;
+                }
+                foreach (var sample in samples)
+                {
+                    current = Math.Max(current, Math.Abs((int)sample));
+                    if (++currentCount < LevelLength) continue;
+                    levels.Add(Math.Min(1, current / (float)short.MaxValue));
+                    (current, currentCount) = (0, 0);
+                }
+            }
+        }
+
+        /// <summary>Begins the same take again.</summary>
+        public void Restart()
+        {
+            lock (writing)
+            {
+                writer.Clear();
+                Reset();
+            }
+        }
+
+        private void Reset()
+        {
+            levels = [];
+            (current, currentCount) = (0, 0);
+        }
+
+        /// <summary>Completes the take and begins the next one.</summary>
+        /// <exception cref="IOException">The file can not be created, the current take goes on</exception>
+        /// <exception cref="UnauthorizedAccessException">The file can not be created, the current take goes on</exception>
+        public RecordedTake Continue(string nextPath)
+        {
+            var next = new WavWriter(nextPath, SampleRate, 1);
+            lock (writing)
+            {
+                var result = Complete();
+                (path, writer) = (nextPath, next);
+                Reset();
+                return result;
+            }
+        }
+
+        /// <summary>The microphone has to be closed before.</summary>
+        public RecordedTake Complete()
+        {
+            lock (writing)
+            {
+                var length = Length;
+                try
+                {
+                    writer.Dispose();
+                }
+                catch (IOException e)
+                {
+                    error ??= e.Message;
+                }
+                return new RecordedTake(path, length, levels, error);
+            }
+        }
+    }
+}
