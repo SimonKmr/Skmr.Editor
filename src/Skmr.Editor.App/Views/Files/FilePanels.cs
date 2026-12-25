@@ -80,7 +80,8 @@ namespace Skmr.Editor.App.Views.Files
         {
             if (list.IsFolderFocused && key is (Key.Left or Key.Right or Key.Home or Key.End)) return DockItem.LeaveToFocus;
             if (list.IsKeyboardFocusWithin && key is (Key.Up or Key.Down)) return DockItem.LeaveToFocus;
-            return GetRemoveCommand(key);
+            // The selected marker or segment is more important than its file
+            return key == Key.Delete && main.Notes.Selected is not null ? GetPageCommand(key, false) : GetRemoveCommand(key);
         }
 
         // Also for the opened file, the list next to it shows which one that is
@@ -92,7 +93,7 @@ namespace Skmr.Editor.App.Views.Files
         {
             if (vm.Opened is { } file && pages.FirstOrDefault(x => x.Kind == file.Kind)?.GetCommand(key, isShift) is { } command) return command;
             // There it deletes markers and segments, pressing it once more must not remove the file
-            return vm.Opened is { Kind: FileKind.Video or FileKind.Audio } ? null : GetRemoveCommand(key);
+            return vm.Opened is { Kind: FileKind.Video or FileKind.Audio } ? (key is Key.Delete or Key.X ? () => { } : null) : GetRemoveCommand(key);
         }
     }
 }

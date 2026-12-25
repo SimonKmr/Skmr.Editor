@@ -16,13 +16,17 @@ using System.Linq;
 
 namespace Skmr.Editor.App.Views.Files
 {
-    /// <summary>The markers and segments of the opened file. The selected one can be edited below its row.</summary>
+    /// <summary>Where new markers and segments are added</summary>
+    internal record Playhead(Func<TimeSpan> GetTime, Func<TimeSpan> GetFileLength);
+
+    /// <summary>The markers and segments of the opened file. The selected one can be edited in the place of its row.</summary>
     internal class NoteList : StackPanel
     {
         private readonly NotesViewModel vm;
         private readonly List<Row> rows = [];
         private readonly Editor editor;
-        private readonly TextBlock hint = new() { FontSize = 11, Foreground = Palette.DimText, Margin = new(12, 2, 8, 2), TextWrapping = TextWrapping.Wrap, Text = "M adds a marker at the playhead. I and O are the beginning and the end of a segment." };
+        private readonly TextBlock hint = new() { FontSize = 11, Foreground = Palette.DimText, Margin = new(12, 2, 8, 2), TextWrapping = TextWrapping.Wrap, Text = "A marker is a single moment, a segment is a part of the file. The keys are M for a marker, I and O for the beginning and the end of a segment." };
+        private static readonly TimeSpan newLength = TimeSpan.FromSeconds(5);
         private int selected = -1;
         private bool isUpdating;
         private bool isOutdated;
@@ -39,6 +43,38 @@ namespace Skmr.Editor.App.Views.Files
                 if (IsEffectivelyVisible && vm.Selected is not null) editor.FocusName();
             }, DispatcherPriority.Loaded);
             Update();
+        }
+
+        /// <summary>Add something at the playhead</summary>
+        public static StackPanel CreateButtons(NotesViewModel vm, Playhead playhead)
+        {
+            var marker = Palette.CreateButton("+ Marker", "Adds a marker at the playhead (M)", () => vm.AddMarker(playhead.GetTime()));
+            var segment = Palette.CreateButton("+ Segment", $"Adds a segment of {newLength.TotalSeconds} seconds at the playhead. Drag its ends in the timeline to change it, or draw one there. I and O are its beginning and end at the playhead", () =>
+            {
+                if (vm.Begin is not null)
+                {
+                    vm.EndSegment(playhead.GetTime());
+                    return;
+                }
+                var length = playhead.GetFileLength();
+                var end = playhead.GetTime() + newLength;
+                if (end > length) end = length;
+                var start = end - newLength;
+                vm.AddSegment(start < TimeSpan.Zero ? TimeSpan.Zero : start, end);
+            });
+            foreach (var button in (Button[])[marker, segment])
+            {
+                button.Background = Palette.Item;
+            }
+            void Update()
+            {
+                marker.IsEnabled = segment.IsEnabled = vm.CanEdit;
+                // It was begun with the key
+                segment.Content = vm.Begin is null ? "+ Segment" : "End segment";
+            }
+            vm.OpenedChanged += Update;
+            Update();
+            return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new(12, 0, 8, 4), Children = { marker, segment } };
         }
 
         private void Update()
@@ -87,6 +123,8 @@ namespace Skmr.Editor.App.Views.Files
             public Row(NotesViewModel vm)
             {
                 Padding = new(12, 3, 8, 3);
+                // Otherwise only the text would react to the mouse
+                Background = Brushes.Transparent;
                 Child = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Children = { color.Col(0), name.Col(1), time.Col(2) } };
                 PointerPressed += (_, e) =>
                 {
@@ -102,12 +140,12 @@ namespace Skmr.Editor.App.Views.Files
             public void Show(TimeNote value, bool isSelected)
             {
                 note = value;
+                IsVisible = !isSelected;
                 color.Background = NoteColors.Get(value.Color);
                 // Markers are round
                 color.CornerRadius = new(value.IsSegment ? 2 : 5);
                 name.Text = value.Name;
                 time.Text = NoteTexts.GetTime(value);
-                Background = isSelected ? Palette.Selected : Brushes.Transparent;
                 ToolTip.SetTip(this, value.Text == "" ? null : value.Text);
             }
         }
@@ -118,6 +156,7 @@ namespace Skmr.Editor.App.Views.Files
             private readonly NotesViewModel vm;
             private readonly TextBox name = TagEditor.CreateBox("Name");
             private readonly TextBox text = TagEditor.CreateBox("Notes");
+            private readonly TextBlock time = new() { FontSize = 11, Foreground = Palette.DimText, VerticalAlignment = VerticalAlignment.Center, Margin = new(8, 0, 0, 0) };
             private readonly WrapPanel suggestions = new() { IsVisible = false };
             private readonly Dictionary<NoteColor, Border> colors = [];
 
@@ -128,8 +167,10 @@ namespace Skmr.Editor.App.Views.Files
             public Editor(NotesViewModel vm)
             {
                 this.vm = vm;
-                Background = Palette.Selected;
-                Padding = new(12, 2, 8, 8);
+                // A line in the color of the note shows which one is selected
+                BorderThickness = new(2, 0, 0, 0);
+                Margin = new(12, 4, 8, 6);
+                Padding = new(8, 0, 0, 0);
                 name.HorizontalAlignment = text.HorizontalAlignment = HorizontalAlignment.Stretch;
                 text.AcceptsReturn = true;
                 text.TextWrapping = TextWrapping.Wrap;
@@ -159,7 +200,7 @@ namespace Skmr.Editor.App.Views.Files
                 Child = new StackPanel
                 {
                     Spacing = 6,
-                    Children = { name, suggestions, new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { palette.Col(0), delete.Col(1) } }, text },
+                    Children = { new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { name.Col(0), time.Col(1) } }, suggestions, new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { palette.Col(0), delete.Col(1) } }, text },
                 };
 
                 // Before the box, which would add a line
@@ -221,6 +262,8 @@ namespace Skmr.Editor.App.Views.Files
                 if (!name.IsFocused || old?.Name != shown.Name) name.Text = shown.Name;
                 if (!text.IsFocused || old?.Text != shown.Text) text.Text = shown.Text;
                 name.IsEnabled = text.IsEnabled = vm.CanEdit;
+                time.Text = NoteTexts.GetTime(shown);
+                BorderBrush = NoteColors.Get(shown.Color);
                 foreach (var (color, button) in colors) button.BorderBrush = color == shown.Color ? Palette.Text : Brushes.Transparent;
                 isUpdating = false;
             }

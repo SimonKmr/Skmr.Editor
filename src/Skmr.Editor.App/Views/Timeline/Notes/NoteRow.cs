@@ -26,7 +26,6 @@ namespace Skmr.Editor.App.Views.Timeline.Notes
 
         protected readonly NotesViewModel vm;
         protected readonly ITimeline timeline;
-        private readonly Button add;
 
         public abstract double Height { get; }
         public Control Header { get; }
@@ -34,31 +33,15 @@ namespace Skmr.Editor.App.Views.Timeline.Notes
         protected IEnumerable<TimeNote> Notes => vm.Opened.Times.Where(x => x.IsSegment == IsSegment);
         protected abstract bool IsSegment { get; }
 
-        protected NoteRow(NotesViewModel vm, ITimeline timeline, string name, string toolTip)
+        protected NoteRow(NotesViewModel vm, ITimeline timeline, string name)
         {
             (this.vm, this.timeline) = (vm, timeline);
-            add = Palette.CreateButton("", toolTip, Add);
-            add.Background = Palette.Item;
-            add.FontSize = 11;
-            Header = new Grid
-            {
-                ColumnDefinitions = new ColumnDefinitions("*,Auto"),
-                Margin = new(8, 0),
-                Children =
-                {
-                    new TextBlock { Text = name, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = Palette.Text, VerticalAlignment = VerticalAlignment.Center }.Col(0),
-                    add.Col(1),
-                },
-            };
+            // The buttons to add something are in the details, where its name is typed
+            Header = new TextBlock { Text = name, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = Palette.Text, VerticalAlignment = VerticalAlignment.Center, Margin = new(8, 0) };
         }
-
-        protected abstract void Add();
-        protected abstract string AddText { get; }
 
         public void Refresh()
         {
-            add.Content = AddText;
-            add.IsEnabled = vm.CanEdit;
         }
 
         protected TimeSpan ToTime(int position) => TimeSpan.FromSeconds(position / (double)timeline.PositionsPerSecond);
@@ -136,7 +119,7 @@ namespace Skmr.Editor.App.Views.Timeline.Notes
 
     /// <summary>Segments that overlap are below each other</summary>
     internal class SegmentRow(NotesViewModel vm, ITimeline timeline)
-        : NoteRow(vm, timeline, "Segments", "Marks a part of the file: I is the beginning, O the end. You can also draw it with the mouse")
+        : NoteRow(vm, timeline, "Segments")
     {
         private const double LaneHeight = 26;
         private const double EdgeWidth = 6;
@@ -147,14 +130,6 @@ namespace Skmr.Editor.App.Views.Timeline.Notes
         public int Lanes => GetLanes().Select(x => x.Lane + 1).DefaultIfEmpty(0).Max();
 
         protected override bool IsSegment => true;
-        protected override string AddText => vm.Begin is null ? "Begin  I" : "End  O";
-
-        protected override void Add()
-        {
-            var time = ToTime(timeline.Position);
-            if (vm.Begin is null) vm.BeginSegment(time);
-            else vm.EndSegment(time);
-        }
 
         private List<(TimeNote Note, int Lane)> GetLanes()
         {
@@ -229,15 +204,12 @@ namespace Skmr.Editor.App.Views.Timeline.Notes
     }
 
     internal class MarkerRow(NotesViewModel vm, ITimeline timeline)
-        : NoteRow(vm, timeline, "Markers", "Marks the time of the playhead (M)")
+        : NoteRow(vm, timeline, "Markers")
     {
         public const double FlagWidth = 11;
 
         public override double Height => 26;
         protected override bool IsSegment => false;
-        protected override string AddText => "Add  M";
-
-        protected override void Add() => vm.AddMarker(ToTime(timeline.Position));
 
         public override void Draw(DrawingContext context, Rect area, TimelineScale scale)
         {

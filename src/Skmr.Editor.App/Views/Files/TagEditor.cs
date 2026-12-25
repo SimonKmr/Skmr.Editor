@@ -19,12 +19,34 @@ namespace Skmr.Editor.App.Views.Files
         public TagEditor(NotesViewModel vm)
         {
             var tags = new WrapPanel();
-            var box = CreateBox("Add tag");
+            // Behind the last tag, in the same shape. The button becomes the text box
+            var box = CreateBox("New tag");
             box.Width = 110;
-            box.Margin = new(0, 0, 0, 4);
+            box.Height = 22;
+            box.VerticalContentAlignment = VerticalAlignment.Center;
+            box.Padding = new(8, 1);
+            box.CornerRadius = new(10);
+            box.Margin = new(0, 0, 6, 6);
+            box.IsVisible = false;
             var suggestions = new WrapPanel { IsVisible = false };
             Margin = new(12, 0, 8, 0);
-            Children.AddRange([tags, box, suggestions]);
+            var add = Palette.CreateButton("+ Tag", "Adds tags to this file, several ones are separated by commas", () => { });
+            add.Click += (_, _) => ShowBox(true);
+            add.Background = Palette.Item;
+            add.CornerRadius = new(10);
+            add.Height = 22;
+            add.VerticalContentAlignment = VerticalAlignment.Center;
+            add.Padding = new(8, 0);
+            add.Margin = new(0, 0, 6, 6);
+            tags.Children.AddRange([add, box]);
+            Children.AddRange([tags, suggestions]);
+
+            void ShowBox(bool isVisible)
+            {
+                add.IsVisible = !isVisible;
+                box.IsVisible = isVisible;
+                if (isVisible) box.Focus();
+            }
 
             void Add()
             {
@@ -44,9 +66,10 @@ namespace Skmr.Editor.App.Views.Files
             }
             void Update()
             {
-                tags.Children.Clear();
-                foreach (var tag in vm.Opened.Tags) tags.Children.Add(CreateTag(tag, vm));
-                box.IsEnabled = vm.CanEdit;
+                // The text box keeps its focus
+                tags.Children.RemoveRange(0, tags.Children.Count - 2);
+                tags.Children.InsertRange(0, vm.Opened.Tags.Select(x => CreateTag(x, vm)));
+                box.IsEnabled = add.IsEnabled = vm.CanEdit;
                 UpdateSuggestions();
             }
 
@@ -66,6 +89,7 @@ namespace Skmr.Editor.App.Views.Files
             box.LostFocus += (_, _) =>
             {
                 Add();
+                ShowBox(false);
                 UpdateSuggestions();
             };
             vm.OpenedChanged += Update;

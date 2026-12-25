@@ -78,7 +78,7 @@ namespace Skmr.Editor.App.Views.Files
                         {
                             new Panel { Background = Palette.Track, Children = { new Border { Child = image, Margin = new(8) }, error } }.Col(0),
                             // Not next to the timeline, which needs the complete width
-                            new DetailsView(details, notes, isBelow: false).Col(1),
+                            new DetailsView(details, notes, isBelow: false, new(() => vm.Selected?.Time ?? default, () => vm.Selected?.Info?.Duration ?? default)).Col(1),
                         },
                     }.Row(2),
                     new GridSplitter { Background = Palette.Border, ResizeDirection = GridResizeDirection.Rows, Focusable = false }.Row(3),

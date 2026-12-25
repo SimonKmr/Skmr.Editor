@@ -81,7 +81,8 @@ You can write down what is in a file, and use it later in all other areas:
 
 | Action | Input |
 |---|---|
-| Add a marker at the playhead | `M` |
+| Add a marker at the playhead | `+ Marker` in `Details` or `M` |
+| Add a segment of 5 seconds at the playhead | `+ Segment` in `Details` |
 | Begin and end a segment at the playhead | `I` and `O` |
 | Draw a segment | Drag at an empty place in the row `Segments` |
 | Move or trim | Drag a marker, a segment or its ends. They snap to each other and to the playhead, not with `Shift` |

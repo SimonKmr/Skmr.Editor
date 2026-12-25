@@ -23,13 +23,15 @@ namespace Skmr.Editor.App.Views.Files
         private string? clicked;
 
         /// <param name="isBelow">Whether it is below the page and as wide as it, or at the right side of a picture</param>
-        public DetailsView(FileDetailsViewModel vm, NotesViewModel notes, bool isBelow)
+        /// <param name="playhead">null if the file has no markers and segments</param>
+        public DetailsView(FileDetailsViewModel vm, NotesViewModel notes, bool isBelow, Playhead? playhead = null)
         {
             var sections = new WrapPanel { ItemWidth = SectionWidth, Margin = new(0, 0, 0, 12) };
             // They stay the same, because something can be typed in them
             var error = new TextBlock { FontSize = 11, Foreground = Palette.Error, TextWrapping = TextWrapping.Wrap, Margin = new(12, 4, 8, 4) };
             var tags = CreateSection("Tags", error, new TagEditor(notes));
             var times = CreateSection("Segments and markers", new NoteList(notes));
+            if (playhead is not null) times.Children.Insert(1, NoteList.CreateButtons(notes, playhead));
             sections.Children.AddRange([tags, times]);
             void UpdateNotes()
             {
