@@ -27,6 +27,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
         private readonly bool isClip;
         private readonly CompositionControl? format;
         private Layer? shown;
+        private bool isRebuilding;
         private string shownContent = "";
 
         /// <summary>Free space at the right side</summary>
@@ -58,7 +59,11 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
         {
             var editor = new EasingEditor(isStart ? "Fade at the start" : "Fade at the end", isFade: true);
             editor.ValueChanged += x => vm.Clips.SetFadeEasing(clip, isStart, x);
-            editor.Completed += vm.Clips.CompleteEdit;
+            // The values are already shown
+            editor.Completed += () =>
+            {
+                if (!isRebuilding) vm.Document.Commit();
+            };
             void Refresh()
             {
                 var easing = vm.Clips.GetFadeEasing(clip, isStart);
@@ -72,7 +77,10 @@ namespace Skmr.Editor.MotionGraphics.UI.Views
 
         private void Rebuild()
         {
+            // A curve that is being dragged completes its edit when it is removed, which belongs to the one that is happening now
+            isRebuilding = true;
             panel.Children.Clear();
+            isRebuilding = false;
             refreshActions.Clear();
             shown = vm.Compositions.IsVideo == isClip ? vm.Layers.Selected : null;
 
