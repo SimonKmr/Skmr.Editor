@@ -109,7 +109,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
 
             updates.Add(() =>
             {
-                length.Text = VideoTexts.GetDuration(TimeSpan.FromSeconds(take.UsedLength));
+                length.Text = VideoTexts.GetDuration(TimeSpan.FromSeconds(take.UsedLength)) + (take.Video is null ? "" : "  ·  Webcam");
                 error.Text = vm.GetFile(take).Error;
                 error.IsVisible = error.Text is not null;
                 strip.IsVisible = !error.IsVisible;

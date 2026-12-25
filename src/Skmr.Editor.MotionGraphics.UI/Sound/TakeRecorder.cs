@@ -18,6 +18,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Sound
         public const int LevelsPerSecond = Waveform.PartsPerSecond;
         private const int LevelLength = SampleRate / LevelsPerSecond;
 
+        private static readonly TimeSpan maximumBlock = TimeSpan.FromMilliseconds(100);
+
         private readonly object writing = new();
         private readonly Stopwatch sinceReceived = Stopwatch.StartNew();
         private string path;
@@ -36,9 +38,26 @@ namespace Skmr.Editor.MotionGraphics.UI.Sound
             writer = new WavWriter(path, SampleRate, 1);
         }
 
+        /// <summary>Of the current take</summary>
+        public string Path => path;
+
         public TimeSpan Length
         {
             get { lock (writing) return TimeSpan.FromSeconds(writer.Length / (double)SampleRate); }
+        }
+
+        /// <summary>The length at this moment, although samples arrive in blocks. null before the first ones.</summary>
+        public TimeSpan? Position
+        {
+            get
+            {
+                lock (writing)
+                {
+                    if (writer.Length == 0) return null;
+                    var waiting = sinceReceived.Elapsed;
+                    return Length + (waiting < maximumBlock ? waiting : maximumBlock);
+                }
+            }
         }
 
         /// <summary>Since the last samples</summary>

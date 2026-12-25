@@ -12,6 +12,7 @@ using Skmr.Editor.MotionGraphics.UI.Views.Files;
 using Skmr.Editor.UI.Components;
 using Skmr.Editor.UI.Components.Controls;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -21,6 +22,7 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
     internal class SoundboothControl : UserControl
     {
         private const string DefaultMicrophone = "Default microphone";
+        private const string NoWebcam = "Off";
 
         private readonly SoundboothViewModel vm;
         private readonly Func<Task<bool>> save;
@@ -43,8 +45,8 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
                     new PassageList(main).Col(0),
                     new Grid
                     {
-                        RowDefinitions = new RowDefinitions("42,*,1,128"),
-                        Children = { CreateMicrophoneBar().Row(0), CreateReader().Row(1), CreateRecorder().Row(3) },
+                        RowDefinitions = new RowDefinitions("Auto,*,1,128"),
+                        Children = { CreateDeviceBar().Row(0), CreateReader().Row(1), CreateRecorder().Row(3) },
                     }.Col(2),
                     new TakeList(vm).Col(4),
                 },
@@ -65,41 +67,52 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
 
         #region Parts
 
-        private Border CreateMicrophoneBar()
+        private Border CreateDeviceBar()
+        {
+            var microphones = CreateDeviceList(DefaultMicrophone, () => vm.Microphones, () => vm.Microphone, vm.SelectMicrophone, vm.RefreshMicrophones);
+            var webcam = vm.Webcam;
+            var webcams = CreateDeviceList(NoWebcam, () => webcam.Names, () => webcam.Selected, webcam.Select, webcam.Refresh);
+            static StackPanel CreateGroup(params Control[] controls) => new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Height = 42, Margin = new(14, 0, 0, 0) }.With(controls);
+            return new Border
+            {
+                Background = Palette.Background,
+                // The webcam moves to a second row in small windows
+                Child = new WrapPanel { Children = { CreateGroup(CreateLabel("Microphone"), microphones, new LevelMeter(vm)), CreateGroup(CreateLabel("Webcam"), webcams) } },
+            };
+        }
+
+        /// <param name="none">Name of the first entry, which selects null</param>
+        private ComboBox CreateDeviceList(string none, Func<IReadOnlyList<string>> getNames, Func<string?> getSelected, Action<string?> select, Action refresh)
         {
             var list = Palette.CreateComboBox();
-            list.Width = 230;
+            list.Width = 180;
             list.Height = 24;
             list.VerticalAlignment = VerticalAlignment.Center;
             var isUpdating = false;
             void Update()
             {
                 isUpdating = true;
-                string[] names = [DefaultMicrophone, .. vm.Microphones];
+                string[] names = [none, .. getNames()];
                 if (list.ItemsSource is not string[] old || !old.SequenceEqual(names)) list.ItemsSource = names;
-                list.SelectedIndex = vm.Microphone is null ? 0 : Array.IndexOf(names, vm.Microphone, 1);
+                list.SelectedIndex = getSelected() is string selected ? Array.IndexOf(names, selected, 1) : 0;
                 list.IsEnabled = !vm.IsRecording;
                 isUpdating = false;
             }
             list.SelectionChanged += (_, _) =>
             {
-                if (!isUpdating && list.SelectedIndex >= 0) vm.SelectMicrophone(list.SelectedIndex == 0 ? null : (string)list.SelectedItem!);
+                if (!isUpdating && list.SelectedIndex >= 0) select(list.SelectedIndex == 0 ? null : (string)list.SelectedItem!);
             };
             // Another one can have been connected
             list.DropDownOpened += (_, _) =>
             {
-                vm.RefreshMicrophones();
+                refresh();
                 Update();
             };
             list.DropDownClosed += (_, _) => TopLevel.GetTopLevel(this)?.FocusManager?.ClearFocus();
             vm.Changed += Update;
+            vm.Webcam.Changed += Update;
             Update();
-
-            return new Border
-            {
-                Background = Palette.Background,
-                Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new(14, 0) }.With(CreateLabel("Microphone"), list, new LevelMeter(vm)),
-            };
+            return list;
         }
 
         private Panel CreateReader()
@@ -135,7 +148,20 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
             }
             vm.Changed += Update;
             Update();
-            return new Panel { Background = Palette.Track, Children = { scroll, hint } };
+
+            // It must not cover the text that is read
+            var webcam = new WebcamView(vm);
+            void MakeSpace()
+            {
+                var height = webcam.IsVisible ? webcam.Height + webcam.Margin.Top : 0;
+                scroll.Margin = webcam.VerticalAlignment == VerticalAlignment.Top ? new(0, height, 0, 0) : new(0, 0, 0, height);
+            }
+            webcam.PropertyChanged += (_, e) =>
+            {
+                if (e.Property == IsVisibleProperty || e.Property == VerticalAlignmentProperty) MakeSpace();
+            };
+            MakeSpace();
+            return new Panel { Background = Palette.Track, Children = { scroll, hint, webcam } };
         }
 
         private Border CreateRecorder()

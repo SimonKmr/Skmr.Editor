@@ -90,10 +90,16 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         {
             foreach (var take in project.Recordings.SelectMany(x => x.Takes))
             {
-                var folder = Path.GetFileName(Path.GetDirectoryName(take.Path));
-                if (string.IsNullOrEmpty(folder)) continue;
-                var moved = Path.Combine(Path.GetDirectoryName(path)!, folder, Path.GetFileName(take.Path));
-                if (moved != take.Path && File.Exists(moved)) take.Path = moved;
+                take.Path = Find(take.Path);
+                if (take.Video is not null) take.Video = Find(take.Video);
+            }
+
+            string Find(string file)
+            {
+                var folder = Path.GetFileName(Path.GetDirectoryName(file));
+                if (string.IsNullOrEmpty(folder)) return file;
+                var moved = Path.Combine(Path.GetDirectoryName(path)!, folder, Path.GetFileName(file));
+                return File.Exists(moved) ? moved : file;
             }
         }
 

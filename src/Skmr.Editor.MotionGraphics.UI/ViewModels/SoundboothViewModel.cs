@@ -1,6 +1,7 @@
 ﻿using Avalonia.Threading;
 using Skmr.Editor.Analyzer.Audio;
 using Skmr.Editor.Engine.Audio;
+using Skmr.Editor.MotionGraphics.UI.Cameras;
 using Skmr.Editor.MotionGraphics.UI.Files;
 using Skmr.Editor.MotionGraphics.UI.Models;
 using Skmr.Editor.MotionGraphics.UI.Sound;
@@ -65,6 +66,8 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         public string? Microphone { get; private set; }
         public IReadOnlyList<string> Microphones { get; private set; } = [];
 
+        public WebcamViewModel Webcam { get; }
+
         /// <summary>The selected passage is being recorded</summary>
         public bool IsRecording => recorder is not null;
 
@@ -91,8 +94,9 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         /// <summary>More was recorded or played, or a take was trimmed</summary>
         public event Action? Progressed;
 
-        public SoundboothViewModel(DocumentViewModel document, ScriptBlocksViewModel blocks, MediaViewModel media, IMicrophones microphones)
+        public SoundboothViewModel(DocumentViewModel document, ScriptBlocksViewModel blocks, MediaViewModel media, IMicrophones microphones, ICameras cameras)
         {
+            Webcam = new(cameras);
             (this.document, this.blocks, this.media, this.microphones) = (document, blocks, media, microphones);
             recordTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(33), DispatcherPriority.Input, (_, _) => CheckRecording());
             recordTimer.Stop();
@@ -127,7 +131,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             {
                 if (value == isActive) return;
                 Stop();
-                isActive = value;
+                Webcam.IsActive = isActive = value;
                 if (!value) return;
                 media.Retry();
                 RefreshMicrophones();
@@ -230,6 +234,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
                 return;
             }
             (recorder, recorded) = (current, passage);
+            Webcam.Begin(GetVideoPath(current.Path), () => current.Position);
             Changed?.Invoke();
 
             IDisposable opened;
@@ -259,7 +264,10 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         /// <summary>Begins the current take again, what was recorded until now is lost.</summary>
         public void Restart()
         {
-            recorder?.Restart();
+            if (recorder is not TakeRecorder current) return;
+            Webcam.Cancel();
+            current.Restart();
+            Webcam.Begin(GetVideoPath(current.Path), () => current.Position);
             Progressed?.Invoke();
         }
 
@@ -286,7 +294,9 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
                 return;
             }
             recorded = next;
-            Keep(passage, take);
+            var current = recorder;
+            var video = Webcam.Continue(take.Length, GetVideoPath(current.Path), () => current.Position);
+            Keep(passage, take, video);
             // The new recording can not change the order of the passages
             selected = next.Number - 1;
             Changed?.Invoke();
@@ -302,20 +312,21 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         private void StopRecording(string? problem = null)
         {
             var passage = recorded!;
-            var take = CloseRecorder();
-            Keep(passage, take);
+            var (take, video) = CloseRecorder();
+            Keep(passage, take, video);
             if (problem is not null) SetError(problem);
             Changed?.Invoke();
         }
 
-        private RecordedTake CloseRecorder()
+        private (RecordedTake Take, RecordedVideo? Video) CloseRecorder()
         {
             recordTimer.Stop();
             microphone?.Dispose();
             var result = recorder!.Complete();
+            var video = Webcam.Complete(result.Length);
             (microphone, recorder, recorded) = (null, null, null);
             if (result.Length == TimeSpan.Zero) TryDelete(result.Path);
-            return result;
+            return (result, video);
         }
 
         private static void TryDelete(string path)
@@ -338,7 +349,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         }
 
         /// <summary>Adds a take to the project and uses it, as a single step.</summary>
-        private void Keep(Passage passage, RecordedTake recordedTake)
+        private void Keep(Passage passage, RecordedTake recordedTake, RecordedVideo? video)
         {
             if (recordedTake.Length == TimeSpan.Zero) return;
             document.Commit();
@@ -347,7 +358,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             if (recording is null) Project.Recordings.Add(recording = new Recording { Script = Project.ScriptPath });
             recording.Passage = passage.Number;
 
-            var take = new Take(recordedTake.Path, GetNextNumber(recording), passage.Text, recordedTake.Length.TotalSeconds);
+            var take = new Take(recordedTake.Path, GetNextNumber(recording), passage.Text, recordedTake.Length.TotalSeconds) { Video = video?.Path };
             var (start, end) = SpeechAnalyzer.FindSpeech(recordedTake.Levels, TakeRecorder.LevelsPerSecond);
             // The last part can be shorter than the others
             if (recordedTake.Levels.Count > 0) take.Trim(start / (double)TakeRecorder.LevelsPerSecond, end == recordedTake.Levels.Count ? take.Length : end / (double)TakeRecorder.LevelsPerSecond);
@@ -358,6 +369,8 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             if (!isActive) Refresh();
 
             if (recordedTake.Error is not null) SetError(recordedTake.Error);
+            // The sound is more important
+            else if (video?.Error is not null) SetError("The video of the webcam is not complete: " + video.Error);
             else if (recordedTake.Levels.All(x => x == 0)) SetError("Only silence was recorded. Is the right microphone selected, and is it switched on?");
         }
 
@@ -388,9 +401,11 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             {
                 // Takes that were undone still have their file
                 var path = Path.Combine(folder, $"{name}, take {number}.wav");
-                if (!File.Exists(path)) return path;
+                if (!File.Exists(path) && !File.Exists(GetVideoPath(path))) return path;
             }
         }
+
+        private static string GetVideoPath(string path) => Path.ChangeExtension(path, ".mp4");
 
         /// <returns>The first words of a text</returns>
         private static string GetStart(string text, int length)

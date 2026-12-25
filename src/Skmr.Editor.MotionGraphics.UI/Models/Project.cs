@@ -230,23 +230,30 @@ namespace Skmr.Editor.MotionGraphics.UI.Models
             ["passage"] = recording.Passage,
             ["script"] = recording.Script,
             ["used"] = recording.Used?.Number,
-            ["takes"] = new JArray(recording.Takes.Select(x => new JObject
-            {
-                ["path"] = x.Path,
-                ["number"] = x.Number,
-                ["text"] = x.Text,
-                ["length"] = x.Length,
-                ["start"] = x.Start,
-                ["end"] = x.End,
-            })),
+            ["takes"] = new JArray(recording.Takes.Select(SaveTake)),
         };
+
+        private static JObject SaveTake(Take take)
+        {
+            var json = new JObject
+            {
+                ["path"] = take.Path,
+                ["number"] = take.Number,
+                ["text"] = take.Text,
+                ["length"] = take.Length,
+                ["start"] = take.Start,
+                ["end"] = take.End,
+            };
+            if (take.Video is not null) json["video"] = take.Video;
+            return json;
+        }
 
         private static Recording LoadRecording(JToken json)
         {
             var result = new Recording { Passage = Get<int>(json, "passage"), Script = (string?)json["script"] };
             foreach (var x in Get<JArray>(json, "takes"))
             {
-                var take = new Take(Get<string>(x, "path"), Get<int>(x, "number"), Get<string>(x, "text"), Math.Max(0, Get<double>(x, "length")));
+                var take = new Take(Get<string>(x, "path"), Get<int>(x, "number"), Get<string>(x, "text"), Math.Max(0, Get<double>(x, "length"))) { Video = (string?)x["video"] };
                 take.Trim(Get<double>(x, "start"), Get<double>(x, "end"));
                 result.Takes.Add(take);
             }
