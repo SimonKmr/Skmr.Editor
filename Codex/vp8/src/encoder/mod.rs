@@ -292,7 +292,7 @@ mod tests {
 
     #[test]
     fn decoder_gets_the_same_pictures() {
-        for speed in [Speed::Best, Speed::Good, Speed::Fast] {
+        for speed in [Speed::Best, Speed::Good, Speed::Fast, Speed::Realtime] {
             for quality in [0, 20, 60, 127] {
                 check(Settings { rate: Rate::Quality(quality), speed, ..Settings::default() }, 97, 66, 6);
             }
@@ -301,6 +301,20 @@ mod tests {
             check(Settings { keyframe_interval: 5, ..Settings::default() }, width, height, 0);
         }
         check(Settings { rate: Rate::Average(100_000), ..Settings::default() }, 97, 66, 3);
+        // High enough for several partitions
+        let recording = Settings { rate: Rate::Average(500_000), speed: Speed::Realtime, ..Settings::default() };
+        for (width, height, noise) in [(1, 1, 0), (3, 70, 9), (70, 290, 9), (40, 260, 255)] {
+            check(recording, width, height, noise);
+        }
+    }
+
+    #[test]
+    fn partitions_do_not_depend_on_threads() {
+        let [one, two, many] = [1, 2, 9].map(|threads| {
+            let mut encoder = Vp8Encoder::new(Settings { speed: Speed::Realtime, threads, ..Settings::default() });
+            (0..4).map(|time| encoder.encode(&frame(120, 300, time, 9)).unwrap()).collect::<Vec<_>>()
+        });
+        assert!(one == two && one == many);
     }
 
     /// Many modes can need more bytes than a frame has space for, but only in pictures that are too large for a test.

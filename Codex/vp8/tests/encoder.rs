@@ -65,11 +65,25 @@ fn quality_decides_between_size_and_errors() {
 #[test]
 fn average_bitrate_is_kept() {
     let frames: Vec<Frame> = (0..150).map(|time| frame(time, time / 60)).collect();
-    for bits in [60_000, 300_000] {
-        let settings = Settings { rate: Rate::Average(bits), speed: Speed::Fast, ..Settings::default() };
+    for (bits, speed) in [60_000, 300_000].into_iter().flat_map(|bits| [(bits, Speed::Fast), (bits, Speed::Realtime)]) {
+        let settings = Settings { rate: Rate::Average(bits), speed, ..Settings::default() };
         let result = size(&encode(settings, &frames)) as f64 * 8.0 / 5.0 / bits as f64;
-        assert!((0.8..1.25).contains(&result), "{result} times {bits}");
+        assert!((0.8..1.25).contains(&result), "{result} times {bits} with {speed:?}");
     }
+}
+
+#[test]
+fn recording_has_no_large_frames() {
+    // Something moves, then nothing, and then there is another scene
+    let frames: Vec<Frame> = (0..60).map(|time| frame(time.min(30), time / 45)).collect();
+    let settings = Settings { rate: Rate::Average(400_000), speed: Speed::Realtime, ..Settings::default() };
+    let packets = encode(settings, &frames);
+    let keyframes: Vec<usize> = (0..60).filter(|&i| packets[i].is_keyframe).collect();
+    assert_eq!(keyframes, [0, 45]);
+    let largest = packets.iter().filter(|packet| !packet.is_keyframe).map(|packet| packet.data.len()).max().unwrap();
+    assert!(largest < 3 * 400_000 / 30 / 8, "{largest} bytes");
+    assert!(size(&packets[40..45]) < 200, "{} bytes", size(&packets[40..45]));
+    assert!(psnr(&frames[..45], &packets[..45]) > 38.0, "{} dB", psnr(&frames[..45], &packets[..45]));
 }
 
 #[test]
@@ -111,6 +125,8 @@ fn impossible_pictures_are_errors() {
 #[test]
 fn threads_do_not_change_the_result() {
     let frames: Vec<Frame> = (0..5).map(|time| frame(time, 0)).collect();
-    let [one, three] = [1, 3].map(|threads| encode(Settings { threads, ..Settings::default() }, &frames));
-    assert_eq!(one, three);
+    for speed in [Speed::Good, Speed::Realtime] {
+        let [one, three] = [1, 3].map(|threads| encode(Settings { threads, speed, ..Settings::default() }, &frames));
+        assert_eq!(one, three);
+    }
 }
