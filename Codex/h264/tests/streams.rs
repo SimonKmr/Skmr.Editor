@@ -11,6 +11,8 @@ use std::sync::Arc;
 /// Name, number of pictures and checksum
 const STREAMS: &[(&str, usize, u64)] = &[
     ("baseline", 10, 0xd05cf2a0cea96ef1),
+    // Its direct prediction refers to a picture that is not in the list, like x264 does it with direct=none.
+    ("direct_none", 4, 0x8b77089986849502),
     ("high", 10, 0xbdde4ae889703cb8),
     ("high10", 6, 0x26cdfd7fcfec81db),
     ("high422", 6, 0xf270ffa23e1691ff),

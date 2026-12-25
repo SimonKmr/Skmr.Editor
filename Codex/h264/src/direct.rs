@@ -160,7 +160,8 @@ impl SliceDecoder<'_> {
             Some(index) if is_field_of_frame => (index * 2 + (wanted != structure) as usize) as i8,
             Some(index) => index as i8,
             None => {
-                self.work.is_missing = true;
+                // Not allowed, but x264 does it without direct prediction (direct=none). Then other decoders take the first picture too.
+                self.work.is_missing |= self.job.references.iter().all(|reference| reference.frame != old.frame);
                 0
             }
         }
