@@ -72,12 +72,26 @@ namespace Skmr.Editor.MotionGraphics.UI.Views.Soundbooth
             var microphones = CreateDeviceList(DefaultMicrophone, () => vm.Microphones, () => vm.Microphone, vm.SelectMicrophone, vm.RefreshMicrophones);
             var webcam = vm.Webcam;
             var webcams = CreateDeviceList(NoWebcam, () => webcam.Names, () => webcam.Selected, webcam.Select, webcam.Refresh);
+            var toggle = Palette.CreateButton("", null, webcam.ToggleHidden);
+            toggle.Background = Palette.Item;
+            toggle.FontSize = 11;
+            toggle.VerticalAlignment = VerticalAlignment.Center;
+            void UpdateToggle()
+            {
+                // Also for the picture of a take that is played
+                toggle.IsVisible = webcam.Selected is not null || vm.Selected?.Take?.Video is not null;
+                toggle.Content = webcam.IsHidden ? "Show" : "Hide";
+                ToolTip.SetTip(toggle, webcam.IsHidden ? "Shows the picture of the webcam" : "Hides the picture, the webcam still records");
+            }
+            vm.Changed += UpdateToggle;
+            webcam.Changed += UpdateToggle;
+            UpdateToggle();
             static StackPanel CreateGroup(params Control[] controls) => new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Height = 42, Margin = new(14, 0, 0, 0) }.With(controls);
             return new Border
             {
                 Background = Palette.Background,
                 // The webcam moves to a second row in small windows
-                Child = new WrapPanel { Children = { CreateGroup(CreateLabel("Microphone"), microphones, new LevelMeter(vm)), CreateGroup(CreateLabel("Webcam"), webcams) } },
+                Child = new WrapPanel { Children = { CreateGroup(CreateLabel("Microphone"), microphones, new LevelMeter(vm)), CreateGroup(CreateLabel("Webcam"), webcams, toggle) } },
             };
         }
 

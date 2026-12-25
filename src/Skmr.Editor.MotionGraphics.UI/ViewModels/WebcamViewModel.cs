@@ -25,6 +25,9 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
         /// <summary>null if nothing is filmed</summary>
         public string? Selected { get; private set; }
 
+        /// <summary>The window with the picture is hidden, the camera films nevertheless.</summary>
+        public bool IsHidden { get; private set; }
+
         /// <summary>Why there is no picture, null without problems</summary>
         public string? Error { get; private set; }
 
@@ -34,7 +37,7 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             get { lock (receiving) return frame; }
         }
 
-        /// <summary>Another camera, or it has a problem</summary>
+        /// <summary>Another camera, it has a problem, or its picture was hidden or shown</summary>
         public event Action? Changed;
 
         /// <summary>There is a new picture</summary>
@@ -66,6 +69,12 @@ namespace Skmr.Editor.MotionGraphics.UI.ViewModels
             if (name == Selected && Error is null) return;
             Selected = name;
             Restart();
+        }
+
+        public void ToggleHidden()
+        {
+            IsHidden = !IsHidden;
+            Changed?.Invoke();
         }
 
         private void Restart()
