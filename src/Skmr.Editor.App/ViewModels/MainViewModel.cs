@@ -96,13 +96,13 @@ namespace Skmr.Editor.App.ViewModels
 
             Notes.TimeRequested += time =>
             {
-                Videos.GoTo((int)Math.Round(time.TotalSeconds * VideoViewModel.PositionsPerSecond));
+                Videos.GoTo(time);
                 Sounds.GoTo((int)Math.Round(time.TotalSeconds * SoundViewModel.PositionsPerSecond));
             };
-            // While a sound is playing several ones can be added without interruption, and named later
+            // While a sound or video is playing several ones can be added without interruption, and named later
             Notes.Added += () =>
             {
-                if (!Sounds.IsPlaying) Notes.EditName();
+                if (!Sounds.IsPlaying && !Videos.IsPlaying) Notes.EditName();
             };
             Notes.NameRequested += ShowNotes;
 
@@ -127,6 +127,7 @@ namespace Skmr.Editor.App.ViewModels
             Playback.IsPlayingChanged += () => StopOthers(Playback, Playback.IsPlaying);
             Director.Playback.IsPlayingChanged += () => StopOthers(Director, Director.Playback.IsPlaying);
             Sounds.Changed += () => StopOthers(Sounds, Sounds.IsPlaying);
+            Videos.PlaybackChanged += () => StopOthers(Videos, Videos.IsPlaying);
             Soundbooth.Changed += () => StopOthers(Soundbooth, Soundbooth.Playing is not null);
             UpdatePanels();
         }
@@ -144,6 +145,7 @@ namespace Skmr.Editor.App.ViewModels
             if (player != Playback) StopPlayback();
             if (player != Director) Director.Stop();
             if (player != Sounds) Sounds.Stop();
+            if (player != Videos) Videos.Stop();
             if (player != Soundbooth) Soundbooth.StopPlaying();
         }
 
@@ -162,7 +164,11 @@ namespace Skmr.Editor.App.ViewModels
             RenderCache.IsActive = IsPlaybackVisible;
             if (!IsPlaybackVisible) StopPlayback();
             if (!IsVisible(PanelIds.Example)) Director.Stop();
-            if (!IsVisible(PanelIds.File)) Sounds.Stop();
+            if (!IsVisible(PanelIds.File))
+            {
+                Sounds.Stop();
+                Videos.Stop();
+            }
             if (!Soundbooth.IsReaderVisible && !IsVisible(PanelIds.Takes)) Soundbooth.StopPlaying();
             PanelsChanged?.Invoke();
         }
@@ -179,6 +185,7 @@ namespace Skmr.Editor.App.ViewModels
             if (area == Area.MotionGraphics) Compositions.Continue();
             else if (area is not null) Compositions.Interrupt();
             Sounds.Stop();
+            Videos.Stop();
             Director.Stop();
             OpenAreaChanged?.Invoke();
             UpdatePanels();

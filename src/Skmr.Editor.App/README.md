@@ -102,7 +102,7 @@ The search finds tags, markers and segments as well, everywhere.
 | Action | Input |
 |---|---|
 | Move the playhead of a video or a sound | Click or drag in the ruler or below it, arrow keys (`Shift` for whole seconds), `Home`, `End` |
-| Play a sound | `Space` |
+| Play a video or a sound | `Space` |
 | Remove the opened file from the project | `Delete`, for videos and sounds only in the list |
 
 ### Scripts
@@ -264,7 +264,7 @@ The element `Video` shows H.264, H.265, VP8 and VP9 from MP4, MOV, Matroska and 
 
 `VideoStart` is the time in the video, in seconds, at which the layer begins. Trimming the beginning of the layer changes it, so that the picture stays at the same place in the timeline. The frame rates of video and composition can be different.
 
-The sound of a video has to be AAC, only the first audio track is used. `Volume` is a percentage and can be animated, hidden layers are silent. The preview plays the sound with the default device of Windows and synchronizes the picture to it. The export mixes all layers to stereo AAC. A video whose sound is in another format can be exported after setting its `Volume` to 0.
+The sound of a video has to be AAC, only the first audio track is used. `Volume` is a percentage and can be animated, hidden layers are silent. The preview plays the sound with the default device and synchronizes the picture to it. The export mixes all layers to stereo AAC. A video whose sound is in another format can be exported after setting its `Volume` to 0.
 
 The preview loads videos in the background and shows the previous picture until the new one is ready. The export waits for every frame.
 

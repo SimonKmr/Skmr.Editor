@@ -7,7 +7,7 @@ Looking through recordings and describing them: a list of files, pages that show
 | `….ViewModels` | `FilesViewModel` for the list and the opened file, `VideosViewModel` with the analysis, `ProfilesViewModel`, `NotesViewModel`, `SoundsViewModel`, `FileDetailsViewModel` |
 | `….Views.Files` | `FilePanels` with the list and the pages, `NotesPanel`, `MetadataPanel` |
 | `….Views.Timeline` | Rows for the sound, the analysis and the notes |
-| `….Videos`, `….Sound` | Reading pictures in the background, thumbnails, playing sound on Windows |
+| `….Videos`, `….Sound` | Reading pictures in the background, thumbnails, playing sound on Windows, Linux and macOS |
 
 ## Use it in a program
 The program only supplies two things:

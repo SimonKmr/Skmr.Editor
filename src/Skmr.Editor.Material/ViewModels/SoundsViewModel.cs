@@ -3,7 +3,6 @@ using Skmr.Editor.Engine.Audio;
 using Skmr.Editor.Material.Files;
 using Skmr.Editor.Material.Sound;
 using System;
-using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -37,7 +36,7 @@ namespace Skmr.Editor.Material.ViewModels
     public class SoundsViewModel
     {
         private readonly SoundPlayer player = new();
-        private readonly Stopwatch stopwatch = new();
+        private readonly PlaybackClock clock;
         private readonly DispatcherTimer timer;
         private CancellationTokenSource? cancellation;
         private int playStart;
@@ -47,7 +46,7 @@ namespace Skmr.Editor.Material.ViewModels
         public bool IsPlaying => timer.IsEnabled;
 
         /// <summary>Why nothing is audible, null without problems</summary>
-        public string? PlayError => OperatingSystem.IsWindows() ? player.Error : "Sound is only audible on Windows";
+        public string? PlayError => player.Error;
 
         public event Action? SelectionChanged;
 
@@ -59,6 +58,7 @@ namespace Skmr.Editor.Material.ViewModels
 
         public SoundsViewModel(FilesViewModel files)
         {
+            clock = new(player);
             timer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Input, (_, _) => Advance());
             timer.Stop();
             player.ErrorChanged += () => Changed?.Invoke();
@@ -133,21 +133,15 @@ namespace Skmr.Editor.Material.ViewModels
             playStart = position;
             Show(position);
             var clip = new AudioClip(sound.Path) { Length = (long)sound.Length * AudioMixer.SampleRate / SoundViewModel.PositionsPerSecond };
+            clock.Restart();
             player.Start([clip], (long)position * AudioMixer.SampleRate / SoundViewModel.PositionsPerSecond, null);
-            stopwatch.Restart();
             timer.Start();
             Changed?.Invoke();
         }
 
         private void Advance()
         {
-            if (player.IsStarting)
-            {
-                stopwatch.Restart();
-                return;
-            }
-            // Without a device the time still runs
-            var time = player.Position ?? stopwatch.Elapsed;
+            if (clock.GetTime() is not TimeSpan time) return;
             var position = playStart + (int)(time.TotalSeconds * SoundViewModel.PositionsPerSecond);
             Show(Math.Min(position, Selected!.Length - 1));
             if (position >= Selected.Length) Stop();

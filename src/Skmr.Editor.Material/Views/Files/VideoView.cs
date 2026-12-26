@@ -49,7 +49,7 @@ namespace Skmr.Editor.Material.Views.Files
                 image.RequestDraw();
             }
             vm.SelectionChanged += Update;
-            vm.PositionChanged += image.RequestDraw;
+            vm.TimeChanged += image.RequestDraw;
             vm.VideoChanged += video =>
             {
                 if (video == vm.Selected) Update();

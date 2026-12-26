@@ -11,7 +11,6 @@ using Skmr.Editor.Material.ViewModels;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -47,7 +46,7 @@ namespace Skmr.Editor.App.ViewModels
         private readonly MediaViewModel media;
         private readonly IMicrophones microphones;
         private readonly SoundPlayer player = new();
-        private readonly Stopwatch playTime = new();
+        private readonly PlaybackClock playClock;
         private readonly DispatcherTimer recordTimer;
         private readonly DispatcherTimer playTimer;
         private TakeRecorder? recorder;
@@ -104,6 +103,7 @@ namespace Skmr.Editor.App.ViewModels
             (this.document, this.blocks, this.media, this.microphones) = (document, blocks, media, microphones);
             recordTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(33), DispatcherPriority.Input, (_, _) => CheckRecording());
             recordTimer.Stop();
+            playClock = new(player);
             playTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Input, (_, _) => AdvancePlaying());
             playTimer.Stop();
             player.ErrorChanged += () => Changed?.Invoke();
@@ -487,8 +487,8 @@ namespace Skmr.Editor.App.ViewModels
             Playing = take;
             PlayPosition = take.Start;
             static long ToSamples(double seconds) => (long)(seconds * AudioMixer.SampleRate);
+            playClock.Restart();
             player.Start([new AudioClip(take.Path) { SourceStart = ToSamples(take.Start), Length = ToSamples(take.UsedLength) }], 0, null);
-            playTime.Restart();
             playTimer.Start();
             Changed?.Invoke();
         }
@@ -505,13 +505,8 @@ namespace Skmr.Editor.App.ViewModels
 
         private void AdvancePlaying()
         {
-            if (player.IsStarting)
-            {
-                playTime.Restart();
-                return;
-            }
-            // Without a device the time still runs
-            PlayPosition = Playing!.Start + (player.Position ?? playTime.Elapsed).TotalSeconds;
+            if (playClock.GetTime() is not TimeSpan time) return;
+            PlayPosition = Playing!.Start + time.TotalSeconds;
             if (PlayPosition >= Playing.End) StopPlaying();
             else Progressed?.Invoke();
         }

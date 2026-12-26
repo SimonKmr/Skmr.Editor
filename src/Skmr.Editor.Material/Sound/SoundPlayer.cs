@@ -1,7 +1,6 @@
 ﻿using Skmr.Editor.Engine.Audio;
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.IO;
 using System.Threading.Tasks;
 
@@ -12,11 +11,14 @@ namespace Skmr.Editor.Material.Sound
     /// </summary>
     public class SoundPlayer
     {
-        private WaveOutput? output;
+        // One for every start, so that an outdated one can be recognized. Its output can still need the mixer for a moment
+        private class Session
+        {
+            public volatile AudioMixer Mixer = null!;
+        }
 
-        // Changes with every start, so that an outdated one can be recognized
-        private object? session;
-        private volatile AudioMixer? mixer;
+        private ISoundOutput? output;
+        private Session? session;
 
         /// <summary>The files are still being opened</summary>
         public bool IsStarting { get; private set; }
@@ -36,51 +38,63 @@ namespace Skmr.Editor.Material.Sound
         {
             Stop();
             SetError(null);
-            if (!OperatingSystem.IsWindows()) return;
-
-            var current = session = new object();
+            var current = session = new Session();
             var first = CreateMixer(clips, current);
             if (first.Clips.Count == 0) return;
 
             IsStarting = true;
-            mixer = first;
+            current.Mixer = first;
             var hasSound = await Task.Run(first.Prepare);
             if (session != current) return;
-            IsStarting = false;
-            if (!hasSound) return;
 
-            try
+            void Fill(float[] samples)
             {
-                output = new WaveOutput(AudioMixer.SampleRate, samples =>
+                var count = samples.Length / AudioMixer.Channels;
+                if (length is long end)
                 {
-                    var count = samples.Length / AudioMixer.Channels;
-                    if (length is long end)
-                    {
-                        ReadRepeated(mixer!, position, end, samples);
-                        position = (position + count) % end;
-                    }
-                    else
-                    {
-                        mixer!.Read(position, samples);
-                        position += count;
-                    }
-                });
+                    ReadRepeated(current.Mixer, position, end, samples);
+                    position = (position + count) % end;
+                }
+                else
+                {
+                    current.Mixer.Read(position, samples);
+                    position += count;
+                }
             }
-            catch (Win32Exception e)
+
+            ISoundOutput? opened = null;
+            string? error = null;
+            if (hasSound)
             {
-                SetError(e.Message);
+                try
+                {
+                    // Other systems can wait for their server
+                    opened = OperatingSystem.IsWindows() ? SoundOutput.Open(AudioMixer.SampleRate, Fill) : await Task.Run(() => SoundOutput.Open(AudioMixer.SampleRate, Fill));
+                }
+                catch (SoundDeviceException e)
+                {
+                    error = e.Message;
+                }
             }
+            if (session != current)
+            {
+                opened?.Dispose();
+                return;
+            }
+            output = opened;
+            IsStarting = false;
+            if (error is not null) SetError(error);
         }
 
         /// <summary>Uses other clips from now on, at the same position. The length has to be the same as at the start.</summary>
         /// <returns>False if it has to be started again</returns>
         public bool TryUpdate(Func<IReadOnlyList<AudioClip>> createClips)
         {
-            if (session is null || !OperatingSystem.IsWindows()) return true;
+            if (session is null) return true;
 
             var next = CreateMixer(createClips(), session);
             if (output is null) return next.Clips.Count == 0 || Error is not null;
-            mixer = next;
+            session.Mixer = next;
             return true;
         }
 
@@ -92,9 +106,17 @@ namespace Skmr.Editor.Material.Sound
             IsStarting = false;
         }
 
+        /// <summary>The device does not play anymore. The clips continue without sound.</summary>
+        internal void GiveUp()
+        {
+            output?.Dispose();
+            output = null;
+            SetError("The sound device does not respond");
+        }
+
         public void ClearError() => SetError(null);
 
-        private AudioMixer CreateMixer(IReadOnlyList<AudioClip> clips, object current)
+        private AudioMixer CreateMixer(IReadOnlyList<AudioClip> clips, Session current)
         {
             var context = System.Threading.SynchronizationContext.Current;
             return new AudioMixer(clips)

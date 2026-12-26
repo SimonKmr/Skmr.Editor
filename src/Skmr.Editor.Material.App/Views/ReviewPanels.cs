@@ -111,6 +111,9 @@ namespace Skmr.Editor.Material.App.Views
             var problem = Parts.CreateHint();
             problem.HorizontalAlignment = HorizontalAlignment.Center;
             sound.Children.AddRange([Parts.CreateIcon(ExplorerCategories.Audio.Icon, 80), play, problem]);
+            var playVideo = Palette.CreateButton("", "Play or stop (Space)", vm.Videos.TogglePlaying);
+            playVideo.Background = Palette.Item;
+            var videoProblem = Parts.CreateText(color: Palette.DimText, size: 11);
             var hint = new TextBlock { Text = "Choose a file", FontSize = 12, Foreground = Palette.DimText, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             var name = Parts.CreateText();
             var format = Parts.CreateText(color: Palette.DimText, size: 11);
@@ -121,7 +124,7 @@ namespace Skmr.Editor.Material.App.Views
                 RowDefinitions = new RowDefinitions("Auto,*"),
                 Children =
                 {
-                    new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 12, Margin = new(12, 4, 12, 8), Children = { name.Col(0), format.Col(1) } }.Row(0),
+                    new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto"), ColumnSpacing = 12, Margin = new(12, 4, 12, 8), Children = { name.Col(0), format.Col(1), videoProblem.Col(2), playVideo.Col(3) } }.Row(0),
                     new Panel { Background = Palette.Track, Children = { video, picture, sound, hint } }.Row(1),
                 },
             };
@@ -142,6 +145,10 @@ namespace Skmr.Editor.Material.App.Views
                     FileKind.Audio => vm.Sounds.Selected?.Info is { } info ? $"{info.SampleRate / 1000.0:0.#} kHz, {VideoTexts.GetDuration(info.Duration)}" : null,
                     _ => null,
                 };
+                playVideo.IsVisible = video.IsVisible;
+                playVideo.Content = vm.Videos.IsPlaying ? "■ Stop" : "▶ Play";
+                playVideo.IsEnabled = vm.Videos.Selected is { Info: not null, Error: null };
+                videoProblem.Text = video.IsVisible ? vm.Videos.PlayError : null;
                 play.Content = vm.Sounds.IsPlaying ? "■ Stop" : "▶ Play";
                 play.IsEnabled = vm.Sounds.Selected is { Info: not null, Error: null };
                 problem.Text = vm.Sounds.Selected?.Error ?? (play.IsEnabled ? vm.Sounds.PlayError : null);
@@ -152,6 +159,7 @@ namespace Skmr.Editor.Material.App.Views
             {
                 if (x == vm.Videos.Selected) Update();
             };
+            vm.Videos.PlaybackChanged += Update;
             vm.Sounds.SelectionChanged += Update;
             vm.Sounds.Changed += Update;
             picture.FormatChanged += Update;

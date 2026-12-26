@@ -145,7 +145,7 @@ namespace Skmr.Editor.App.Views.Director
                 foreach (var (curve, index) in VisibleCurves.Select((x, i) => (x, i)).ToArray())
                 {
                     var limits = vm.Rules.Valid?.Limits.Where(x => x.Track == curve.Name).DistinctBy(x => x.Variable).Select(x => (x.Variable, x.Value)).ToArray();
-                    var row = new GraphRow(shown, curve.Track, () => Position, curve.IsRule, limits) { Height = CurveHeight };
+                    var row = new GraphRow(shown, curve.Track, () => TimeSpan.FromSeconds(Position / (double)PositionsPerSecond), curve.IsRule, limits) { Height = CurveHeight };
                     rowOrder.Attach(row.Header, () => index);
                     rows.Add(row);
                 }

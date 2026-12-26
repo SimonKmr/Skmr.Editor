@@ -37,6 +37,8 @@ namespace Skmr.Editor.Material.Views.Files
                 if (!isUpdating && profile.SelectedIndex >= 0) profiles.Choose(profiles.Choices[profile.SelectedIndex]);
             };
             var profileName = new TextBlock { Text = "Profile", FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
+            var play = Palette.CreateButton("", "Play or stop (Space)", vm.TogglePlaying);
+            play.Background = Palette.Item;
             var state = new TextBlock { FontSize = 11, Foreground = Palette.DimText, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
             var analyze = Palette.CreateButton("", null, () =>
             {
@@ -58,7 +60,7 @@ namespace Skmr.Editor.Material.Views.Files
                 IsHitTestVisible = false,
             };
 
-            var header = new FileHeader(files, details, state, profileName, profile, analyze, analyzeAll);
+            var header = new FileHeader(files, details, state, play, profileName, profile, analyze, analyzeAll);
             var upper = new Grid
             {
                 ColumnDefinitions = new ColumnDefinitions("*,Auto"),
@@ -87,8 +89,12 @@ namespace Skmr.Editor.Material.Views.Files
                 if (vm.Selected is not VideoViewModel video) return;
 
                 header.SetDetails(video.Info is { } info ? VideoTexts.GetFormat(info) : null);
-                state.Text = VideoTexts.GetState(video);
-                state.Foreground = video.AnalysisError is not null ? Palette.Error : Palette.DimText;
+                play.Content = vm.IsPlaying ? "■ Stop" : "▶ Play";
+                play.IsEnabled = video.Info is not null && video.Error is null;
+                // Afterwards the analysis is more important
+                var problem = vm.IsPlaying && video.State == AnalysisState.None ? vm.PlayError : null;
+                state.Text = problem ?? VideoTexts.GetState(video);
+                state.Foreground = problem is null && video.AnalysisError is not null ? Palette.Error : Palette.DimText;
                 analyze.IsEnabled = video.Info is not null;
                 analyze.Content = video.State != AnalysisState.None ? "Cancel" : video.Analysis is null ? "Analyze" : "Analyze again";
                 noTracks.IsVisible = video.Tracks.Count == 0 && video.Error is null;
@@ -109,6 +115,7 @@ namespace Skmr.Editor.Material.Views.Files
 
             vm.SelectionChanged += Update;
             vm.VideosChanged += Update;
+            vm.PlaybackChanged += Update;
             vm.VideoChanged += _ => Update();
             Update();
         }
@@ -122,6 +129,7 @@ namespace Skmr.Editor.Material.Views.Files
             var step = isShift ? VideoViewModel.PositionsPerSecond : 1;
             return key switch
             {
+                Key.Space => vm.TogglePlaying,
                 Key.Left => () => vm.GoTo(video.Position - step),
                 Key.Right => () => vm.GoTo(video.Position + step),
                 Key.Home => () => vm.GoTo(0),
