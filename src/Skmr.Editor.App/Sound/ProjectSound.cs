@@ -1,6 +1,7 @@
-﻿using Skmr.Editor.Engine.Audio;
+﻿using Skmr.Editor.App.Models;
+using Skmr.Editor.Engine.Audio;
+using Skmr.Editor.Material.Sound;
 using Skmr.Editor.MotionGraphics.Elements;
-using Skmr.Editor.App.Models;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -12,6 +13,14 @@ namespace Skmr.Editor.App.Sound
     internal static class ProjectSound
     {
         public static long ToSamples(Project project, int frame) => (long)frame * AudioMixer.SampleRate / project.Fps;
+
+        /// <summary>Repeats the sound of the project at the end.</summary>
+        public static void Start(this SoundPlayer player, Project project, int frame)
+            => player.Start(CreateClips(project), ToSamples(project, frame), ToSamples(project, project.Length));
+
+        /// <summary>Uses the changed layers. The frame rate and the length have to be the same as at the start.</summary>
+        /// <returns>False if it has to be started again</returns>
+        public static bool TryUpdate(this SoundPlayer player, Project project) => player.TryUpdate(() => CreateClips(project));
 
         /// <summary>The clips do not refer to the project, which can therefore be edited while they are used.</summary>
         public static IReadOnlyList<AudioClip> CreateClips(Project project)

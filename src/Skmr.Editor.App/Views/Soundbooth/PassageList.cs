@@ -7,7 +7,7 @@ using Avalonia.Markup.Declarative;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Skmr.Editor.App.ViewModels;
-using Skmr.Editor.App.Views.Files;
+using Skmr.Editor.Material.Views.Files;
 using Skmr.Editor.UI.Components;
 using System;
 using System.Linq;

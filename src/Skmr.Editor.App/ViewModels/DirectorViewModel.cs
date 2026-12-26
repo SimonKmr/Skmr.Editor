@@ -1,8 +1,11 @@
 ﻿using Avalonia.Threading;
-using Skmr.Editor.MotionGraphics.Elements;
 using Skmr.Editor.App.Directing;
 using Skmr.Editor.App.Files;
 using Skmr.Editor.App.Models;
+using Skmr.Editor.Data.Notes;
+using Skmr.Editor.Material.Files;
+using Skmr.Editor.Material.ViewModels;
+using Skmr.Editor.MotionGraphics.Elements;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -19,6 +22,7 @@ namespace Skmr.Editor.App.ViewModels
         private readonly FilesViewModel files;
         private readonly MediaViewModel media;
         private readonly VideosViewModel videos;
+        private readonly NotesViewModel notes;
         private readonly DispatcherTimer update;
         private IReadOnlyDictionary<Layer, PlanPlace> places = new Dictionary<Layer, PlanPlace>();
         private Dictionary<string, double?> lengths = [];
@@ -63,13 +67,13 @@ namespace Skmr.Editor.App.ViewModels
         /// <summary>The example or its selected clip changed</summary>
         public event Action? ExampleChanged;
 
-        public DirectorViewModel(DocumentViewModel document, ScriptBlocksViewModel blocks, FilesViewModel files, MediaViewModel media, VideosViewModel videos)
+        public DirectorViewModel(DocumentViewModel document, ScriptBlocksViewModel blocks, FilesViewModel files, MediaViewModel media, VideosViewModel videos, NotesViewModel notes)
         {
-            (this.document, this.blocks, this.files, this.media, this.videos) = (document, blocks, files, media, videos);
+            (this.document, this.blocks, this.files, this.media, this.videos, this.notes) = (document, blocks, files, media, videos, notes);
             Playback = new(Example);
-            Clips = new(Example, new LayersViewModel(Example), Playback, media, blocks);
+            Clips = new(Example, new LayersViewModel(Example), Playback, media, blocks, notes);
             Pictures = new(document);
-            Rules = new(document, videos);
+            Rules = new(document, videos, notes);
             update = new DispatcherTimer(TimeSpan.FromMilliseconds(UpdateDelay), DispatcherPriority.Background, (_, _) => UpdateExample());
             update.Stop();
 
@@ -82,6 +86,12 @@ namespace Skmr.Editor.App.ViewModels
             {
                 // Pictures and waveforms do not change the video
                 if (isActive && lengths.Any(x => x.Value != GetLength(x.Key))) RequestUpdate();
+            };
+            notes.Changed += () =>
+            {
+                // The names of segments and the markers
+                if (isActive) Changed?.Invoke();
+                if (isActive) ExampleChanged?.Invoke();
             };
             Rules.ResultsChanged += () =>
             {
@@ -156,11 +166,16 @@ namespace Skmr.Editor.App.ViewModels
         /// <summary>Begins where something can be seen in the video</summary>
         public PlanContent CreateFile(string path) => new(PlanContentKind.File, path, Start: FileKinds.Get(path) == FileKind.Video ? GetShots(path).FirstOrDefault()?.Start ?? 0 : 0);
 
+        public static PlanContent CreateSegment(string path, TimeNote segment) => new(PlanContentKind.File, path, Start: segment.Start.TotalSeconds, End: segment.End?.TotalSeconds);
+
+        /// <returns>null if it was chosen as a whole file, or if the segment was changed since then</returns>
+        public TimeNote? FindSegment(PlanContent content) => content.End is null ? null : notes.Get(content.Source).Times.FirstOrDefault(x => x.IsSegment && CreateSegment(content.Source, x) == content);
+
         /// <summary>With the heading of the passage, or the one of the part to which it belongs</summary>
         public PlanContent CreateGraphic(string template, PlanPassage passage)
         {
             var heading = Passages.TakeWhile(x => x.Number <= passage.Number).SelectMany(x => x.Items).OfType<HeadingItem>().LastOrDefault();
-            var picture = passage.Items.OfType<PictureItem>().FirstOrDefault()?.Path ?? files.ProjectFiles.FirstOrDefault(x => x.Kind == FileKind.Picture)?.Path ?? "";
+            var picture = passage.Items.OfType<PictureItem>().FirstOrDefault()?.Path ?? files.CollectionFiles.FirstOrDefault(x => x.Kind == FileKind.Picture)?.Path ?? "";
             return new(PlanContentKind.Graphic, template, heading?.Text ?? template, picture);
         }
 
@@ -324,7 +339,7 @@ namespace Skmr.Editor.App.ViewModels
         {
             lengths = [];
             double? GetKnownLength(string path) => lengths.TryGetValue(path, out var length) ? length : lengths[path] = GetLength(path);
-            string[] Find(FileKind kind) => [.. files.ProjectFiles.Where(x => x.Kind == kind && IsUsed(x.Path)).Select(x => x.Path)];
+            string[] Find(FileKind kind) => [.. files.CollectionFiles.Where(x => x.Kind == kind && IsUsed(x.Path)).Select(x => x.Path)];
             // The ones whose length is not known yet follow later
             var footage = Find(FileKind.Video).Where(x => GetKnownLength(x) >= FootageVideo.MinimumLength).Select(x => new FootageVideo(x, GetShots(x))).Where(x => x.Shots.Count > 0).ToArray();
             var music = Find(FileKind.Audio);

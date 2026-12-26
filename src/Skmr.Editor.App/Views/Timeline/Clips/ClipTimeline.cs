@@ -5,8 +5,8 @@ using Avalonia.Media;
 using Skmr.Editor.App.Models;
 using Skmr.Editor.App.ViewModels;
 using Skmr.Editor.App.Views.Timeline.Composition;
-using Skmr.Editor.UI.Components;
 using Skmr.Editor.UI.Components.Timeline;
+using Skmr.Editor.UI.Components;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -31,7 +31,7 @@ namespace Skmr.Editor.App.Views.Timeline.Clips
         public int Position => vm.Compositions.IsVideo ? vm.Playback.CurrentFrame : 0;
         public IReadOnlyList<ITimelineRow> Rows => rows;
         public IReadOnlyList<(int Start, int End)> CachedRanges => vm.RenderCache.Ranges;
-        public IEnumerable<int> SnapPositions => Project.Main.Layers.SelectMany(x => new[] { x.Start, x.End });
+        public IEnumerable<int> SnapPositions => Project.Main.Layers.SelectMany(vm.Clips.GetClipSnapFrames);
 
         public event Action<TimelineChange>? Changed;
 
@@ -43,10 +43,13 @@ namespace Skmr.Editor.App.Views.Timeline.Clips
             vm.RenderCache.Changed += () => Changed?.Invoke(TimelineChange.Cache);
             vm.Clips.IsRipplingChanged += () => Changed?.Invoke(TimelineChange.Content);
             vm.Clips.ToolChanged += () => Changed?.Invoke(TimelineChange.Content);
-            vm.Media.Changed += () =>
+            vm.Media.Changed += UpdateContent;
+            vm.Notes.Changed += UpdateContent;
+
+            void UpdateContent()
             {
                 if (vm.Compositions.IsVideo) Changed?.Invoke(TimelineChange.Content);
-            };
+            }
         }
 
         private ITimelineRow[] CreateRows() => [.. vm.Clips.Tracks.Select(x => new TrackRow(vm, x)), new AddTrackRow(vm.Clips)];
@@ -117,7 +120,7 @@ namespace Skmr.Editor.App.Views.Timeline.Clips
 
         public static MenuItem CreateItem(string text, string? gesture, bool isEnabled, Action action)
         {
-            var item = CompositionTimeline.CreateItem(text, isEnabled, action);
+            var item = Palette.CreateMenuItem(text, isEnabled, action);
             if (gesture is not null) item.InputGesture = KeyGesture.Parse(gesture);
             return item;
         }

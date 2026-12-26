@@ -46,6 +46,11 @@ namespace Skmr.Editor.Director.Rules
         public List<(string Name, Expression<float> Value)> Tracks { get; } = [];
         public List<Limit> Limits { get; } = [];
 
+        /// <summary>The rules can still be used</summary>
+        public List<Problem> Warnings { get; } = [];
+
+        public static bool IsReserved(string name) => reservedWords.Contains(name);
+
         /// <summary>null if the file does not contain one</summary>
         public FilmRule? Film { get; private set; }
 
@@ -226,6 +231,15 @@ namespace Skmr.Editor.Director.Rules
             if (syntax.Name == SceneValue) return sceneValue ?? throw new RuleException(syntax.Position, $"{SceneValue} is only known in the block of a scene");
             if (namesWithProblem.Contains(syntax.Name)) throw new UnknownBecauseOfOtherProblemException();
 
+            if (DataInfo.FindNote(syntax.Name) is { } note)
+            {
+                // It can be deleted, or only exist in another project. The rules must not stop working because of that.
+                if (!data.Any(x => string.Equals(x.FullName, syntax.Name, StringComparison.OrdinalIgnoreCase)))
+                {
+                    Warnings.Add(Suggestion.CreateWarning(syntax.Position, $"No video has '{syntax.Name}', it is always 0", syntax.Name, data.Where(x => x.IsNote).Select(x => x.FullName)));
+                }
+                return new NoteExpression(note);
+            }
             if (data.FirstOrDefault(x => x.FullName == syntax.Name) is not { } info)
             {
                 throw Suggestion.CreateProblem(syntax.Position, $"Unknown name '{syntax.Name}'", syntax.Name, names.Keys.Concat(data.Select(x => x.FullName)).Concat(sceneValue is null ? [] : [SceneValue]));

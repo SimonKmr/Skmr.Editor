@@ -8,9 +8,9 @@ using SkiaSharp;
 using Skmr.Editor.App.Cameras;
 using Skmr.Editor.App.Models;
 using Skmr.Editor.App.ViewModels;
-using Skmr.Editor.App.Videos;
-using Skmr.Editor.UI.Components;
+using Skmr.Editor.Material.Videos;
 using Skmr.Editor.UI.Components.Controls;
+using Skmr.Editor.UI.Components;
 using System;
 
 namespace Skmr.Editor.App.Views.Soundbooth

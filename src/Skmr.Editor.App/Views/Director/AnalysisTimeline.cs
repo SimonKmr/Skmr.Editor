@@ -3,15 +3,16 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Skmr.Editor.MotionGraphics.Elements;
 using Skmr.Editor.App.Directing;
 using Skmr.Editor.App.Models;
-using Skmr.Editor.Director.Rules;
 using Skmr.Editor.App.ViewModels;
-using Skmr.Editor.App.Views.Files;
-using Skmr.Editor.App.Views.Timeline.Videos;
-using Skmr.Editor.UI.Components;
+using Skmr.Editor.Data.Analysis;
+using Skmr.Editor.Director.Rules;
+using Skmr.Editor.Material.ViewModels;
+using Skmr.Editor.Material.Views.Timeline.Videos;
+using Skmr.Editor.MotionGraphics.Elements;
 using Skmr.Editor.UI.Components.Timeline;
+using Skmr.Editor.UI.Components;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -21,7 +22,11 @@ namespace Skmr.Editor.App.Views.Director
 {
     /// <summary>A value over the time of the video that can be shown</summary>
     /// <param name="IsRule">Defined in the rules, otherwise it is measured</param>
-    internal record AnalysisCurve(string Name, bool IsRule, AnalysisTrack Track);
+    internal record AnalysisCurve(string Name, bool IsRule, AnalysisTrack Track)
+    {
+        /// <summary>The user wrote it down</summary>
+        public bool IsNote => !IsRule && Track.Info.IsNote;
+    }
 
     /// <summary>What is known about the whole video that the selected clip shows a part of. Another part can be chosen in it.</summary>
     internal class AnalysisTimeline : ITimeline
@@ -31,7 +36,7 @@ namespace Skmr.Editor.App.Views.Director
 
         private readonly DirectorViewModel vm;
         private VideoViewModel? shown;
-        private IReadOnlyList<AnalysisTrack> tracks = [];
+        private VideoAnalysis? analysis;
         private VideoRules? rules;
 
         // Only the ones that were switched, by their names
@@ -60,7 +65,7 @@ namespace Skmr.Editor.App.Views.Director
         public Control Overlay => rowOrder;
         public event Action<TimelineChange>? Changed;
 
-        /// <summary>First the measured ones, then those of the rules</summary>
+        /// <summary>First the measured ones, then what the user wrote down, then those of the rules</summary>
         public IReadOnlyList<AnalysisCurve> Curves { get; private set; } = [];
 
         /// <summary>Other curves exist, or others are visible</summary>
@@ -115,11 +120,13 @@ namespace Skmr.Editor.App.Views.Director
             var video = vm.SelectedVideo;
             var state = video is null ? null : $"{video.State} {video.AnalysisError}";
             var found = video is null ? null : vm.Rules.Get(video);
-            if (video != shown || found != rules || tracks != (video?.Tracks ?? []) || state != waiting)
+            var known = video is null ? null : vm.Rules.GetAnalysis(video);
+            if (video != shown || found != rules || !ReferenceEquals(known, analysis) || state != waiting)
             {
                 if (video != shown) change |= TimelineChange.Subject;
-                (shown, tracks, rules, waiting) = (video, video?.Tracks ?? [], found, state);
-                Curves = [.. tracks.Select(x => new AnalysisCurve(GraphRow.GetName(x, false), false, x)), .. (rules?.Tracks ?? []).Select(x => new AnalysisCurve(GraphRow.GetName(x, true), true, x))];
+                (shown, analysis, rules, waiting) = (video, known, found, state);
+                var notes = known?.Notes.GetData().Select(x => new AnalysisTrack(x, known.GetValues(x))) ?? [];
+                Curves = [.. (video?.Tracks ?? []).Concat(notes).Select(x => new AnalysisCurve(GraphRow.GetName(x, false), false, x)), .. (rules?.Tracks ?? []).Select(x => new AnalysisCurve(GraphRow.GetName(x, true), true, x))];
                 CreateRows();
                 change |= TimelineChange.Rows;
             }
@@ -137,7 +144,7 @@ namespace Skmr.Editor.App.Views.Director
                 else foreach (var name in vm.Rules.Valid!.Definitions.Where(x => x.Kind == DefinitionKind.Scene).Select(x => x.Name)) rows.Add(new SceneRow(shown, name, [.. rules.Scenes.Where(x => x.Name == name)]));
                 foreach (var (curve, index) in VisibleCurves.Select((x, i) => (x, i)).ToArray())
                 {
-                    var limits = vm.Rules.Valid?.Limits.Where(x => x.Track == curve.Name).DistinctBy(x => x.Variable).ToArray();
+                    var limits = vm.Rules.Valid?.Limits.Where(x => x.Track == curve.Name).DistinctBy(x => x.Variable).Select(x => (x.Variable, x.Value)).ToArray();
                     var row = new GraphRow(shown, curve.Track, () => Position, curve.IsRule, limits) { Height = CurveHeight };
                     rowOrder.Attach(row.Header, () => index);
                     rows.Add(row);
@@ -171,7 +178,7 @@ namespace Skmr.Editor.App.Views.Director
                     continue;
                 }
                 var name = row is GraphRow graph ? graph.Name : (row as SceneRow)?.Scene;
-                if (name is null || CurveExplanation.Create(shown, rules, name, seconds) is not { } explanation) return null;
+                if (name is null || CurveExplanation.Create(shown, analysis, rules, name, seconds) is not { } explanation) return null;
                 // The window stays the same while the mouse is above the same picture
                 if (explained?.Explanation != explanation) explained = (explanation, new ExplanationView(explanation));
                 return new TimelineHover(explained.Value.Content, context => DrawPoints(context, pointer));
@@ -203,17 +210,19 @@ namespace Skmr.Editor.App.Views.Director
         /// <summary>Chooses the part of the video. If it only filled a gap, it is chosen for the passage from now on.</summary>
         private class RangeDrag(DirectorViewModel vm, int passage, PlanColumn column, string path, double origin, double offset, double length, int maximum) : ITimelineDrag
         {
+            // A segment keeps its length
+            private readonly double? segment = vm.GetContents(vm.Passages[passage], column, out _) is [{ Kind: PlanContentKind.File } content] ? content.End - content.Start : null;
             private PlanContent? before;
             private bool isMoved;
 
             public void Move(TimelinePointer pointer)
             {
-                var start = Math.Clamp(pointer.Scale.ToFrame(pointer.Point.X) - offset, 0, Math.Max(0, maximum - length)) / VideoViewModel.PositionsPerSecond;
+                var start = Math.Clamp(pointer.Scale.ToFrame(pointer.Point.X) - offset, 0, Math.Max(0, maximum - Math.Max(length, (segment ?? 0) * VideoViewModel.PositionsPerSecond))) / VideoViewModel.PositionsPerSecond;
                 if (!isMoved && Math.Abs(start - origin) * VideoViewModel.PositionsPerSecond * pointer.Scale.PixelsPerFrame < TimelineScale.DragThreshold) return;
                 if (vm.Passages.Count <= passage) return;
                 if (!isMoved) before = vm.Passages[passage].Entry?.Contents.GetValueOrDefault(column.Id);
                 isMoved = true;
-                vm.SetContent(vm.Passages[passage], column, new(PlanContentKind.File, path, Start: Math.Round(start, 2)), isCompleted: false);
+                vm.SetContent(vm.Passages[passage], column, new(PlanContentKind.File, path, Start: Math.Round(start, 2), End: Math.Round(start, 2) + segment), isCompleted: false);
             }
 
             public void Complete(KeyModifiers modifiers)

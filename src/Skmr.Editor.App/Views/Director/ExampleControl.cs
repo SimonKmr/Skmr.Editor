@@ -4,11 +4,13 @@ using Avalonia.Layout;
 using Avalonia.Markup.Declarative;
 using Avalonia.Media;
 using Skmr.Editor.App.ViewModels;
-using Skmr.Editor.App.Views.Files;
-using Skmr.Editor.UI.Components;
+using Skmr.Editor.Material.ViewModels;
+using Skmr.Editor.Material.Views.Files;
 using Skmr.Editor.UI.Components.Controls;
 using Skmr.Editor.UI.Components.Timeline;
+using Skmr.Editor.UI.Components;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
@@ -45,6 +47,7 @@ namespace Skmr.Editor.App.Views.Director
 
             var curves = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
             var shownCurves = Array.Empty<string>();
+            var updates = new List<Action>();
             void UpdateCurves()
             {
                 // The buttons stay while a slider is dragged
@@ -53,16 +56,38 @@ namespace Skmr.Editor.App.Views.Director
                 {
                     shownCurves = names;
                     curves.Children.Clear();
+                    updates.Clear();
+                    // There can be many notes
+                    var notes = new MenuFlyout();
                     foreach (var name in names)
                     {
-                        var button = Palette.CreateButton(name[(name.LastIndexOf(':') + 1)..].TrimEnd(')'), $"Shows or hides the curve {name}", () =>
+                        void Toggle()
                         {
-                            if (analysis.Curves.FirstOrDefault(x => x.Name == name) is { } curve) analysis.ToggleCurve(curve);
-                        });
+                            if (Find(name) is { } curve) analysis.ToggleCurve(curve);
+                        }
+                        if (Find(name)!.IsNote)
+                        {
+                            if (notes.Items.Count == 0) AddNotes(notes);
+                            var item = new MenuItem { Header = Palette.Escape(name), ToggleType = MenuItemToggleType.CheckBox, StaysOpenOnClick = true };
+                            item.Click += (_, _) => Toggle();
+                            notes.Items.Add(item);
+                            updates.Add(() => item.IsChecked = analysis.IsCurveVisible(Find(name)!));
+                            continue;
+                        }
+                        var button = Palette.CreateButton(name[(name.LastIndexOf(':') + 1)..].TrimEnd(')'), $"Shows or hides the curve {name}", Toggle);
                         curves.Children.Add(button);
+                        updates.Add(() => Palette.SetAccent(button, analysis.IsCurveVisible(Find(name)!)));
                     }
                 }
-                for (int i = 0; i < names.Length; i++) Palette.SetAccent((Button)curves.Children[i], analysis.IsCurveVisible(analysis.Curves[i]));
+                foreach (var update in updates) update();
+            }
+            AnalysisCurve? Find(string name) => analysis.Curves.FirstOrDefault(x => x.Name == name);
+            void AddNotes(MenuFlyout menu)
+            {
+                var button = Palette.CreateButton("Notes  ⌄", "Shows or hides curves of the tags, markers and segments that were added in Files", () => { });
+                button.Flyout = menu;
+                curves.Children.Add(button);
+                updates.Add(() => Palette.SetAccent(button, analysis.Curves.Any(x => x.IsNote && analysis.IsCurveVisible(x))));
             }
             analysis.CurvesChanged += UpdateCurves;
 

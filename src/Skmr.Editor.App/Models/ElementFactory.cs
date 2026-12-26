@@ -1,12 +1,12 @@
-﻿using Skmr.Editor.Data;
-using Skmr.Editor.Data.Colors;
+﻿using Skmr.Editor.Data.Colors;
+using Skmr.Editor.Data;
+using Skmr.Editor.Material.Videos;
 using Skmr.Editor.MotionGraphics.Attributes;
-using Skmr.Editor.MotionGraphics.Elements;
 using Skmr.Editor.MotionGraphics.Elements.Patterns;
+using Skmr.Editor.MotionGraphics.Elements;
 using Skmr.Editor.MotionGraphics.Enums;
-using Skmr.Editor.MotionGraphics.Structs;
 using Skmr.Editor.MotionGraphics.Structs.Noise;
-using Skmr.Editor.App.Videos;
+using Skmr.Editor.MotionGraphics.Structs;
 using System;
 using System.Collections.Generic;
 using System.Linq;

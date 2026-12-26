@@ -5,8 +5,9 @@ using Avalonia.Media;
 using Skmr.Editor.App.Files;
 using Skmr.Editor.App.Models;
 using Skmr.Editor.App.ViewModels;
-using Skmr.Editor.UI.Components;
+using Skmr.Editor.Material.Files;
 using Skmr.Editor.UI.Components.Controls;
+using Skmr.Editor.UI.Components;
 using System;
 using System.IO;
 using System.Linq;
@@ -49,12 +50,6 @@ namespace Skmr.Editor.App.Views.Files
             return new Grid { ColumnDefinitions = new ColumnDefinitions("72,*"), Children = { text.Col(0), editor.Col(1) } };
         }
 
-        public static string GetSize(string path)
-        {
-            var file = new FileInfo(path);
-            return !file.Exists ? "The file does not exist anymore" : FileDetails.GetSize(file.Length);
-        }
-
         /// <param name="first">An additional choice at the beginning, for which null is passed</param>
         /// <param name="selected">Name of the template, empty for none, null for the first choice</param>
         public static ComboBox CreateTemplateList(Project project, string? first, string? selected, Action<string?> select)
@@ -86,7 +81,7 @@ namespace Skmr.Editor.App.Views.Files
             var template = vm.Blocks.GetTemplate(graphic);
             var content = graphic.CreateContent();
             var panel = PanelParts.CreatePanel(graphic.Name);
-            if (graphic is PictureItem picture) panel.Children.Add(PanelParts.CreateText($"{Path.GetFileName(picture.Path)}, {PanelParts.GetSize(picture.Path)}", isDim: true));
+            if (graphic is PictureItem picture) panel.Children.Add(PanelParts.CreateText($"{Path.GetFileName(picture.Path)}, {FileDetails.GetSize(picture.Path)}", isDim: true));
 
             if (template is null) panel.Children.Add(PanelParts.CreateText("No motion graphic is made from this.", isDim: true));
             else panel.Children.Add(new GraphicPreview(project, template, content));
@@ -132,7 +127,7 @@ namespace Skmr.Editor.App.Views.Files
     {
         public Control? Create(ScriptItem item) => item is not FileItem file ? null
             : PanelParts.CreatePanel(Path.GetFileName(file.Path),
-                PanelParts.CreateText($"{(file.Kind == FileKind.Video ? "Video" : "Sound")}, {PanelParts.GetSize(file.Path)}", isDim: true),
+                PanelParts.CreateText($"{(file.Kind == FileKind.Video ? "Video" : "Sound")}, {FileDetails.GetSize(file.Path)}", isDim: true),
                 PanelParts.CreateButton("Open", "Shows the file instead of the script", () => vm.Files.Open(new SourceFile(file.Path, "", file.Kind))));
     }
 

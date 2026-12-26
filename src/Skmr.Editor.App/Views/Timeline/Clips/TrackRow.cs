@@ -3,14 +3,16 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Skmr.Editor.MotionGraphics.Elements;
 using Skmr.Editor.App.Models;
-using Skmr.Editor.App.Sound;
 using Skmr.Editor.App.ViewModels;
 using Skmr.Editor.App.Views.Timeline.Composition;
-using Skmr.Editor.UI.Components;
+using Skmr.Editor.Material.Sound;
+using Skmr.Editor.Material.ViewModels;
+using Skmr.Editor.Material.Views.Timeline.Notes;
+using Skmr.Editor.MotionGraphics.Elements;
 using Skmr.Editor.UI.Components.Controls;
 using Skmr.Editor.UI.Components.Timeline;
+using Skmr.Editor.UI.Components;
 using System;
 using System.Globalization;
 using System.Linq;
@@ -277,8 +279,38 @@ namespace Skmr.Editor.App.Views.Timeline.Clips
                 {
                     context.DrawEllipse(Palette.Text, null, new Point(scale.ToX(frame), bar.Bottom - 4), 2, 2);
                 }
+                DrawMarkers(context, vm, clip, bar, width, scale);
             }
             if (isSelected && !isFilled) context.DrawRectangle(null, new Pen(accent, 2), bar.Deflate(1), 2, 2);
+        }
+
+        // Below the title, the names as far as there is space until the next one
+        private static void DrawMarkers(DrawingContext context, ClipsViewModel vm, Layer clip, Rect bar, double width, TimelineScale scale)
+        {
+            var markers = vm.GetMarkers(clip).ToArray();
+            for (int i = 0; i < markers.Length; i++)
+            {
+                var x = Math.Round(scale.ToX(markers[i].Frame)) + 0.5;
+                if (x > width) break;
+                var end = Math.Min(bar.Right, i + 1 < markers.Length ? scale.ToX(markers[i + 1].Frame) : double.MaxValue) - 2;
+                if (end < 0) continue;
+                var color = NoteColors.Get(markers[i].Note.Color);
+                var top = bar.Top + TitleHeight;
+                context.DrawLine(new Pen(color), new Point(x, bar.Top), new Point(x, bar.Bottom));
+                var left = x + MarkerFlag.Width + 3;
+                if (end - left > 12)
+                {
+                    var text = new FormattedText(markers[i].Note.Name, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Typeface.Default, 10, color)
+                    {
+                        MaxTextWidth = end - left - 3,
+                        MaxLineCount = 1,
+                        Trimming = TextTrimming.CharacterEllipsis,
+                    };
+                    context.FillRectangle(new SolidColorBrush(Colors.Black, 0.6), new Rect(x, top, left - x + text.Width + 3, text.Height));
+                    context.DrawText(text, new Point(left, top));
+                }
+                MarkerFlag.Draw(context, new Point(x, top + 2), color);
+            }
         }
 
         private static void DrawPictures(DrawingContext context, ClipsViewModel vm, MediaFile file, Layer clip, Rect bar, Rect visible, TimelineScale scale)

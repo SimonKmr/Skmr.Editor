@@ -22,7 +22,9 @@ namespace Skmr.Editor.App.ViewModels
 
         private static readonly Dictionary<Area, Func<DockLayout>> defaults = new()
         {
-            [Area.Files] = () => new(new DockSplit(false, Fixed(320, PanelIds.FileList), new DockGroup(PanelIds.File)), PanelIds.File),
+            [Area.Files] = () => new(new DockSplit(false,
+                new DockSplit(true, new DockGroup(PanelIds.FileList), new DockGroup(PanelIds.Notes) { Size = DockSize.Share(0.8) }) { Size = new(320) },
+                new DockGroup(PanelIds.File)), PanelIds.File),
             [Area.MotionGraphics] = () => new(CreateEditor(Fixed(436, PanelIds.Composition), Fixed(270, PanelIds.Easing), PanelIds.Layers), PanelIds.Layers),
             [Area.Soundbooth] = () => new(new DockSplit(false, Fixed(331, PanelIds.Passages), new DockGroup(PanelIds.Reader), Fixed(340, PanelIds.Takes)), PanelIds.Reader),
             [Area.Director] = () => new(new DockSplit(true,

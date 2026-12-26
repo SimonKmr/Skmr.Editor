@@ -38,6 +38,8 @@ Everything below then works without further settings. The theme is always dark a
 - Colors always come from `Palette`. A new one gets a name for its purpose, not for how it looks.
 - Not more than one button in a panel is the most important one: `Palette.SetAccent(button)`.
 - Buttons that can be switched on use the same method: `Palette.SetAccent(button, isOn)`. Do not set `Foreground` for it, the theme also knows the colors below the mouse. Small pictures to choose from, such as the curves of a fade, use `Selected` instead, because they are drawn in the color of the text.
+- Names that the user chose, such as tags, are round: `Palette.CreateChip`. A chip that filters a list is switched on with `Palette.SetAccent` as well.
+- Texts of menus and buttons that contain a name of the user need `Palette.Escape`, otherwise its first underscore disappears. `CreateButton` and `CreateChip` already do it.
 - Buttons, sliders and check boxes in the editor are not `Focusable`, otherwise the space key would press them instead of playing.
 - Text in panels is 12 high, in small controls and explanations 11. Titles are 12 and semi-bold: `Palette.CreateTitle`. `FontSize` has to be set for it, controls without it have the 14 of the FluentTheme, which only dialogs use.
 - Colors and sizes for all controls of a kind belong to `EditorTheme`, not to `Resources` of a single control.

@@ -1,6 +1,8 @@
-﻿using Skmr.Editor.App.Models;
-using Skmr.Editor.App.Cameras;
+﻿using Skmr.Editor.App.Cameras;
+using Skmr.Editor.App.Files;
+using Skmr.Editor.App.Models;
 using Skmr.Editor.App.Sound;
+using Skmr.Editor.Material.ViewModels;
 using Skmr.Editor.UI.Components.Docking;
 using System;
 using System.Linq;
@@ -20,9 +22,11 @@ namespace Skmr.Editor.App.ViewModels
         public LayoutsViewModel Layouts { get; }
         public FilesViewModel Files { get; }
         public FileDetailsViewModel Details { get; }
+        public NotesViewModel Notes { get; }
         public ScriptViewModel Script { get; }
         public ScriptBlocksViewModel Blocks { get; }
         public CompositionsViewModel Compositions { get; }
+        public ProfilesViewModel Profiles { get; }
         public VideosViewModel Videos { get; }
         public SoundsViewModel Sounds { get; }
         public PlaybackViewModel Playback { get; }
@@ -67,24 +71,40 @@ namespace Skmr.Editor.App.ViewModels
             Document = new();
             Workspaces = new(Document);
             Layouts = new(Document);
-            Files = new(Document);
-            Details = new(Document, Files);
+            var projectFiles = new ProjectFiles(Document);
+            Files = new(projectFiles);
+            Details = new(projectFiles, Files);
+            Notes = new(Document, Files);
             Script = new(Document);
             Blocks = new(Document, Files);
             Compositions = new(Document, Blocks);
-            Videos = new(Files);
+            Profiles = new(Files);
+            Videos = new(Files, Profiles);
             Sounds = new(Files);
             Playback = new(Document);
             Layers = new(Document);
             Timeline = new(Document, Playback);
             Keyframes = new(Document, Playback, Layers, Timeline);
-            Media = new(Document);
-            Clips = new(Document, Layers, Playback, Media, Blocks);
-            Explorer = new(Document, Files, Media, Blocks);
+            Media = new();
+            Document.Opened += Media.Clear;
+            Clips = new(Document, Layers, Playback, Media, Blocks, Notes);
+            Explorer = new(Document, Files, Media, Blocks, Notes);
             Soundbooth = new(Document, Blocks, Media, microphones ?? new WindowsMicrophones(), cameras ?? new WindowsCameras());
-            Director = new(Document, Blocks, Files, Media, Videos);
+            Director = new(Document, Blocks, Files, Media, Videos, Notes);
             Export = new(Document);
             RenderCache = new(Document, Compositions, Playback, Export);
+
+            Notes.TimeRequested += time =>
+            {
+                Videos.GoTo((int)Math.Round(time.TotalSeconds * VideoViewModel.PositionsPerSecond));
+                Sounds.GoTo((int)Math.Round(time.TotalSeconds * SoundViewModel.PositionsPerSecond));
+            };
+            // While a sound is playing several ones can be added without interruption, and named later
+            Notes.Added += () =>
+            {
+                if (!Sounds.IsPlaying) Notes.EditName();
+            };
+            Notes.NameRequested += ShowNotes;
 
             // Last, so that all others already know the restored project
             Document.Restored += old =>
@@ -109,6 +129,13 @@ namespace Skmr.Editor.App.ViewModels
             Sounds.Changed += () => StopOthers(Sounds, Sounds.IsPlaying);
             Soundbooth.Changed += () => StopOthers(Soundbooth, Soundbooth.Playing is not null);
             UpdatePanels();
+        }
+
+        // The name is written in their panel, which can be behind another one or closed
+        private void ShowNotes()
+        {
+            if (Layout.Find(PanelIds.Notes) is null && Layout.Find(PanelIds.File) is { } file) Layout.Move(PanelIds.Notes, file, DockSide.Right);
+            Layout.Select(PanelIds.Notes);
         }
 
         private void StopOthers(object player, bool isPlaying)

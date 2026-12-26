@@ -25,6 +25,9 @@ namespace Skmr.Editor.App.Views.Timeline.Clips
         private readonly IReadOnlyDictionary<Layer, ClipsViewModel.ClipPosition> origin;
         private readonly IReadOnlySet<Layer> edited;
         private readonly RippleTrim? ripple;
+
+        // Of the trimmed clip itself, they stay at their place
+        private readonly int[] markers;
         private TimelineScale scale;
         private int? snapped;
         private bool isMoved;
@@ -45,6 +48,7 @@ namespace Skmr.Editor.App.Views.Timeline.Clips
             (originalTrack, originalStart, originalEnd) = (clip.Track!, clip.Start, clip.End);
             edited = part == LayerPart.Whole ? vm.Clips.GetEdited(clip) : vm.Clips.GetTrimmed(clip, part == LayerPart.Start);
             origin = vm.Clips.GetArrangement();
+            markers = part == LayerPart.Whole ? [] : [.. vm.Clips.GetMarkers(clip, isAll: true).Select(x => x.Frame)];
             if (part != LayerPart.Whole && vm.Clips.IsRippling) ripple = vm.Clips.CreateRippleTrim(clip, part == LayerPart.Start);
         }
 
@@ -61,13 +65,13 @@ namespace Skmr.Editor.App.Views.Timeline.Clips
             if (ripple is not null)
             {
                 var original = part == LayerPart.Start ? originalStart : originalEnd;
-                int[] staying = vm.Clips.IsSnapping != pointer.IsShift ? [.. ripple.SnapFrames, vm.Playback.CurrentFrame] : [];
+                int[] staying = vm.Clips.IsSnapping != pointer.IsShift ? [.. ripple.SnapFrames, .. markers, vm.Playback.CurrentFrame] : [];
                 vm.Clips.Trim(ripple, scale.Snap(original + offset, staying));
                 // The beginning of the clip does not move
                 snapped = part == LayerPart.End && staying.Contains(clip.End) ? clip.End : null;
                 return;
             }
-            var targets = vm.Clips.IsSnapping != pointer.IsShift ? vm.Clips.GetSnapFrames(edited).ToArray() : [];
+            var targets = vm.Clips.IsSnapping != pointer.IsShift ? [.. vm.Clips.GetSnapFrames(edited), .. markers] : (int[])[];
             switch (part)
             {
                 case LayerPart.Whole:

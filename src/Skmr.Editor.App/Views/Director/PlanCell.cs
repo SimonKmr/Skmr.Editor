@@ -6,13 +6,13 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Skmr.Editor.App.Directing;
-using Skmr.Editor.App.Files;
 using Skmr.Editor.App.Models;
 using Skmr.Editor.App.ViewModels;
 using Skmr.Editor.App.Views.Explorer;
-using Skmr.Editor.App.Views.Files;
-using Skmr.Editor.UI.Components;
+using Skmr.Editor.Material.Files;
+using Skmr.Editor.Material.Views.Files;
 using Skmr.Editor.UI.Components.Explorer;
+using Skmr.Editor.UI.Components;
 using System;
 using System.Linq;
 
@@ -73,7 +73,7 @@ namespace Skmr.Editor.App.Views.Director
             var filling = isAutomatic && content is null ? vm.GetFilling(passage, column) : null;
             if (filling is not null) content = new(PlanContentKind.File, filling.VideoPath, Start: filling.VideoStart);
 
-            string? problem = null;
+            string? problem = null, description = null;
             Bitmap? bitmap = null;
             detail.Text = null;
             switch (content?.Kind)
@@ -96,7 +96,15 @@ namespace Skmr.Editor.App.Views.Director
                     name.Text = System.IO.Path.GetFileName(content.Source);
                     problem = main.Media.Get(content.Source).Error;
                     bitmap = GetPicture(content.Source, content.Start);
-                    if (FileKinds.Get(content.Source) == FileKind.Video) detail.Text = VideoTexts.GetDuration(TimeSpan.FromSeconds(content.Start));
+                    if (content.End is double end)
+                    {
+                        var time = $"{VideoTexts.GetDuration(TimeSpan.FromSeconds(content.Start))} – {VideoTexts.GetDuration(TimeSpan.FromSeconds(end))}";
+                        var segment = vm.FindSegment(content)?.Name;
+                        // There is not enough space for the end next to a name
+                        detail.Text = segment is null ? time : $"{segment}, {VideoTexts.GetDuration(TimeSpan.FromSeconds(content.Start))}";
+                        description = $"{name.Text}\n{(segment is null ? "" : segment + ", ")}{time}";
+                    }
+                    else if (FileKinds.Get(content.Source) == FileKind.Video) detail.Text = VideoTexts.GetDuration(TimeSpan.FromSeconds(content.Start));
                     break;
                 default:
                     name.Text = "";
@@ -114,7 +122,7 @@ namespace Skmr.Editor.App.Views.Director
             sign.Text = content is not null ? "" : isAutomatic ? "+" : "Nothing";
             picture.Background = content is null ? null : Palette.Item;
             picture.BorderBrush = IsSelected ? Palette.Accent : Brushes.Transparent;
-            ToolTip.SetTip(this, problem ?? (filling is not null ? $"{name.Text} fills the gap" : content is null ? "Choose what is shown during this passage"
+            ToolTip.SetTip(this, problem ?? description ?? (filling is not null ? $"{name.Text} fills the gap" : content is null ? "Choose what is shown during this passage"
                 : isAutomatic ? $"{name.Text}, comes from the script" : name.Text));
         }
 

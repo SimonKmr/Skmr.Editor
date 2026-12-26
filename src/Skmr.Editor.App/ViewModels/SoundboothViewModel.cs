@@ -1,10 +1,13 @@
 ﻿using Avalonia.Threading;
 using Skmr.Editor.Analyzer.Audio;
-using Skmr.Editor.Engine.Audio;
 using Skmr.Editor.App.Cameras;
 using Skmr.Editor.App.Files;
 using Skmr.Editor.App.Models;
 using Skmr.Editor.App.Sound;
+using Skmr.Editor.Engine.Audio;
+using Skmr.Editor.Material.Files;
+using Skmr.Editor.Material.Sound;
+using Skmr.Editor.Material.ViewModels;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;

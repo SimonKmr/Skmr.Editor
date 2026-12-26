@@ -27,7 +27,7 @@ namespace Skmr.Editor.App.Directing
         public static RuleInsert CreateTrack(RuleFile rules, DataInfo data, int line)
         {
             var name = GetFreeName(rules, data.Name.ToLowerInvariant());
-            return CreateStatement(rules, line, $"track {name} = {GetText(data)}", name);
+            return CreateStatement(rules, line, $"track {name} = {data.Expression}", name);
         }
 
         /// <summary>Below the other ones, because it has to be above its use</summary>
@@ -50,9 +50,6 @@ namespace Skmr.Editor.App.Directing
             return CreateStatement(rules, int.MaxValue, $"scene {name} = {value}", name);
         }
 
-        /// <summary>As it is written in a rule file</summary>
-        public static string GetText(DataInfo data) => data.Kind == DataKind.Feature ? $"count({data.FullName})" : data.FullName;
-
         // After the statement at the line, or at the end
         private static RuleInsert CreateStatement(RuleFile rules, int line, string text, string argument)
         {
@@ -74,7 +71,7 @@ namespace Skmr.Editor.App.Directing
         private static string GetFreeName(RuleFile rules, string name)
         {
             var result = name;
-            for (int i = 2; rules.Definitions.Any(x => x.Name == result); i++) result = name + i;
+            for (int i = 2; RuleFile.IsReserved(result) || rules.Definitions.Any(x => x.Name == result); i++) result = name + i;
             return result;
         }
     }

@@ -11,12 +11,13 @@ using Skmr.Editor.App.Views.Director;
 using Skmr.Editor.App.Views.Explorer;
 using Skmr.Editor.App.Views.Files;
 using Skmr.Editor.App.Views.Soundbooth;
-using Skmr.Editor.UI.Components;
-using Skmr.Editor.UI.Components.Docking;
-using Skmr.Editor.UI.Components.Navigation;
-using Skmr.Editor.UI.Components.Explorer;
+using Skmr.Editor.Material.Views.Files;
 using Skmr.Editor.UI.Components.Controls;
+using Skmr.Editor.UI.Components.Docking;
+using Skmr.Editor.UI.Components.Explorer;
+using Skmr.Editor.UI.Components.Navigation;
 using Skmr.Editor.UI.Components.Text;
+using Skmr.Editor.UI.Components;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -124,7 +125,14 @@ namespace Skmr.Editor.App.Views
         /// </summary>
         private IEnumerable<DockItem> CreatePanels()
         {
-            var files = new FilePanels(vm);
+            var files = new FilePanels(vm.Files, vm.Videos, vm.Notes,
+            [
+                new ScriptPage(vm),
+                new VideoPage(vm.Files, vm.Videos, vm.Profiles, vm.Notes, vm.Details),
+                new AudioPage(vm.Files, vm.Sounds, vm.Notes, vm.Details),
+                new PicturePage(vm.Files, vm.Details),
+            ], () => vm.IsVisible(PanelIds.FileList));
+            var notes = new NotesPanel(vm.Notes, Playhead.Create(vm.Videos, vm.Sounds));
             var soundbooth = new SoundboothControl(vm, () => Save(false));
             var example = new ExampleControl(vm);
             var clipTimeline = new ClipTimelineControl(vm);
@@ -140,6 +148,7 @@ namespace Skmr.Editor.App.Views
                 new(PanelIds.Plan, "Plan", new PlanView(vm)) { GetCommand = CreateCommands((key, _) => ExampleControl.GetPlanCommand(vm.Director, key)), MinimumSize = new(300, 120) },
                 new(PanelIds.Rules, "Rules", new RulesView(vm)) { MinimumSize = new(300, 160) },
                 new(PanelIds.FileList, "Files", files.List) { GetCommand = CreateCommands((key, _) => files.GetListCommand(key)), MinimumSize = new(200, 120) },
+                new(PanelIds.Notes, "Notes", notes) { GetCommand = CreateCommands((key, _) => notes.GetCommand(key)), MinimumSize = new(200, 120) },
                 new(PanelIds.Takes, "Takes", new TakeList(vm.Soundbooth)) { GetCommand = CreateCommands((key, _) => GetSoundboothCommand(key)), MinimumSize = new(240, 100) },
                 new(PanelIds.Explorer, "Explorer", new ExplorerView(new ClipExplorer(vm, clipTimeline), ExplorerLayout.Tiles)) { MinimumSize = new(140, 120) },
                 new(PanelIds.Material, "Material", new ExplorerView(new DirectorExplorer(vm), ExplorerLayout.Rows)) { MinimumSize = new(200, 120) },
@@ -322,15 +331,24 @@ namespace Skmr.Editor.App.Views
             _ => null,
         };
 
+        private bool AreNotesVisible => vm.IsVisible(PanelIds.File) || vm.IsVisible(PanelIds.Notes);
+
         // The passage that is being recorded has to stay
         private void Undo()
         {
-            if (!vm.Soundbooth.IsRecording) vm.Document.Undo();
+            if (vm.Soundbooth.IsRecording) return;
+            vm.Document.CompleteInput();
+            // Notes do not belong to the project, they are only undone where they can be seen
+            if (AreNotesVisible && vm.Notes.CanUndo) vm.Notes.Undo();
+            else vm.Document.Undo();
         }
 
         private void Redo()
         {
-            if (!vm.Soundbooth.IsRecording) vm.Document.Redo();
+            if (vm.Soundbooth.IsRecording) return;
+            vm.Document.CompleteInput();
+            if (AreNotesVisible && vm.Notes.CanRedo) vm.Notes.Redo();
+            else vm.Document.Redo();
         }
 
         private Action? GetEditCommand(Key key, bool isShift) => key switch

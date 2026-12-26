@@ -5,6 +5,7 @@ using Avalonia.Media;
 using Skmr.Editor.App.Models;
 using Skmr.Editor.App.Sound;
 using Skmr.Editor.App.ViewModels;
+using Skmr.Editor.Material.Sound;
 using Skmr.Editor.UI.Components;
 using System;
 using System.Collections.Generic;

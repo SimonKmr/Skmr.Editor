@@ -13,7 +13,7 @@ Building blocks for user interfaces with [Avalonia](https://avaloniaui.net). The
 
 A program calls `EditorTheme.Apply(application)` when it starts, so that all controls have the same colors. The [style guide](STYLEGUIDE.md) shows them and describes when to use which one.
 
-An explorer only describes its content. Searching, folders, selection, keys, context menus and dragging belong to the view. `ClipExplorer` and `FileExplorer` in `Skmr.Editor.App` are examples:
+An explorer only describes its content. Searching, folders, selection, keys, context menus and dragging belong to the view. `ClipExplorer` in `Skmr.Editor.App` and `FileExplorer` in `Skmr.Editor.Material` are examples:
 
 ```csharp
 var category = new ExplorerCategory("Videos", "M2,3 H18 V17 H2 Z");     // one object for each kind, everywhere

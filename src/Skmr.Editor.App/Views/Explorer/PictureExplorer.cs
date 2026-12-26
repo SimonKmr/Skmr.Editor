@@ -1,5 +1,8 @@
 ﻿using Skmr.Editor.App.Files;
 using Skmr.Editor.App.ViewModels;
+using Skmr.Editor.Material.Files;
+using Skmr.Editor.Material.ViewModels;
+using Skmr.Editor.Material.Views.Explorer;
 using Skmr.Editor.UI.Components.Explorer;
 using System;
 using System.Collections.Generic;
@@ -34,7 +37,7 @@ namespace Skmr.Editor.App.Views.Explorer
             this.choose = choose;
             Commands = [new("Browse…", "Choose another file", browse)];
 
-            var project = vm.Files.ProjectFiles.Where(x => x.Kind == FileKind.Picture).ToArray();
+            var project = vm.Files.CollectionFiles.Where(x => x.Kind == FileKind.Picture).ToArray();
             // The same file can be in both
             var known = project.Select(x => x.Path).ToHashSet(FilesViewModel.PathComparer);
             var folder = vm.Files.Folder?.Files.Where(x => x.Kind == FileKind.Picture && !known.Contains(x.Path)) ?? [];

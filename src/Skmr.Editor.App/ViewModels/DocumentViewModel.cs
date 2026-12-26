@@ -1,5 +1,6 @@
-﻿using Skmr.Editor.MotionGraphics.Elements;
-using Skmr.Editor.App.Models;
+﻿using Skmr.Editor.App.Models;
+using Skmr.Editor.Material.Files;
+using Skmr.Editor.MotionGraphics.Elements;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -24,13 +25,20 @@ namespace Skmr.Editor.App.ViewModels
     /// The opened project with its file and undo steps. Edits are shown immediately, but only become
     /// a step for undo with <see cref="Commit"/>, so that dragging something is a single step.
     /// </summary>
-    public class DocumentViewModel
+    public class DocumentViewModel : IEditHistory
     {
         private const int MaximumUndoSteps = 200;
 
-        private readonly List<string> undoSteps = [];
-        private readonly Stack<string> redoSteps = [];
-        private string committed;
+        /// <summary>The project at one point of the history. It stays the same object if only the layout changes.</summary>
+        private class Step(string text, int version)
+        {
+            public int Version { get; } = version;
+            public string Text { get; set; } = text;
+        }
+
+        private readonly List<Step> undoSteps = [];
+        private readonly Stack<Step> redoSteps = [];
+        private Step committed;
         private string saved;
 
         public Project Project { get; private set; } = new();
@@ -38,9 +46,15 @@ namespace Skmr.Editor.App.ViewModels
 
         public bool CanUndo => undoSteps.Count > 0;
         public bool CanRedo => redoSteps.Count > 0;
-        public bool HasUnsavedChanges => committed != saved;
+        public bool HasUnsavedChanges => committed.Text != saved;
+
+        /// <summary>How many edits lead to the current state</summary>
+        public int Version => committed.Version;
 
         public event Action<Change>? Changed;
+
+        /// <summary>There is a new step for undo</summary>
+        public event Action? Committed;
 
         /// <summary>Another project was opened</summary>
         public event Action? Opened;
@@ -65,7 +79,7 @@ namespace Skmr.Editor.App.ViewModels
 
         public DocumentViewModel()
         {
-            committed = saved = Project.Save();
+            committed = new Step(saved = Project.Save(), 0);
         }
 
         public void Notify(Change change) => Changed?.Invoke(change);
@@ -77,7 +91,7 @@ namespace Skmr.Editor.App.ViewModels
             Project = project;
             FilePath = path;
             if (path is not null) FindMovedFiles(project, path);
-            committed = saved = project.Save();
+            committed = new Step(saved = project.Save(), 0);
             undoSteps.Clear();
             redoSteps.Clear();
             Opened?.Invoke();
@@ -136,7 +150,7 @@ namespace Skmr.Editor.App.ViewModels
         public void MarkAsSaved(string path, string? text = null)
         {
             FilePath = path;
-            saved = text ?? committed;
+            saved = text ?? committed.Text;
             Notify(Change.Structure);
         }
 
@@ -216,12 +230,13 @@ namespace Skmr.Editor.App.ViewModels
         public void Commit()
         {
             var current = Project.Save();
-            if (current == committed) return;
+            if (current == committed.Text) return;
 
             undoSteps.Add(committed);
             if (undoSteps.Count > MaximumUndoSteps) undoSteps.RemoveAt(0);
             redoSteps.Clear();
-            committed = current;
+            committed = new Step(current, committed.Version + 1);
+            Committed?.Invoke();
         }
 
         /// <summary>Changes the project, but is no step for undo, because it is not part of the video.</summary>
@@ -230,7 +245,7 @@ namespace Skmr.Editor.App.ViewModels
             if (Project.Layout == path) return;
             Commit();
             Project.Layout = path;
-            committed = Project.Save();
+            committed.Text = Project.Save();
             Notify(Change.Structure);
         }
 
@@ -258,11 +273,11 @@ namespace Skmr.Editor.App.ViewModels
         private void Restore()
         {
             var old = Project;
-            Project = Project.Load(committed);
+            Project = Project.Load(committed.Text);
             if (Project.Layout != old.Layout)
             {
                 Project.Layout = old.Layout;
-                committed = Project.Save();
+                committed.Text = Project.Save();
             }
 
             // The template stays open, unless it does not exist anymore

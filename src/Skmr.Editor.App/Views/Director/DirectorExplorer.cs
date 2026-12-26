@@ -2,7 +2,11 @@
 using Skmr.Editor.App.Models;
 using Skmr.Editor.App.ViewModels;
 using Skmr.Editor.App.Views.Explorer;
-using Skmr.Editor.App.Views.Files;
+using Skmr.Editor.Material.Files;
+using Skmr.Editor.Material.Sound;
+using Skmr.Editor.Material.ViewModels;
+using Skmr.Editor.Material.Views.Explorer;
+using Skmr.Editor.Material.Views.Files;
 using Skmr.Editor.UI.Components.Explorer;
 using System;
 using System.Collections.Generic;
@@ -23,11 +27,14 @@ namespace Skmr.Editor.App.Views.Director
 
         public string? Title => null;
         public IReadOnlyList<ExplorerCategory> Categories { get; } =
-            [ExplorerCategories.Videos, ExplorerCategories.Audio, ExplorerCategories.Pictures, ExplorerCategories.Recordings, ExplorerCategories.MotionGraphics];
+            [ExplorerCategories.Videos, ExplorerCategories.Audio, ExplorerCategories.Pictures, ProjectCategories.Recordings, ProjectCategories.MotionGraphics];
         public IReadOnlyList<IExplorerSection> Sections { get; }
         public string? Hint => videos.Items.Count + audio.Items.Count + pictures.Items.Count > 0 ? null : "Videos, music and pictures appear here after they were added in Files.";
 
+        public IReadOnlyList<string> Tags => vm.Notes.GetTags(videos.Items.Concat(audio.Items).Concat(pictures.Items).Cast<FileItem>().Select(x => x.Path));
+
         public event Action? Changed;
+        public event Action? TagsChanged;
         public event Action? DetailsChanged;
         public event Action? SelectionChanged;
 
@@ -40,6 +47,7 @@ namespace Skmr.Editor.App.Views.Director
                 Update();
                 DetailsChanged?.Invoke();
             };
+            vm.Notes.Changed += () => TagsChanged?.Invoke();
             vm.Media.Changed += UpdateDetails;
             vm.Videos.VideoChanged += _ => UpdateDetails();
             vm.Explorer.Loaded += UpdateDetails;
@@ -58,14 +66,16 @@ namespace Skmr.Editor.App.Views.Director
             var items = new List<IExplorerItem>();
             if (takes.Length > 0) items.Add(new RecordingItem("Voice", PlanMaterial.Voice, vm));
             if (takes.Any(x => x.Video is not null)) items.Add(new RecordingItem("Webcam", PlanMaterial.Webcam, vm));
-            IEnumerable<IExplorerItem> Find(FileKind kind) => vm.Files.ProjectFiles.Where(x => x.Kind == kind).Select(x => new FileItem(x.Name, x.Path, kind, vm));
+            IEnumerable<IExplorerItem> Find(FileKind kind) => vm.Files.CollectionFiles.Where(x => x.Kind == kind).Select(x => new FileItem(x.Name, x.Path, kind, vm));
 
             var isChanged = recordings.Update(items);
             isChanged |= videos.Update(Find(FileKind.Video));
             isChanged |= audio.Update(Find(FileKind.Audio));
             isChanged |= pictures.Update(Find(FileKind.Picture));
             isChanged |= graphics.Update(project.Templates.Select(x => new GraphicItem(x.Name, vm)));
-            if (isChanged) Changed?.Invoke();
+            if (!isChanged) return;
+            Changed?.Invoke();
+            TagsChanged?.Invoke();
         }
 
         public bool IsSelected(IExplorerItem item) => item.Equals(selected);
@@ -95,6 +105,8 @@ namespace Skmr.Editor.App.Views.Director
         {
             public abstract ExplorerCategory? Category { get; }
             public bool HasPicture => true;
+            public virtual IReadOnlyList<string> Tags => [];
+            public virtual IReadOnlyList<string> Keywords => [];
             public virtual bool? IsChecked => Vm.Director.IsUsed(Material);
             public void Check(bool isChecked) => Vm.Director.SetUsed(Material, isChecked);
             public abstract ExplorerDetails GetDetails();
@@ -117,7 +129,7 @@ namespace Skmr.Editor.App.Views.Director
 
         private record RecordingItem(string Name, string Material, MainViewModel Vm) : Item(Name, Material, Vm)
         {
-            public override ExplorerCategory Category => ExplorerCategories.Recordings;
+            public override ExplorerCategory Category => ProjectCategories.Recordings;
             private bool IsWebcam => Material == PlanMaterial.Webcam;
             protected override bool CanShow => IsWebcam;
             protected override PlanContent CreateContent(Directing.PlanPassage passage) => new(PlanContentKind.Webcam);
@@ -136,6 +148,8 @@ namespace Skmr.Editor.App.Views.Director
         private record FileItem(string Name, string Path, FileKind Kind, MainViewModel Vm) : Item(Name, Path, Vm)
         {
             public override ExplorerCategory Category => ExplorerCategories.Get(Kind);
+            public override IReadOnlyList<string> Tags => Vm.Notes.Get(Path).Tags;
+            public override IReadOnlyList<string> Keywords => [.. Vm.Notes.Get(Path).Times.Select(x => x.Name)];
             // Pictures are only shown where they were chosen
             public override bool? IsChecked => Kind == FileKind.Picture ? null : base.IsChecked;
             protected override bool CanShow => Kind != FileKind.Audio;
@@ -172,14 +186,14 @@ namespace Skmr.Editor.App.Views.Director
 
         private record GraphicItem(string Name, MainViewModel Vm) : Item(Name, PlanMaterial.GetGraphic(Name), Vm)
         {
-            public override ExplorerCategory Category => ExplorerCategories.MotionGraphics;
+            public override ExplorerCategory Category => ProjectCategories.MotionGraphics;
             protected override bool CanShow => true;
             protected override PlanContent CreateContent(Directing.PlanPassage passage) => Vm.Director.CreateGraphic(Name, passage);
 
             public override ExplorerDetails GetDetails()
             {
                 var blocks = BlockKinds.All.Where(x => Vm.Blocks.GetBlockTemplate(x) == Name).Select(x => x == BlockKinds.Picture ? "pictures" : $"headings {x}").ToArray();
-                return new(Vm.Director.Pictures.Get(new(PlanContentKind.Graphic, Name, Name, Vm.Files.ProjectFiles.FirstOrDefault(x => x.Kind == FileKind.Picture)?.Path ?? "")),
+                return new(Vm.Director.Pictures.Get(new(PlanContentKind.Graphic, Name, Name, Vm.Files.CollectionFiles.FirstOrDefault(x => x.Kind == FileKind.Picture)?.Path ?? "")),
                     State: blocks.Length > 0 ? "for " + string.Join(", ", blocks) : null);
             }
         }
