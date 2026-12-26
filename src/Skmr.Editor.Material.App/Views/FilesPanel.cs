@@ -21,7 +21,7 @@ namespace Skmr.Editor.Material.App.Views
         private const double MinimumWidth = 230, Gap = 12;
 
         private readonly MainViewModel vm;
-        private readonly Canvas canvas = new();
+        private readonly Canvas canvas = new() { VerticalAlignment = VerticalAlignment.Top };
         private readonly ScrollViewer scroll;
 
         // By their place in the list

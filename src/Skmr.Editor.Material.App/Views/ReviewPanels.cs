@@ -68,7 +68,7 @@ namespace Skmr.Editor.Material.App.Views
         {
             public string Name => File.Name;
             public ExplorerCategory? Category => ExplorerCategories.Get(File.Kind);
-            public bool HasPicture => true;
+            public bool HasPicture => File.Kind != FileKind.Audio;
             public IReadOnlyList<string> Tags => Main.Notes.Get(File.Path).Tags;
             public IReadOnlyList<string> Keywords => [.. Main.Notes.Get(File.Path).Times.Select(x => x.Name)];
 

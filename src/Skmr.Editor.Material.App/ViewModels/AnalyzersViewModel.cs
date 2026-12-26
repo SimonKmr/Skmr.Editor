@@ -93,6 +93,9 @@ namespace Skmr.Editor.Material.App.ViewModels
 
         #region Profile
 
+        /// <summary>A folder is chosen and its profile can be read</summary>
+        public bool HasProfile => profiles.Opened is not null;
+
         public bool IsUsed(AnalyzerInfo analyzer) => profiles.Opened?.GetAnalyzers().Contains(analyzer) == true;
 
         /// <summary>A profile always has at least one analyzer.</summary>

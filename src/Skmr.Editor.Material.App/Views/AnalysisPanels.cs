@@ -187,7 +187,7 @@ namespace Skmr.Editor.Material.App.Views
             {
                 var items = vm.Queue.Items;
                 var completed = items.Count(x => !x.IsActive);
-                state.Text = items.Count == 0 ? null : $"{completed} of {items.Count} finished";
+                state.Text = items.Count == 0 ? null : $"{completed} of {items.Count} done";
                 progress.Value = items.Count == 0 ? 0 : items.Sum(x => x.IsActive ? x.Progress : 1) / items.Count;
                 hint.IsVisible = items.Count == 0;
                 clear.IsVisible = completed > 0;

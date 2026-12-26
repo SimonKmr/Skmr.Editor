@@ -51,7 +51,7 @@ namespace Skmr.Editor.Material.App.Views
             var updates = new List<Action>();
             void AddState(string name, Func<bool> isOn, Func<int> getCount, Action<bool> set)
             {
-                var check = new CheckBox { Content = name, FontSize = 12, MinWidth = 0, MinHeight = 0, Height = 24, Focusable = false };
+                var check = new CheckBox { Content = name, FontSize = 12, MinWidth = 0, Focusable = false, Margin = new(0, -3) };
                 var count = Parts.CreateText(color: Palette.DimText, size: 11);
                 check.IsCheckedChanged += (_, _) =>
                 {

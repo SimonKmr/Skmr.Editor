@@ -1,5 +1,5 @@
 # Material
-Looking through recordings and describing them: a list of files, pages that show videos, sounds and pictures, their analysis, metadata, tags, markers and segments. It knows nothing about projects or motion graphics, so that several programs can use it. `Skmr.Editor.App` is one of them.
+Looking through recordings and describing them: a list of files, pages that show videos, sounds and pictures, their analysis, metadata, tags, markers and segments. It knows nothing about projects or motion graphics, so that several programs can use it. `Skmr.Editor.App` and `Skmr.Editor.Material.App` do so.
 
 | Namespace | Content |
 |---|---|
@@ -12,10 +12,10 @@ Looking through recordings and describing them: a list of files, pages that show
 ## Use it in a program
 The program only supplies two things:
 
-| Interface | Answers | In `Skmr.Editor.App` |
-|---|---|---|
-| `IFileCollection` | Which files belong together, and where this is saved | `ProjectFiles`, the files of the project |
-| `IEditHistory` | In which order the steps of the program and the ones of the notes are undone | `DocumentViewModel` |
+| Interface | Answers | In `Skmr.Editor.App` | In `Skmr.Editor.Material.App` |
+|---|---|---|---|
+| `IFileCollection` | Which files belong together, and where this is saved | `ProjectFiles`, the files of the project | `LibraryViewModel`, the files of all folders |
+| `IEditHistory` | In which order the steps of the program and the ones of the notes are undone | `DocumentViewModel` | Only the notes can be undone |
 
 ```csharp
 var files = new FilesViewModel(collection);
@@ -26,6 +26,8 @@ var notes = new NotesViewModel(history, files);
 var panels = new FilePanels(files, videos, notes, [new VideoPage(files, videos, profiles, notes)], () => true);
 // panels.List, panels.Page and a new NotesPanel(notes, …) can be placed anywhere
 ```
+
+A program with thousands of files creates `new VideosViewModel(files, profiles, isLibrary: true)`. Then only the videos that are opened or analyzed are loaded. `ProfilesViewModel` can also be created without the files, and gets the folder with `Open`. `VideoView` and `PictureView` show only the picture of the opened file, for programs with their own pages.
 
 The metadata have two places. Pages that get a `FileDetailsViewModel` have the button `Details` and show them next to the picture. A program with an own panel for them creates a `MetadataPanel` instead, and calls `SetVisible` when it is shown or hidden, because reading them takes a moment.
 

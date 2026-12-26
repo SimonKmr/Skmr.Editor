@@ -99,6 +99,7 @@ namespace Skmr.Editor.Material.App.Views
                 isUpdating = true;
                 toggle.IsChecked = vm.IsUsed(analyzer);
                 toggle.IsEnabled = vm.CanToggle(analyzer);
+                toggle.IsVisible = vm.HasProfile;
                 isUpdating = false;
                 var isSelected = vm.Selected == analyzer;
                 row.Background = isSelected ? Palette.Selected : Brushes.Transparent;
@@ -143,6 +144,7 @@ namespace Skmr.Editor.Material.App.Views
                     if (vm.Videos.Selected is { } video) vm.Videos.GoTo((int)Math.Round(x * (video.Length - 1)));
                 },
             };
+            var foundBox = new Border { Background = Palette.Item, Margin = new(12, 0), Padding = new(12, 7), Child = found };
             var curveHint = Parts.CreateHint();
             curveHint.Margin = new(8);
             curveHint.IsHitTestVisible = false;
@@ -181,7 +183,7 @@ namespace Skmr.Editor.Material.App.Views
                     new Border { Background = Palette.Border }.Row(1),
                     new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 12, Margin = new(12, 8), Children = { title.Col(0), position.Col(1), videos.Col(2) } }.Row(2),
                     new Panel { Margin = new(12, 0), Children = { view, hint } }.Row(3),
-                    new Border { Background = Palette.Item, Margin = new(12, 0), Padding = new(12, 7), Child = found }.Row(4),
+                    foundBox.Row(4),
                     new Panel { Margin = new(12, 8, 12, 12), Children = { curve, curveHint } }.Row(5),
                 },
             };
@@ -218,7 +220,7 @@ namespace Skmr.Editor.Material.App.Views
                 var video = vm.Videos.Selected;
                 var analyzer = vm.Analyzers.Selected;
                 hint.Text = !analyzer.IsAvailable ? "This analyzer is not finished yet" : video is null ? "Choose a video to try it" : null;
-                view.IsVisible = hint.Text is null;
+                view.IsVisible = foundBox.IsVisible = curve.IsVisible = hint.Text is null;
                 var track = video?.Tracks.FirstOrDefault(x => x.Info == analyzer.Data[0]);
                 values = track is null ? [] : GetCurve(video!, track);
                 curveHint.Text = track is not null || hint.Text is not null || video is null ? null : "The curve of the whole video appears here after its analysis";
