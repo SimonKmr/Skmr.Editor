@@ -25,7 +25,7 @@
             var hasSound = false;
             foreach (var clip in Clips)
             {
-                Try(clip, () => hasSound |= AudioFile.Open(clip.Path).HasSound && clip.Reader is not null);
+                Try(clip, () => hasSound |= AudioFile.Open(clip.Path, clip.Track).HasSound && clip.Reader is not null);
             }
             return hasSound;
         }

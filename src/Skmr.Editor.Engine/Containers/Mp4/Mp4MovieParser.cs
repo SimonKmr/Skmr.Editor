@@ -112,6 +112,7 @@ namespace Skmr.Editor.Engine.Containers.Mp4
                 Rotation = ReadRotation(Find(track, "tkhd")),
                 Duration = ReadDuration(header, timeScale),
                 Handler = Encoding.ASCII.GetString(Find(media, "hdlr").Slice(8, 4)),
+                Name = ReadName(track, Find(media, "hdlr")),
             };
             ReadSampleEntry(Find(table, "stsd"), result);
             var offset = ReadOffset(Find(track, "edts", "elst"), timeScale, movieTimeScale);
@@ -119,6 +120,23 @@ namespace Skmr.Editor.Engine.Containers.Mp4
             // Rates above 65535 Hz do not fit into the entry
             if (result.IsAudio && result.SamplingFrequency == 0) result.SamplingFrequency = timeScale;
             return result;
+        }
+
+        private static string ReadName(ReadOnlySpan<byte> track, ReadOnlySpan<byte> handler)
+        {
+            const int handlerFields = 24;
+
+            var name = GetText(Find(track, "udta", "name"));
+            if (name.Length > 0 || handler.Length <= handlerFields) return name;
+            var text = handler[handlerFields..];
+            // QuickTime begins it with its length
+            return GetText(text[0] == text.Length - 1 ? text[1..] : text);
+
+            static string GetText(ReadOnlySpan<byte> data)
+            {
+                var end = data.IndexOf((byte)0);
+                return Encoding.UTF8.GetString(end < 0 ? data : data[..end]).Trim();
+            }
         }
 
         /// <summary>Phones store the pictures as the sensor delivers them, and how the phone was held in a matrix.</summary>
