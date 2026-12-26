@@ -40,9 +40,9 @@ namespace Skmr.Editor.Material.App.Views
             CardItem<Area>[] cards =
             [
                 new(Area.Library, "Library", "All files of your folders, with filters", LibraryIcon),
-                new(Area.Review, "Review", "Watch files and write something down", ReviewIcon),
-                new(Area.Analysis, "Analysis", "Measure the videos of whole folders", AnalysisIcon),
                 new(Area.Analyzers, "Analyzers", "See what is measured, and choose it", AnalyzersIcon),
+                new(Area.Analysis, "Analysis", "Measure the videos of whole folders", AnalysisIcon),
+                new(Area.Review, "Review", "Watch files and write something down", ReviewIcon),
             ];
             var names = cards.ToDictionary(x => x.Value, x => x.Name);
             names.Add(Area.Workspaces, "Workspaces");
