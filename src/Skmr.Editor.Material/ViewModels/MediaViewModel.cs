@@ -1,5 +1,4 @@
 ﻿using Avalonia.Media.Imaging;
-using SkiaSharp;
 using Skmr.Editor.Data.Notes;
 using Skmr.Editor.Engine.Audio;
 using Skmr.Editor.Engine.Video;
@@ -126,7 +125,7 @@ namespace Skmr.Editor.Material.ViewModels
                 if (file.Kind == FileKind.Audio) LoadWaveform(file);
                 else await Run(pictures, async () =>
                 {
-                    if (IsUsed(file)) file.Picture = await Task.Run(() => file.Video is VideoFile video ? Thumbnail.Create(video) : LoadPicture(file.Path));
+                    if (IsUsed(file)) file.Picture = await Task.Run(() => (file.Kind == FileKind.Video ? Preview.LoadVideo(file.Path) : Preview.LoadPicture(file.Path)).Thumbnail);
                 });
             }
             catch (Exception e)
@@ -192,13 +191,6 @@ namespace Skmr.Editor.Material.ViewModels
             {
                 semaphore.Release();
             }
-        }
-
-        private static Bitmap LoadPicture(string path)
-        {
-            if (!File.Exists(path)) throw new FileNotFoundException("The file does not exist");
-            using var image = SKImage.FromEncodedData(path) ?? throw new InvalidDataException("The picture can not be read");
-            return Thumbnail.Create(image);
         }
 
         /// <param name="step">In milliseconds, the pictures are loaded with this distance</param>

@@ -10,7 +10,7 @@ namespace Skmr.Editor.Material.Videos
     /// <summary>A small picture that helps to recognize a video</summary>
     public static class Thumbnail
     {
-        private const int StandardHeight = 90;
+        public const int StandardHeight = 90;
 
         /// <returns>null if the video can not be decoded</returns>
         // The beginning is often black
@@ -21,6 +21,15 @@ namespace Skmr.Editor.Material.Videos
             using var frame = new VideoImage();
             frame.Load(file, frameIndex);
             return frame.Image is SKImage image ? Create(image, height) : null;
+        }
+
+        /// <param name="bitmap">From this class</param>
+        internal static byte[] Encode(Bitmap bitmap)
+        {
+            using var buffer = ((WriteableBitmap)bitmap).Lock();
+            using var pixels = new SKPixmap(new SKImageInfo(buffer.Size.Width, buffer.Size.Height, SKColorType.Bgra8888, SKAlphaType.Opaque), buffer.Address, buffer.RowBytes);
+            using var data = pixels.Encode(SKEncodedImageFormat.Png, 100);
+            return data.ToArray();
         }
 
         public static Bitmap Create(SKImage image, int height = StandardHeight)

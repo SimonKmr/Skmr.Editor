@@ -325,8 +325,8 @@ namespace Skmr.Editor.Material.ViewModels
                 (video.FileState, video.SoundNames) = await Task.Run(() => (GetFileState(video.Path), soundNames.Get(video.Path)));
                 (video.Info, video.Thumbnail) = await Task.Run(() =>
                 {
-                    var file = VideoFile.Open(video.Path);
-                    return (new VideoInfo(file.Width, file.Height, file.FrameRate, file.Duration), Thumbnail.Create(file));
+                    var preview = Preview.LoadVideo(video.Path);
+                    return (new VideoInfo(preview.Width, preview.Height, preview.FrameRate, preview.Duration), preview.Thumbnail);
                 });
                 await LoadAnalysis(video);
                 // It can have become shorter
