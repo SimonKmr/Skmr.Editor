@@ -215,6 +215,9 @@ namespace Skmr.Editor.Material.ViewModels
             {
                 Stop();
                 video.Waveform = null;
+                // It belongs to the old file
+                video.SetAnalysis(null, []);
+                video.IsAnalysisUnsaved = false;
             }
             LoadAgain(video);
         }
@@ -242,6 +245,7 @@ namespace Skmr.Editor.Material.ViewModels
                 // Removed again in the meantime
                 if (!videos.Contains(video) && !others.Contains(video)) return;
 
+                video.FileState = await Task.Run(() => GetFileState(video.Path));
                 (video.Info, video.Thumbnail) = await Task.Run(() =>
                 {
                     var file = VideoFile.Open(video.Path);
@@ -285,8 +289,6 @@ namespace Skmr.Editor.Material.ViewModels
             video.SoundError = null;
             try
             {
-                // Also known if there is no sound that can be read
-                video.FileState = await Task.Run(() => GetFileState(video.Path), token);
                 var file = await Task.Run(() => AudioFile.Open(video.Path), token);
                 // Meanwhile it can have been selected again
                 token.ThrowIfCancellationRequested();

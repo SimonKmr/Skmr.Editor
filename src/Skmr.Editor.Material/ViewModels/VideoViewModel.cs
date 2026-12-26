@@ -47,7 +47,7 @@ namespace Skmr.Editor.Material.ViewModels
         /// <summary>The sound of the video, null as long as it is loading or if there is none. It is loaded when the video is selected.</summary>
         public Waveform? Waveform { get; internal set; }
 
-        /// <summary>Size and date of the file when its sound was loaded</summary>
+        /// <summary>Size and date of the file when it was loaded</summary>
         internal (long, DateTime) FileState { get; set; }
 
         /// <summary>Why the sound can not be used, null without problems</summary>
