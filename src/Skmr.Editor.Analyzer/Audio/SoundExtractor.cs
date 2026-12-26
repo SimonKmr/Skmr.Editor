@@ -10,28 +10,30 @@ namespace Skmr.Editor.Analyzer.Audio
         private static readonly TimeSpan maximumPart = TimeSpan.FromSeconds(10);
 
         /// <summary>The values are unknown if the format of the sound is not supported.</summary>
-        /// <inheritdoc cref="Analyze(VideoAnalysis, AudioFile?, IReadOnlyList{ISoundMeasurement}, IProgress{double}?, CancellationToken)"/>
+        /// <inheritdoc cref="Analyze(VideoAnalysis, AudioFile?, IReadOnlyList{ISoundMeasurement}, IProgress{double}?, CancellationToken, int)"/>
         public static VideoAnalysis Analyze(VideoAnalysis analysis, string path, IReadOnlyList<ISoundMeasurement> measurements,
-            IProgress<double>? progress = null, CancellationToken cancellation = default)
+            IProgress<double>? progress = null, CancellationToken cancellation = default, int track = 0)
         {
             try
             {
-                return Analyze(analysis, AudioFile.Open(path), measurements, progress, cancellation);
+                return Analyze(analysis, AudioFile.Open(path, track), measurements, progress, cancellation, track);
             }
             catch (Exception e) when (e is NotSupportedException or InvalidDataException)
             {
-                return Analyze(analysis, (AudioFile?)null, measurements, progress, cancellation);
+                return Analyze(analysis, (AudioFile?)null, measurements, progress, cancellation, track);
             }
         }
 
         /// <param name="analysis">Every one of its pictures gets the values of the sound that begins with it</param>
         /// <param name="file">null if the sound can not be read. Its values are unknown then, in contrast to a video without sound, which is silent</param>
         /// <param name="progress">From 0 to 1</param>
+        /// <param name="track">Index of the sound in the file</param>
         public static VideoAnalysis Analyze(VideoAnalysis analysis, AudioFile? file, IReadOnlyList<ISoundMeasurement> measurements,
-            IProgress<double>? progress = null, CancellationToken cancellation = default)
+            IProgress<double>? progress = null, CancellationToken cancellation = default, int track = 0)
         {
             var frames = analysis.Frames.ToArray();
             using var reader = file is null ? null : new AudioReader(file);
+            var infos = measurements.Select(x => DataInfo.CreateSound(x.Name, track)).ToArray();
             var samples = Array.Empty<float>();
             for (int i = 0; i < frames.Length && reader is not null; i++)
             {
@@ -49,9 +51,9 @@ namespace Skmr.Editor.Analyzer.Audio
                 reader.Read(position, part);
 
                 var values = new Dictionary<string, float>(frames[i].Measurements);
-                foreach (var measurement in measurements)
+                for (int j = 0; j < infos.Length; j++)
                 {
-                    if (measurement.Measure(part) is float value) values[measurement.Name] = value;
+                    if (measurements[j].Measure(part) is float value) values[infos[j].Name] = value;
                 }
                 frames[i] = frames[i] with { Measurements = values };
                 progress?.Report((i + 1) / (double)frames.Length);
@@ -59,7 +61,7 @@ namespace Skmr.Editor.Analyzer.Audio
             return analysis with
             {
                 Frames = frames,
-                Data = [.. analysis.Data.Union(measurements.Select(x => new DataInfo(x.Name, DataKind.Measurement)))],
+                Data = [.. analysis.Data.Union(infos)],
             };
         }
 

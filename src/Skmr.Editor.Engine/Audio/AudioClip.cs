@@ -5,6 +5,9 @@
     {
         public string Path { get; } = path;
 
+        /// <summary>Index in <see cref="AudioFile.GetTracks"/>, for files with several sounds</summary>
+        public int Track { get; init; }
+
         /// <summary>Position in the mix</summary>
         public long Start { get; init; }
         public long Length { get; init; }
@@ -21,7 +24,7 @@
         private AudioReader? reader;
 
         // Opened late, because it can take long and because the clip may never be audible
-        internal AudioReader Reader => reader ??= new AudioReader(Path);
+        internal AudioReader Reader => reader ??= new AudioReader(Path, Track);
 
         internal float GetVolume(long position)
         {

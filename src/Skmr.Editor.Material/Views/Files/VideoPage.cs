@@ -95,8 +95,11 @@ namespace Skmr.Editor.Material.Views.Files
                 state.Foreground = problem is null && video.AnalysisError is not null ? Palette.Error : Palette.DimText;
                 analyze.IsEnabled = video.Info is not null;
                 analyze.Content = video.State != AnalysisState.None ? "Cancel" : video.Analysis is null ? "Analyze" : "Analyze again";
-                noTracks.IsVisible = video.Tracks.Count == 0 && video.Error is null;
+                UpdateHint();
             }
+
+            // The sounds of the video need the place
+            void UpdateHint() => noTracks.IsVisible = vm.Selected is { Error: null, Tracks.Count: 0, HasSeveralSounds: false };
 
             void UpdateProfile()
             {
@@ -115,6 +118,7 @@ namespace Skmr.Editor.Material.Views.Files
             vm.VideosChanged += Update;
             vm.PlaybackChanged += Update;
             vm.VideoChanged += _ => Update();
+            vm.SoundChanged += UpdateHint;
             Update();
         }
 

@@ -22,16 +22,22 @@ namespace Skmr.Editor.Engine.Containers
                 if (!old.TryGetTarget(out _)) files.TryRemove(oldKey, out _);
             }
 
+            file = Read(() => open(path));
+            files[key] = new WeakReference<T>(file);
+            return file;
+        }
+
+        /// <exception cref="InvalidDataException">The file is damaged</exception>
+        public static T Read(Func<T> read)
+        {
             try
             {
-                file = open(path);
+                return read();
             }
             catch (Exception e) when (e is EndOfStreamException or ArgumentException or IndexOutOfRangeException or OverflowException)
             {
                 throw new InvalidDataException("The file is damaged", e);
             }
-            files[key] = new WeakReference<T>(file);
-            return file;
         }
 
         public static bool IsMatroska(string path)

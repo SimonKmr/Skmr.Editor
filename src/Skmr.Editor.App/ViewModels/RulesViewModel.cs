@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace Skmr.Editor.App.ViewModels
 {
@@ -118,9 +119,14 @@ namespace Skmr.Editor.App.ViewModels
             ResultsChanged?.Invoke();
         }
 
-        /// <summary>The rules use the loudness, but it was not measured yet when the video was analyzed</summary>
-        public bool IsOutdated(VideoViewModel video) => video.Analysis is { } analysis && !analysis.Data.Contains(loudness)
-            && File.Text.Split('\n').Any(x => x.Split("//")[0].Contains(loudness.Expression, StringComparison.Ordinal));
+        // Of any sound, such as Track::Loudness_2
+        private static readonly Regex usedLoudness = new($@"{loudness.Expression}(_\d+)?\b");
+
+        /// <summary>The rules use the loudness of a sound that was not measured yet when the video was analyzed</summary>
+        public bool IsOutdated(VideoViewModel video) => video.Analysis is { } analysis
+            && File.Text.Split('\n').SelectMany(x => usedLoudness.Matches(x.Split("//")[0])).Any(x => analysis.Data.All(y => y.Expression != x.Value)
+                // Later versions measure all sounds, it does not exist then
+                && (x.Value == loudness.Expression || analysis.SoundTracks is null));
 
         public bool CanAnalyze(VideoViewModel video) => video.State == AnalysisState.None && video.Info is not null && (video.Analysis is null || IsOutdated(video));
 

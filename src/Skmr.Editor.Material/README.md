@@ -39,6 +39,7 @@ The files themselves are never changed.
 | `<file>.analysis.json` | What the analyzer found |
 | `<file>.notes.json` | Tags, markers and segments |
 | `analysis.profile.json` | Which analyzers are used in this folder and the folders in it |
+| `sound.names.json` | Names of the sounds of all videos in this folder and the folders in it, for example `{ "names": { "2": "Microphone" } }` |
 
 ```json
 {

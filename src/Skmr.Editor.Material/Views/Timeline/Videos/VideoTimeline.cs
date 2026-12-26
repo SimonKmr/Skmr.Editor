@@ -9,7 +9,7 @@ using System.Linq;
 
 namespace Skmr.Editor.Material.Views.Timeline.Videos
 {
-    /// <summary>Shows the notes and the sound of the selected video, and everything that the analyzer knows about it.</summary>
+    /// <summary>Shows the notes and the sounds of the selected video, and everything that the analyzer knows about it.</summary>
     public class VideoTimeline : ITimeline
     {
         private readonly VideosViewModel vm;
@@ -17,7 +17,8 @@ namespace Skmr.Editor.Material.Views.Timeline.Videos
         private IReadOnlyList<AnalysisTrack> tracks = [];
         private ITimelineRow[] rows = [];
         private VideoViewModel? shown;
-        private bool showsSound;
+        private IReadOnlyList<SoundTrackViewModel> sounds = [];
+        private IReadOnlyDictionary<int, string>? names;
 
         public int Length => vm.Selected?.Length ?? 1;
         public int PositionsPerSecond => VideoViewModel.PositionsPerSecond;
@@ -47,15 +48,25 @@ namespace Skmr.Editor.Material.Views.Timeline.Videos
         {
             var video = vm.Selected;
             var current = video?.Tracks ?? [];
-            var hasSound = video is { Waveform: not null } or { SoundError: not null };
-            if (video != shown || current != tracks || hasSound != showsSound)
+            var currentSounds = video?.Sounds ?? [];
+            Action? continueRenaming = null;
+            if (video != shown || current != tracks || currentSounds != sounds || video?.SoundNames != names)
             {
-                (shown, tracks, showsSound) = (video, current, hasSound);
-                var graphs = tracks.Select(x => new GraphRow(video!, x));
-                rows = hasSound ? [.. notes.Rows, new WaveformRow(() => video!.Waveform, PositionsPerSecond, 72, () => video!.SoundError), .. graphs] : [.. notes.Rows, .. graphs];
+                (shown, tracks, sounds, names) = (video, current, currentSounds, video?.SoundNames);
+                var graphs = tracks.Select(x => new GraphRow(video!, x, title: video!.GetSoundName(x.Info) is { } name ? $"{x.Info.Measurement}, {name}" : null));
+                IEnumerable<ITimelineRow> waveforms = sounds is [var single] ? [new WaveformRow(() => single.Waveform, PositionsPerSecond, 72, () => single.Error)]
+                    : sounds.Select(x => new SoundTrackRow(vm, video!, x));
+                var old = rows.OfType<SoundTrackRow>().ToArray();
+                rows = [.. notes.Rows, .. waveforms, .. graphs];
+                // For example because the analysis of the video was completed in the meantime
+                foreach (var row in rows.OfType<SoundTrackRow>())
+                {
+                    if (old.FirstOrDefault(row.IsSame)?.InterruptRenaming() is { } next) continueRenaming = () => next(row);
+                }
                 change |= TimelineChange.Rows;
             }
             Changed?.Invoke(change);
+            continueRenaming?.Invoke();
         }
 
         public void GoTo(int position) => vm.GoTo(position);

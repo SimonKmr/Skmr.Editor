@@ -26,7 +26,8 @@ namespace Skmr.Editor.Engine.Audio
         private int failures;
         private float[] source = [];
 
-        public AudioReader(string path) : this(AudioFile.Open(path))
+        /// <param name="track">Index in <see cref="AudioFile.GetTracks"/></param>
+        public AudioReader(string path, int track = 0) : this(AudioFile.Open(path, track))
         {
         }
 

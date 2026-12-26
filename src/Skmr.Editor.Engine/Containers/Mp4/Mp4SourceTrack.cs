@@ -14,6 +14,9 @@
     {
         /// <summary>For example "vide" or "soun"</summary>
         public string Handler { get; internal set; } = "";
+
+        /// <summary>Of the track, or of the program that wrote it. Empty if the file contains neither</summary>
+        public string Name { get; internal set; } = "";
         public bool IsVideo => Handler == "vide";
         public bool IsAudio => Handler == "soun";
 

@@ -118,7 +118,7 @@ namespace Skmr.Editor.App.Views.Director
         private void Update(TimelineChange change)
         {
             var video = vm.SelectedVideo;
-            var state = video is null ? null : $"{video.State} {video.AnalysisError}";
+            var state = video is null ? null : $"{video.State} {video.AnalysisError} {string.Join('/', video.Tracks.Select(x => video.GetSoundName(x.Info)))}";
             var found = video is null ? null : vm.Rules.Get(video);
             var known = video is null ? null : vm.Rules.GetAnalysis(video);
             if (video != shown || found != rules || !ReferenceEquals(known, analysis) || state != waiting)
@@ -145,7 +145,7 @@ namespace Skmr.Editor.App.Views.Director
                 foreach (var (curve, index) in VisibleCurves.Select((x, i) => (x, i)).ToArray())
                 {
                     var limits = vm.Rules.Valid?.Limits.Where(x => x.Track == curve.Name).DistinctBy(x => x.Variable).Select(x => (x.Variable, x.Value)).ToArray();
-                    var row = new GraphRow(shown, curve.Track, () => TimeSpan.FromSeconds(Position / (double)PositionsPerSecond), curve.IsRule, limits) { Height = CurveHeight };
+                    var row = new GraphRow(shown, curve.Track, () => TimeSpan.FromSeconds(Position / (double)PositionsPerSecond), curve.IsRule, limits, detail: curve.IsRule ? null : shown.GetSoundName(curve.Track.Info)) { Height = CurveHeight };
                     rowOrder.Attach(row.Header, () => index);
                     rows.Add(row);
                 }

@@ -65,30 +65,7 @@ namespace Skmr.Editor.App.Views.Timeline.Composition
             if (e.ClickCount == 2) Rename();
         }
 
-        private void Rename()
-        {
-            var box = new TextBox { Text = Layer.Name, FontSize = 12, MinHeight = 0, Padding = new(3, 0), VerticalContentAlignment = VerticalAlignment.Center };
-            var isCancelled = false;
-            box.KeyDown += (_, e) =>
-            {
-                if (e.Key is not (Key.Enter or Key.Escape)) return;
-                isCancelled = e.Key == Key.Escape;
-                e.Handled = true;
-                TopLevel.GetTopLevel(header)?.FocusManager?.ClearFocus();
-            };
-            box.LostFocus += (_, _) =>
-            {
-                header.Children.Remove(box);
-                name.IsVisible = true;
-                if (!isCancelled) vm.Layers.Rename(Layer, box.Text ?? "");
-            };
-
-            name.IsVisible = false;
-            header.Children.Add(box);
-            box.AttachedToVisualTree += (_, _) => { box.Focus(); box.SelectAll(); };
-            box.Focus();
-            box.SelectAll();
-        }
+        private void Rename() => NameBox.Open(name, Layer.Name, x => vm.Layers.Rename(Layer, x));
 
         #endregion
 

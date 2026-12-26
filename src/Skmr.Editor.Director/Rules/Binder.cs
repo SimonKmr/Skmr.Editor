@@ -240,7 +240,13 @@ namespace Skmr.Editor.Director.Rules
                 }
                 return new NoteExpression(note);
             }
-            if (data.FirstOrDefault(x => x.FullName == syntax.Name) is not { } info)
+            var info = data.FirstOrDefault(x => x.FullName == syntax.Name);
+            if (info is null && (info = DataInfo.FindSound(syntax.Name, data)) is not null)
+            {
+                // The same as for the notes
+                Warnings.Add(Suggestion.CreateWarning(syntax.Position, $"No analyzed video has '{syntax.Name}', it has no value", syntax.Name, data.Where(x => x.SoundTrack > 0).Select(x => x.FullName)));
+            }
+            if (info is null)
             {
                 throw Suggestion.CreateProblem(syntax.Position, $"Unknown name '{syntax.Name}'", syntax.Name, names.Keys.Concat(data.Select(x => x.FullName)).Concat(sceneValue is null ? [] : [SceneValue]));
             }

@@ -32,6 +32,19 @@ The search finds names, tags and notes. A file has to match all chosen tags. The
 ## Review
 The keys are the same as for the files in the editor: arrow keys for the playhead, `Q` for a marker, `W` for the beginning and again for the end of a segment, `Space` to play a video or a sound. Playing stops when neither the picture nor the timeline is visible anymore.
 
+### Several sounds
+Videos can contain several sounds, for example the game, the microphone and a voice chat. Each of them has its own row and its own curve for the loudness.
+
+| Action | Input |
+|---|---|
+| Mute a sound, or hear it again. Any number of them can be audible | Click on the speaker |
+| Hear only one of them, and with the next click all of them again | `Alt` + click on the speaker |
+| Rename a sound | Double click on its name. An empty one brings the name in the file back |
+
+The names come from the file, otherwise they are `Sound 1`, `Sound 2` and so on. A new name applies to all videos in the same folder and the folders in it, because a recording program always writes the sounds in the same order. The speakers also apply to the whole folder, until the program is closed.
+
+The analysis always measures all sounds, also the muted ones. Videos that were analyzed by an older version only have the loudness of the first one, analyze them again for the other ones. In the [rules of the director](../Skmr.Editor.Director/RULES.md) the first one is `Track::Loudness`, the second one `Track::Loudness_2` and so on. These names do not change when a sound is renamed.
+
 ## Analysis
 ![Analysis](Images/Analysis.png)
 

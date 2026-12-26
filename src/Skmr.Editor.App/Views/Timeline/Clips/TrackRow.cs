@@ -90,28 +90,7 @@ namespace Skmr.Editor.App.Views.Timeline.Clips
             };
         }
 
-        private void Rename()
-        {
-            if (!name.IsVisible) return;
-            var box = new TextBox { Text = Track.Name, FontSize = 12, MinHeight = 0, Height = 22, Padding = new(3, 0), VerticalContentAlignment = VerticalAlignment.Center };
-            var isCancelled = false;
-            box.KeyDown += (_, e) =>
-            {
-                if (e.Key is not (Key.Enter or Key.Escape)) return;
-                isCancelled = e.Key == Key.Escape;
-                e.Handled = true;
-                TopLevel.GetTopLevel(header)?.FocusManager?.ClearFocus();
-            };
-            box.LostFocus += (_, _) =>
-            {
-                header.Children.Remove(box);
-                name.IsVisible = true;
-                if (!isCancelled) vm.Clips.RenameTrack(Track, box.Text ?? "");
-            };
-            box.AttachedToVisualTree += (_, _) => { box.Focus(); box.SelectAll(); };
-            name.IsVisible = false;
-            header.Children.Add(box);
-        }
+        private void Rename() => NameBox.Open(name, Track.Name, x => vm.Clips.RenameTrack(Track, x));
 
         public void Refresh()
         {
