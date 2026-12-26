@@ -2,6 +2,7 @@
 using Skmr.Editor.Data.Analysis;
 using Skmr.Editor.Material.Sound;
 using Skmr.Editor.Material.Videos;
+using Skmr.Editor.UI.Components.Timeline;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -15,6 +16,17 @@ namespace Skmr.Editor.Material.ViewModels
     /// <summary>Format of a video</summary>
     public record VideoInfo(int Width, int Height, double FrameRate, TimeSpan Duration);
 
+    /// <summary>Several values of an <see cref="AnalysisTrack"/></summary>
+    /// <param name="Count">How many of them are known</param>
+    public readonly record struct ValueRange(float Low, float High, double Sum, int Count)
+    {
+        internal static readonly ValueRange Unknown = new(float.PositiveInfinity, float.NegativeInfinity, 0, 0);
+
+        public float Average => (float)(Sum / Count);
+
+        internal static ValueRange Combine(ValueRange a, ValueRange b) => new(Math.Min(a.Low, b.Low), Math.Max(a.High, b.High), a.Sum + b.Sum, a.Count + b.Count);
+    }
+
     /// <summary>One value of the analysis over the time of the video</summary>
     /// <param name="Values">One for every analyzed picture, null if it is unknown</param>
     public record AnalysisTrack(DataInfo Info, IReadOnlyList<float?> Values)
@@ -25,6 +37,19 @@ namespace Skmr.Editor.Material.ViewModels
 
         /// <summary>From 0 to 1, in how many of the pictures it is not 0</summary>
         public double Share { get; } = Values.Count == 0 ? 0 : Values.Count(x => x > 0) / (double)Values.Count;
+
+        // Not needed as long as it is not shown
+        private readonly Lazy<ZoomLevels<ValueRange>> levels = new(() => CreateLevels(Values));
+
+        private static ZoomLevels<ValueRange> CreateLevels(IReadOnlyList<float?> values)
+        {
+            var result = new ZoomLevels<ValueRange>(values.Count, i => values[i] is float x ? new(x, x, x, 1) : ValueRange.Unknown, ValueRange.Combine);
+            result.Extend(values.Count);
+            return result;
+        }
+
+        /// <returns>Several values together, null if all of them are unknown</returns>
+        public ValueRange? GetRange(int first, int end) => levels.Value.Get(first, end) is { Count: > 0 } range ? range : null;
     }
 
     /// <summary>One of the sounds of a video. Only <see cref="VideosViewModel"/> changes it.</summary>
