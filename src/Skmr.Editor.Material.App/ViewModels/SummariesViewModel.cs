@@ -1,5 +1,4 @@
 ﻿using Avalonia.Media.Imaging;
-using SkiaSharp;
 using Skmr.Editor.Analyzer.Audio;
 using Skmr.Editor.Data.Analysis;
 using Skmr.Editor.Engine.Audio;
@@ -130,9 +129,9 @@ namespace Skmr.Editor.Material.App.ViewModels
 
         private static FileSummary LoadVideo(string path)
         {
-            var file = VideoFile.Open(path);
-            var info = new VideoInfo(file.Width, file.Height, file.FrameRate, file.Duration);
-            return new(Thumbnail.Create(file, PictureHeight), file.Duration, VideoTexts.GetFormat(info), LoadAnalysis(path));
+            var preview = Preview.LoadVideo(path, PictureHeight);
+            var info = new VideoInfo(preview.Width, preview.Height, preview.FrameRate, preview.Duration);
+            return new(preview.Thumbnail, preview.Duration, VideoTexts.GetFormat(info), LoadAnalysis(path));
         }
 
         private static FileSummary LoadSound(string path)
@@ -144,8 +143,8 @@ namespace Skmr.Editor.Material.App.ViewModels
 
         private static FileSummary LoadPicture(string path)
         {
-            using var image = SKImage.FromEncodedData(path) ?? throw new InvalidDataException("The picture can not be read");
-            return new(Thumbnail.Create(image, PictureHeight), null, $"{image.Width} × {image.Height}");
+            var preview = Preview.LoadPicture(path, PictureHeight);
+            return new(preview.Thumbnail, null, $"{preview.Width} × {preview.Height}");
         }
 
         // The video can be used without it
