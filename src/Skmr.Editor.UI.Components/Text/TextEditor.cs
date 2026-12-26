@@ -560,16 +560,17 @@ namespace Skmr.Editor.UI.Components.Text
 
         private async void Copy(bool isCut)
         {
-            if (Selection.IsEmpty || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
-            var text = Document.GetText(Selection);
-            if (isCut) Delete(Selection, false);
-            await clipboard.SetTextAsync(text.Replace("\n", Environment.NewLine));
+            if (Selection.IsEmpty) return;
+            var range = Selection;
+            var text = Document.GetText(range);
+            if (!await ClipboardText.TrySet(this, text.Replace("\n", Environment.NewLine)) || !isCut) return;
+            // Only what is in the clipboard now. Meanwhile something else can have been selected or written
+            if (Selection == range && Document.GetText(range) == text) Delete(range, false);
         }
 
         private async void Paste()
         {
-            if (TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
-            if (await clipboard.GetTextAsync() is not { Length: > 0 } text) return;
+            if (await ClipboardText.TryGet(this) is not { Length: > 0 } text) return;
             Document.EndTyping();
             Insert(text);
         }

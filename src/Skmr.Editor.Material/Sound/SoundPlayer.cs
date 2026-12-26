@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace Skmr.Editor.Material.Sound
@@ -15,6 +16,11 @@ namespace Skmr.Editor.Material.Sound
         private class Session
         {
             public volatile AudioMixer Mixer = null!;
+            public volatile bool IsMixing;
+
+            // Files for which it is known if they have sound, or that are being opened
+            public HashSet<string> Paths = [];
+            public bool IsDeviceLost;
         }
 
         private ISoundOutput? output;
@@ -25,6 +31,9 @@ namespace Skmr.Editor.Material.Sound
 
         /// <summary>Time since the start that was already audible, null without sound</summary>
         public TimeSpan? Position => output is null ? null : TimeSpan.FromSeconds(output.Position / (double)AudioMixer.SampleRate);
+
+        /// <summary>The next sound is being read, which takes long if a disk has to start first. The device waits for it.</summary>
+        internal bool IsMixing => session?.IsMixing == true;
 
         /// <summary>Why something is not audible, null without problems</summary>
         public string? Error { get; private set; }
@@ -40,6 +49,7 @@ namespace Skmr.Editor.Material.Sound
             SetError(null);
             var current = session = new Session();
             var first = CreateMixer(clips, current);
+            current.Paths = [.. first.Clips.Select(x => x.Path)];
             if (first.Clips.Count == 0) return;
 
             IsStarting = true;
@@ -48,6 +58,13 @@ namespace Skmr.Editor.Material.Sound
             if (session != current) return;
 
             void Fill(float[] samples)
+            {
+                current.IsMixing = true;
+                Mix(samples);
+                current.IsMixing = false;
+            }
+
+            void Mix(float[] samples)
             {
                 var count = samples.Length / AudioMixer.Channels;
                 if (length is long end)
@@ -74,6 +91,7 @@ namespace Skmr.Editor.Material.Sound
                 catch (SoundDeviceException e)
                 {
                     error = e.Message;
+                    current.IsDeviceLost = true;
                 }
             }
             if (session != current)
@@ -93,7 +111,9 @@ namespace Skmr.Editor.Material.Sound
             if (session is null) return true;
 
             var next = CreateMixer(createClips(), session);
-            if (output is null) return next.Clips.Count == 0 || Error is not null;
+            if (session.IsDeviceLost) return true;
+            // Without a device all of the files were silent, or they are still being opened
+            if (output is null && next.Clips.Any(x => !session.Paths.Contains(x.Path))) return false;
             session.Mixer = next;
             return true;
         }
@@ -111,6 +131,7 @@ namespace Skmr.Editor.Material.Sound
         {
             output?.Dispose();
             output = null;
+            if (session is not null) session.IsDeviceLost = true;
             SetError("The sound device does not respond");
         }
 

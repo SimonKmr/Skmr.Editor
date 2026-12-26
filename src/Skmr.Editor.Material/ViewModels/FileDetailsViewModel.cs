@@ -25,8 +25,7 @@ namespace Skmr.Editor.Material.ViewModels
         {
             (this.collection, this.files) = (collection, files);
             files.OpenedChanged += () => Load(isOther: true);
-            // Another program can have changed it
-            files.OpenedAgain += () => Load(isOther: false);
+            files.OpenedAgain += Reload;
             collection.ContentChanged += () =>
             {
                 if (files.Opened is { IsFile: false }) Load(isOther: false);
@@ -42,6 +41,9 @@ namespace Skmr.Editor.Material.ViewModels
             if (IsVisible) Load(isOther: true);
             VisibilityChanged?.Invoke();
         }
+
+        /// <summary>Another program can have changed the file.</summary>
+        public void Reload() => Load(isOther: false);
 
         private async void Load(bool isOther)
         {

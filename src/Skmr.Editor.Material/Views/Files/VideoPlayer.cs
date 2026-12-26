@@ -12,7 +12,7 @@ namespace Skmr.Editor.Material.Views.Files
     {
         private readonly VideosViewModel vm;
         private BackgroundVideoSource? source;
-        private string? sourcePath;
+        private VideoInfo? sourceInfo;
 
         /// <summary>Draws something on the picture, in its pixels. <see cref="Redraw"/> has to be called when it changed.</summary>
         public Action<SKCanvas>? Overlay { get; init; }
@@ -50,10 +50,11 @@ namespace Skmr.Editor.Material.Views.Files
 
         private void CloseOther()
         {
-            if (vm.Selected?.Path == sourcePath) return;
+            // It is also a new one after the same video was loaded again, the file can be a different one then
+            if (ReferenceEquals(vm.Selected?.Info, sourceInfo)) return;
             source?.Dispose();
             source = null;
-            sourcePath = vm.Selected?.Path;
+            sourceInfo = vm.Selected?.Info;
         }
 
         public void Draw(SKCanvas canvas)

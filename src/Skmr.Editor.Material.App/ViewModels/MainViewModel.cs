@@ -149,6 +149,7 @@ namespace Skmr.Editor.Material.App.ViewModels
             await Library.Refresh();
             Notes.Reload();
             Videos.Reload();
+            Details.Reload();
         }
 
         /// <returns>Why it is not possible, null without problems</returns>

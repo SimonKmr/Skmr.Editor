@@ -1,6 +1,5 @@
 ﻿using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
-using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Markup.Declarative;
@@ -31,7 +30,7 @@ namespace Skmr.Editor.Material.Views.Files
             var copy = new MenuItem { Header = "Copy" };
             copy.Click += async (_, _) =>
             {
-                if (clicked is string value && TopLevel.GetTopLevel(this)?.Clipboard is IClipboard clipboard) await clipboard.SetTextAsync(value);
+                if (clicked is string value) await ClipboardText.TrySet(this, value);
             };
             var menu = new ContextMenu { Items = { copy } };
             menu.Opening += (_, e) => e.Cancel = clicked is null;
