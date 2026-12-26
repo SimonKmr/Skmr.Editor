@@ -283,21 +283,14 @@ namespace Skmr.Editor.Material.ViewModels
 
         public void AddMarker(TimeSpan time) => Add(new TimeNote(time, null, "Marker", NoteColor.Orange));
 
-        /// <summary>The user marks the beginning of a segment, <see cref="EndSegment"/> adds it.</summary>
-        public void BeginSegment(TimeSpan time)
+        /// <summary>Begins a segment, or adds it if one was begun. Both ends can be in any order. Without a length it is discarded.</summary>
+        public void ToggleSegment(TimeSpan time)
         {
             if (!CanEdit) return;
-            Begin = time;
-            OpenedChanged?.Invoke();
-        }
-
-        /// <summary>Without a beginning it starts with the file. Both can be in any order.</summary>
-        public void EndSegment(TimeSpan time)
-        {
-            var begin = Begin ?? TimeSpan.Zero;
-            if (!CanEdit || begin == time) return;
-            Begin = null;
-            AddSegment(begin < time ? begin : time, begin < time ? time : begin);
+            var begin = Begin;
+            Begin = begin is null ? time : null;
+            if (begin is TimeSpan other && other != time) AddSegment(other < time ? other : time, other < time ? time : other);
+            else OpenedChanged?.Invoke();
         }
 
         /// <summary>Nothing happens if the end is not after the start.</summary>

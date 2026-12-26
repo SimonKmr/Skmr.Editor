@@ -8,6 +8,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Skmr.Editor.Material.App.ViewModels;
 using Skmr.Editor.Material.Views.Files;
+using Skmr.Editor.Material.Views.Timeline.Notes;
 using Skmr.Editor.UI.Components;
 using Skmr.Editor.UI.Components.Docking;
 using Skmr.Editor.UI.Components.Explorer;
@@ -115,13 +116,13 @@ namespace Skmr.Editor.Material.App.Views
             return
             [
                 new(PanelIds.Files, "Files", files) { GetCommand = CreateCommands((key, _) => files.GetCommand(key)), MinimumSize = new(280, 200) },
-                new(PanelIds.Timeline, "Timeline", new TimelinePanel(vm)) { GetCommand = CreateCommands((key, isShift) => TimelinePanel.GetCommand(vm, key, isShift)), MinimumSize = new(400, 120) },
-                new(PanelIds.Viewer, "Viewer", viewer) { GetCommand = CreateCommands((key, isShift) => TimelinePanel.GetCommand(vm, key, isShift)), MinimumSize = new(280, 160) },
-                new(PanelIds.Notes, "Notes", notes) { GetCommand = CreateCommands((key, _) => notes.GetCommand(key)), MinimumSize = new(200, 120) },
+                new(PanelIds.Timeline, "Timeline", new TimelinePanel(vm)) { GetCommand = CreateCommands((key, isShift) => TimelinePanel.GetCommand(vm, key, isShift)), SingleKeys = NoteRows.SingleKeys, MinimumSize = new(400, 120) },
+                new(PanelIds.Viewer, "Viewer", viewer) { GetCommand = CreateCommands((key, isShift) => TimelinePanel.GetCommand(vm, key, isShift)), SingleKeys = NoteRows.SingleKeys, MinimumSize = new(280, 160) },
+                new(PanelIds.Notes, "Notes", notes) { GetCommand = CreateCommands((key, _) => notes.GetCommand(key)), SingleKeys = NoteRows.SingleKeys, MinimumSize = new(200, 120) },
                 new(PanelIds.Analyzer, "Analyzer", details) { GetCommand = CreateCommands(GetVideoCommand), MinimumSize = new(400, 300) },
                 new(PanelIds.FileList, "Files", fileList) { GetCommand = CreateCommands((key, _) => fileList.IsKeyboardFocusWithin && key is Key.Up or Key.Down ? DockItem.LeaveToFocus : null), MinimumSize = new(180, 120) },
                 new(PanelIds.Folders, "Folders", new FoldersPanel(vm.Library)) { MinimumSize = new(200, 160) },
-                new(PanelIds.Selection, "Selection", new SelectionPanel(vm)) { MinimumSize = new(220, 160) },
+                new(PanelIds.Selection, "Selection", new SelectionPanel(vm)) { GetCommand = CreateCommands((key, _) => NoteRows.GetDeleteCommand(vm.Notes, key)), MinimumSize = new(220, 160) },
                 new(PanelIds.Metadata, "Metadata", SelectionPanel.CreateContent(vm, metadata)) { MinimumSize = new(MetadataPanel.MinimumWidth, 160) },
                 new(PanelIds.Folder, "Folder", new AnalysisFolderPanel(vm)) { MinimumSize = new(220, 160) },
                 new(PanelIds.Queue, "Queue", new QueuePanel(vm)) { MinimumSize = new(500, 160) },

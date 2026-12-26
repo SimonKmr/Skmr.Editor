@@ -81,10 +81,9 @@ You can write down what is in a file, and use it later in all other areas:
 
 | Action | Input |
 |---|---|
-| Add a marker at the playhead | `+ Marker` in `Notes` or `M` |
+| Add a marker at the playhead | `+ Marker` in `Notes` or `Q` |
 | Add a segment of 5 seconds at the playhead | `+ Segment` in `Notes` |
-| Begin and end a segment at the playhead | `I` and `O` |
-| Draw a segment | Drag at an empty place in the row `Segments` |
+| Begin a segment at the playhead, and end it | `W`, and `W` again. At the same place it is discarded |
 | Move or trim | Drag a marker, a segment or its ends. They snap to each other and to the playhead, not with `Shift` |
 | Edit the name, color and note | Click on it in `Notes`, or double click in the timeline. `Enter` closes it again |
 | Delete | `Delete` or `X` while it is selected |

@@ -30,7 +30,7 @@ The panels can be moved like in the editor, see [Panels](../Skmr.Editor.App/READ
 The search finds names, tags and notes. A file has to match all chosen tags. The strip below a picture shows how loud the video is and its segments, or the progress of its analysis. `Newest first` uses the date of the file, which is normally the end of the recording.
 
 ## Review
-The keys are the same as for the files in the editor: arrow keys for the playhead, `M` for a marker, `I` and `O` for the beginning and the end of a segment, `Space` to play a video or a sound. Playing stops when neither the picture nor the timeline is visible anymore.
+The keys are the same as for the files in the editor: arrow keys for the playhead, `Q` for a marker, `W` for the beginning and again for the end of a segment, `Space` to play a video or a sound. Playing stops when neither the picture nor the timeline is visible anymore.
 
 ## Analysis
 ![Analysis](Images/Analysis.png)
