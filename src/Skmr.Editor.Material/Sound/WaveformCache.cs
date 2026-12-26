@@ -25,8 +25,9 @@ namespace Skmr.Editor.Material.Sound
         private static readonly TimeSpan shortest = TimeSpan.FromSeconds(10);
         private static readonly object cleaning = new();
 
-        /// <summary>For the programs, not for the project</summary>
-        public static string DefaultFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Skmr.Editor", "Waveforms");
+        /// <summary>For the programs, not for the project. null if the system has no place for it</summary>
+        public static string? DefaultFolder => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create) is { Length: > 0 } folder
+            ? Path.Combine(folder, "Skmr.Editor", "Waveforms") : null;
 
         /// <summary>null as long as nothing is remembered</summary>
         public static string? Folder { get; set; }
