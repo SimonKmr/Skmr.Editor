@@ -175,7 +175,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Update="Dlls\codex.dll">
+    <None Update="Dlls\codex.dll;Dlls\codex.so;Dlls\codex.dylib">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
     <None Update="Dlls\rav1e.dll">

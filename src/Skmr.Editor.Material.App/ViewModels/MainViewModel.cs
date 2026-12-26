@@ -131,7 +131,11 @@ namespace Skmr.Editor.Material.App.ViewModels
             Details.SetVisible(IsVisible(PanelIds.Metadata));
             Analyzers.SetActive(IsVisible(PanelIds.Analyzer));
             // Nobody would know where it comes from
-            if (!IsVisible(PanelIds.Viewer) && !IsVisible(PanelIds.Timeline)) Sounds.Stop();
+            if (!IsVisible(PanelIds.Viewer) && !IsVisible(PanelIds.Timeline))
+            {
+                Sounds.Stop();
+                Videos.Stop();
+            }
             PanelsChanged?.Invoke();
         }
 

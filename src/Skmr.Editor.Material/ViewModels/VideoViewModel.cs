@@ -75,8 +75,10 @@ namespace Skmr.Editor.Material.ViewModels
         public string? AnalysisError { get; internal set; }
 
         /// <summary>The playhead</summary>
-        public int Position { get; internal set; }
-        public TimeSpan Time => TimeSpan.FromSeconds(Position / (double)PositionsPerSecond);
+        public int Position => (int)(Time.Ticks * PositionsPerSecond / TimeSpan.TicksPerSecond);
+
+        /// <summary>The exact moment of the playhead. While the video is playing it is between two positions</summary>
+        public TimeSpan Time { get; internal set; }
         public int Length => Math.Max(1, (int)Math.Ceiling((Info?.Duration.TotalSeconds ?? 0) * PositionsPerSecond));
 
         internal void SetAnalysis(VideoAnalysis? analysis, IReadOnlyList<AnalysisTrack> tracks) => (Analysis, Tracks) = (analysis, tracks);

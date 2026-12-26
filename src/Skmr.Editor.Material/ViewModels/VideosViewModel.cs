@@ -11,6 +11,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia.Threading;
 
 namespace Skmr.Editor.Material.ViewModels
 {
@@ -29,6 +30,11 @@ namespace Skmr.Editor.Material.ViewModels
         private CancellationTokenSource? soundCancellation;
         private VideoViewModel[] videos = [];
 
+        private readonly SoundPlayer player = new();
+        private readonly PlaybackClock clock;
+        private readonly DispatcherTimer timer;
+        private TimeSpan playStart;
+
         // Not loaded with the collection: only the opened one, the ones that are analyzed, and results that could not be saved
         private VideoViewModel[] others = [];
 
@@ -39,6 +45,12 @@ namespace Skmr.Editor.Material.ViewModels
         public VideoViewModel? Selected { get; private set; }
         public bool IsAnalyzing => running is not null;
 
+        /// <summary>The selected video is playing</summary>
+        public bool IsPlaying => timer.IsEnabled;
+
+        /// <summary>Why nothing is audible, null without problems</summary>
+        public string? PlayError => player.Error;
+
         public event Action? SelectionChanged;
 
         /// <summary><see cref="Videos"/> changed</summary>
@@ -46,6 +58,12 @@ namespace Skmr.Editor.Material.ViewModels
 
         /// <summary>The playhead of the selected video moved</summary>
         public event Action? PositionChanged;
+
+        /// <summary>Another moment of the selected video is shown. While it is playing this happens more often than <see cref="PositionChanged"/></summary>
+        public event Action? TimeChanged;
+
+        /// <summary><see cref="IsPlaying"/> or <see cref="PlayError"/> changed</summary>
+        public event Action? PlaybackChanged;
 
         /// <summary>Anything else about a video changed</summary>
         public event Action<VideoViewModel>? VideoChanged;
@@ -57,6 +75,10 @@ namespace Skmr.Editor.Material.ViewModels
         public VideosViewModel(FilesViewModel files, ProfilesViewModel profiles, bool isLibrary = false)
         {
             (this.files, this.profiles, this.isLibrary) = (files, profiles, isLibrary);
+            clock = new(player);
+            timer = new DispatcherTimer(TimeSpan.FromMilliseconds(10), DispatcherPriority.Input, (_, _) => Advance());
+            timer.Stop();
+            player.ErrorChanged += () => PlaybackChanged?.Invoke();
             files.ListChanged += Update;
             files.OpenedChanged += Update;
         }
@@ -83,6 +105,8 @@ namespace Skmr.Editor.Material.ViewModels
             Selected = selected;
             if (isSelectionChanged)
             {
+                Stop();
+                player.ClearError();
                 SelectionChanged?.Invoke();
                 LoadSound();
             }
@@ -94,10 +118,69 @@ namespace Skmr.Editor.Material.ViewModels
         {
             if (Selected is null) return;
             position = Math.Clamp(position, 0, Selected.Length - 1);
-            if (position == Selected.Position) return;
-            Selected.Position = position;
-            PositionChanged?.Invoke();
+            var time = ToTime(position);
+            if (IsPlaying) Play(time);
+            else Show(time);
         }
+
+        #region Playback
+
+        public void TogglePlaying()
+        {
+            if (IsPlaying) Stop();
+            else if (Selected is { Info: not null, Error: null } video) Play(video.Position >= video.Length - 1 ? TimeSpan.Zero : video.Time);
+        }
+
+        /// <summary>The playhead stays where it is.</summary>
+        public void Stop()
+        {
+            if (!IsPlaying) return;
+            timer.Stop();
+            player.Stop();
+            PlaybackChanged?.Invoke();
+        }
+
+        private void Show(TimeSpan time)
+        {
+            var video = Selected!;
+            if (time == video.Time) return;
+            var position = video.Position;
+            video.Time = time;
+            TimeChanged?.Invoke();
+            if (position != video.Position) PositionChanged?.Invoke();
+        }
+
+        private void Play(TimeSpan time)
+        {
+            var video = Selected!;
+            playStart = time;
+            Show(time);
+            clock.Restart();
+            player.Start([new AudioClip(video.Path) { Length = ToSamples(video.Info!.Duration) }], ToSamples(time), null);
+            var isStarted = !IsPlaying;
+            timer.Start();
+            if (isStarted) PlaybackChanged?.Invoke();
+        }
+
+        private static TimeSpan ToTime(int position) => TimeSpan.FromTicks(position * TimeSpan.TicksPerSecond / VideoViewModel.PositionsPerSecond);
+        private static long ToSamples(TimeSpan time) => (long)(time.TotalSeconds * AudioMixer.SampleRate);
+
+        private void Advance()
+        {
+            if (clock.GetTime() is not TimeSpan elapsed) return;
+            var time = playStart + elapsed;
+            if (time < Selected!.Info!.Duration)
+            {
+                Show(time);
+                return;
+            }
+            // Exactly at the end there is no picture anymore
+            var last = ToTime(Selected.Length - 1);
+            if (Selected.Time < last) Show(last);
+            Stop();
+        }
+
+        #endregion
 
         #region Loading
 

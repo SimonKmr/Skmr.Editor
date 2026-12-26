@@ -1,17 +1,16 @@
 ﻿using System;
-using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Threading;
 
 namespace Skmr.Editor.Material.Sound
 {
     /// <summary>
-    /// Plays stereo sound on the default device of Windows until it is disposed.
+    /// Plays sound on Windows.
     /// </summary>
-    public sealed class WaveOutput : IDisposable
+    internal sealed class WaveOutput : ISoundOutput
     {
         //https://learn.microsoft.com/windows/win32/multimedia/waveform-functions
-        private const int Channels = 2;
+        private const int Channels = SoundOutput.Channels;
         private const int BytesPerFrame = Channels * sizeof(short);
 
         // Enough to continue during short interruptions, changes are audible after this time
@@ -33,8 +32,6 @@ namespace Skmr.Editor.Material.Sound
         private IntPtr handle;
         private volatile bool isStopped;
 
-        /// <param name="fill">Called by another thread to receive the next interleaved samples between -1 and 1</param>
-        /// <exception cref="Win32Exception">There is no device for sound</exception>
         public WaveOutput(int sampleRate, Action<float[]> fill)
         {
             this.fill = fill;
@@ -46,14 +43,13 @@ namespace Skmr.Editor.Material.Sound
             if (status != 0)
             {
                 bufferPlayed.Dispose();
-                throw new Win32Exception($"The sound device could not be opened (error {status})");
+                throw new SoundDeviceException($"The sound device could not be opened (error {status})");
             }
 
             thread = new Thread(Play) { IsBackground = true, Priority = ThreadPriority.Highest, Name = "Sound" };
             thread.Start();
         }
 
-        /// <summary>Samples per channel that were audible so far</summary>
         public long Position
         {
             get

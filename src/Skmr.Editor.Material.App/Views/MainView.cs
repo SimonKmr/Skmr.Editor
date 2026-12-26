@@ -86,10 +86,10 @@ namespace Skmr.Editor.Material.App.Views
             UpdatePanels();
 
             vm.InputCompleting += () => TopLevel.GetTopLevel(this)?.FocusManager?.ClearFocus();
-            // While a sound is playing several ones can be added without interruption, and named later
+            // While a sound or video is playing several ones can be added without interruption, and named later
             vm.Notes.Added += () =>
             {
-                if (!vm.Sounds.IsPlaying) vm.Notes.EditName();
+                if (!vm.Sounds.IsPlaying && !vm.Videos.IsPlaying) vm.Notes.EditName();
             };
 
             AddDrop();

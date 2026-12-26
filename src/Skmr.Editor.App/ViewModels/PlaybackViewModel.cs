@@ -4,23 +4,16 @@ using Skmr.Editor.App.Sound;
 using Skmr.Editor.Material.Sound;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 
 namespace Skmr.Editor.App.ViewModels
 {
     /// <summary>The playhead</summary>
     public class PlaybackViewModel
     {
-        // Smaller differences are corrected gradually, because the sound device reports its position in steps
-        private static readonly TimeSpan maximumDrift = TimeSpan.FromMilliseconds(60);
-        private const double DriftCorrection = 0.05;
-
         private readonly DocumentViewModel document;
         private readonly DispatcherTimer timer;
-        private readonly Stopwatch stopwatch = new();
         private readonly SoundPlayer sound = new();
-        private TimeSpan clockOffset;
-        private TimeSpan shownTime;
+        private readonly PlaybackClock clock;
         private int playStart;
         // Of the compositions that were opened before, by their name
         private readonly Dictionary<string, (int Frame, int Length)> frames = [];
@@ -41,6 +34,7 @@ namespace Skmr.Editor.App.ViewModels
         {
             this.document = document;
             shown = document.Project.Current;
+            clock = new(sound);
             timer = new DispatcherTimer(TimeSpan.FromMilliseconds(10), DispatcherPriority.Input, (_, _) => Advance());
             timer.Stop();
             sound.ErrorChanged += () => SoundErrorChanged?.Invoke();
@@ -104,8 +98,7 @@ namespace Skmr.Editor.App.ViewModels
             playLength = document.Project.Length;
             Show(frame);
 
-            clockOffset = shownTime = TimeSpan.Zero;
-            stopwatch.Reset();
+            clock.Restart();
             sound.Start(document.Project, frame);
             timer.Start();
         }
@@ -128,25 +121,7 @@ namespace Skmr.Editor.App.ViewModels
         // Follows the clock and leaves out frames when drawing takes too long
         private void Advance()
         {
-            // The picture waits for the sound
-            if (sound.IsStarting) return;
-            var position = sound.Position;
-            if (!stopwatch.IsRunning)
-            {
-                if (position == TimeSpan.Zero) return;
-                stopwatch.Start();
-            }
-
-            if (position is TimeSpan audible)
-            {
-                var drift = audible - (stopwatch.Elapsed + clockOffset);
-                clockOffset += drift.Duration() > maximumDrift ? drift : drift * DriftCorrection;
-            }
-
-            // After an interruption of the sound the picture stops until both are at the same place again
-            var time = stopwatch.Elapsed + clockOffset;
-            if (time < shownTime) return;
-            shownTime = time;
+            if (clock.GetTime() is not TimeSpan time) return;
             Show((int)((playStart + (long)(time.TotalSeconds * playFps)) % playLength));
         }
     }
