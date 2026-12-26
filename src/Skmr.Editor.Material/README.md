@@ -27,7 +27,7 @@ var panels = new FilePanels(files, videos, notes, [new VideoPage(files, videos, 
 // panels.List, panels.Page and a new NotesPanel(notes, …) can be placed anywhere
 ```
 
-A program with thousands of files creates `new VideosViewModel(files, profiles, isLibrary: true)`. Then only the videos that are opened or analyzed are loaded. `ProfilesViewModel` can also be created without the files, and gets the folder with `Open`. `VideoView` and `PictureView` show only the picture of the opened file, for programs with their own pages.
+A program with thousands of files creates `new VideosViewModel(files, profiles, isLibrary: true)`. Then only the videos that are opened or analyzed are loaded. `ProfilesViewModel` can also be created without the files, and gets the folder with `Open`. For programs with their own pages, `PictureView` shows only the opened picture, and `VideoPlayer` can be shown and controlled with the [player](../Skmr.Editor.UI.Components/README.md) of the UI components.
 
 The metadata have two places. Pages that get a `FileDetailsViewModel` have the button `Details` and show them next to the picture. A program with an own panel for them creates a `MetadataPanel` instead, and calls `SetVisible` when it is shown or hidden, because reading them takes a moment.
 

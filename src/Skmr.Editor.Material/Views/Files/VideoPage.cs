@@ -7,6 +7,7 @@ using Skmr.Editor.Material.Files;
 using Skmr.Editor.Material.ViewModels;
 using Skmr.Editor.Material.Views.Timeline.Notes;
 using Skmr.Editor.Material.Views.Timeline.Videos;
+using Skmr.Editor.UI.Components.Player;
 using Skmr.Editor.UI.Components.Timeline;
 using Skmr.Editor.UI.Components;
 using System;
@@ -37,8 +38,6 @@ namespace Skmr.Editor.Material.Views.Files
                 if (!isUpdating && profile.SelectedIndex >= 0) profiles.Choose(profiles.Choices[profile.SelectedIndex]);
             };
             var profileName = new TextBlock { Text = "Profile", FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
-            var play = Palette.CreateButton("", "Play or stop (Space)", vm.TogglePlaying);
-            play.Background = Palette.Item;
             var state = new TextBlock { FontSize = 11, Foreground = Palette.DimText, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
             var analyze = Palette.CreateButton("", null, () =>
             {
@@ -60,14 +59,20 @@ namespace Skmr.Editor.Material.Views.Files
                 IsHitTestVisible = false,
             };
 
-            var header = new FileHeader(files, details, state, play, profileName, profile, analyze, analyzeAll);
+            var header = new FileHeader(files, details, state, profileName, profile, analyze, analyzeAll);
+            var player = new VideoPlayer(vm);
             var upper = new Grid
             {
                 ColumnDefinitions = new ColumnDefinitions("*,Auto"),
-                Children = { new VideoView(vm).Col(0) },
+                RowDefinitions = new RowDefinitions("*,Auto"),
+                Children =
+                {
+                    new PlayerView(player),
+                    new Border { Background = Palette.Background, Padding = new(0, 4), Child = new PlayerControls(player) }.Row(1),
+                },
             };
             // Not next to the timeline, which needs the complete width
-            if (details is not null) upper.Children.Add(new DetailsView(details, isBelow: false).Col(1));
+            if (details is not null) upper.Children.Add(new DetailsView(details, isBelow: false).Col(1).RowSpan(2));
             var content = new Grid
             {
                 RowDefinitions = new RowDefinitions("Auto,1,*,4,300"),
@@ -89,8 +94,6 @@ namespace Skmr.Editor.Material.Views.Files
                 if (vm.Selected is not VideoViewModel video) return;
 
                 header.SetDetails(video.Info is { } info ? VideoTexts.GetFormat(info) : null);
-                play.Content = vm.IsPlaying ? "■ Stop" : "▶ Play";
-                play.IsEnabled = video.Info is not null && video.Error is null;
                 // Afterwards the analysis is more important
                 var problem = vm.IsPlaying && video.State == AnalysisState.None ? vm.PlayError : null;
                 state.Text = problem ?? VideoTexts.GetState(video);

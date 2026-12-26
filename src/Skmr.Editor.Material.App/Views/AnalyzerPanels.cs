@@ -10,6 +10,7 @@ using Skmr.Editor.Material.App.ViewModels;
 using Skmr.Editor.Material.Files;
 using Skmr.Editor.Material.ViewModels;
 using Skmr.Editor.Material.Views.Files;
+using Skmr.Editor.UI.Components.Player;
 using Skmr.Editor.UI.Components;
 using System;
 using System.Collections.Generic;
@@ -114,7 +115,7 @@ namespace Skmr.Editor.Material.App.Views
     internal class AnalyzerDetails : UserControl
     {
         private readonly MainViewModel vm;
-        private readonly VideoView view;
+        private readonly PlayerView view;
         private static readonly SKColor boxColor = ToSkia(Palette.Snap);
 
         /// <summary>No pictures are decoded while it is not visible.</summary>
@@ -123,7 +124,8 @@ namespace Skmr.Editor.Material.App.Views
         public AnalyzerDetails(MainViewModel vm)
         {
             this.vm = vm;
-            view = new VideoView(vm.Videos) { Overlay = DrawFeatures };
+            var player = new VideoPlayer(vm.Videos) { Overlay = DrawFeatures };
+            view = new PlayerView(player);
             var name = Palette.CreateTitle("");
             name.Margin = new(0);
             var description = new TextBlock { FontSize = 12, Foreground = Palette.Text, TextWrapping = TextWrapping.Wrap };
@@ -242,7 +244,7 @@ namespace Skmr.Editor.Material.App.Views
                 found.Text = analyzers.Error ?? (hint.Text is not null ? "" : analyzers.Result is not { } result ? "Searching…"
                     : info.Kind == DataKind.Feature ? $"Found: {result.Features.Length}"
                     : result.Measurements.TryGetValue(info.Name, out var value) ? $"{info.Name}: {value.ToString("0.#", CultureInfo.InvariantCulture)}" : "There is no value for this picture");
-                view.Redraw();
+                player.Redraw();
             }
             vm.Library.ShownChanged += UpdateVideos;
             vm.Videos.SelectionChanged += SelectVideo;
