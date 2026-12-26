@@ -14,6 +14,8 @@ namespace Skmr.Editor.Material.App.ViewModels
         private readonly ProfilesViewModel profiles;
         private readonly VideosViewModel videos;
         private bool isActive, isRunning, isOutdated;
+        // Of the video in which something was searched last. It is a new one after the video was loaded again
+        private VideoInfo? triedInfo;
 
         public AnalyzerInfo Selected { get; private set; } = Analyzers.All[0];
 
@@ -33,8 +35,7 @@ namespace Skmr.Editor.Material.App.ViewModels
             videos.PositionChanged += () => _ = Try();
             videos.VideoChanged += video =>
             {
-                // It was loaded
-                if (video == videos.Selected && Result is null && Error is null) _ = Try();
+                if (video == videos.Selected && !ReferenceEquals(video.Info, triedInfo)) _ = Try();
             };
         }
 
@@ -72,6 +73,7 @@ namespace Skmr.Editor.Material.App.ViewModels
                 isOutdated = false;
                 if (videos.Selected is not { Info: not null, Error: null } video || !Selected.IsAvailable) break;
                 var (analyzer, time) = (Selected, video.Time);
+                triedInfo = video.Info;
                 var (result, error) = await Task.Run<(FrameInfo?, string?)>(() =>
                 {
                     try

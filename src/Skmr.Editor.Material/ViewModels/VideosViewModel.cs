@@ -97,7 +97,7 @@ namespace Skmr.Editor.Material.ViewModels
             var selected = files.Opened is { Kind: FileKind.Video } opened
                 ? videos.FirstOrDefault(x => FilesViewModel.PathComparer.Equals(x.Path, opened.Path)) ?? Get(opened) : null;
             others = old.Append(selected).OfType<VideoViewModel>().Distinct().Except(videos)
-                .Where(x => x == selected || (x.State != AnalysisState.None || x.AnalysisError is not null) && !oldVideos.Contains(x)).ToArray();
+                .Where(x => x == selected || (x.State != AnalysisState.None || x.AnalysisError is not null || x.IsAnalysisUnsaved) && !oldVideos.Contains(x)).ToArray();
 
             var known = videos.Concat(others).ToArray();
             foreach (var video in old.Except(known)) Cancel(video);
@@ -209,8 +209,7 @@ namespace Skmr.Editor.Material.ViewModels
             if (video != Selected || video.State != AnalysisState.None || !video.Loading.IsCompleted) return;
             if (state == video.FileState)
             {
-                // An analysis that could not be saved only exists here
-                if (video is { Error: null, Analysis: not null, AnalysisError: not null }) return;
+                if (video.Error is null && video.IsAnalysisUnsaved) return;
             }
             else
             {
@@ -286,7 +285,9 @@ namespace Skmr.Editor.Material.ViewModels
             video.SoundError = null;
             try
             {
-                (video.FileState, var file) = await Task.Run(() => (GetFileState(video.Path), AudioFile.Open(video.Path)), token);
+                // Also known if there is no sound that can be read
+                video.FileState = await Task.Run(() => GetFileState(video.Path), token);
+                var file = await Task.Run(() => AudioFile.Open(video.Path), token);
                 // Meanwhile it can have been selected again
                 token.ThrowIfCancellationRequested();
                 if (!file.HasSound) return;
@@ -314,6 +315,7 @@ namespace Skmr.Editor.Material.ViewModels
                     return (analysis, VideoViewModel.CreateTracks(analysis));
                 });
                 video.SetAnalysis(result.Item1, result.Item2);
+                video.IsAnalysisUnsaved = false;
             }
             catch (Exception)
             {
@@ -397,7 +399,7 @@ namespace Skmr.Editor.Material.ViewModels
         // The analysis of a long video needs much memory, and a library can contain hundreds of them
         private void Forget(VideoViewModel video)
         {
-            if (isLibrary && video != Selected && video.State == AnalysisState.None && video.AnalysisError is null) others = [.. others.Where(x => x != video)];
+            if (isLibrary && video != Selected && video.State == AnalysisState.None && video.AnalysisError is null && !video.IsAnalysisUnsaved) others = [.. others.Where(x => x != video)];
         }
 
         private async Task Analyze(VideoViewModel video, CancellationToken token)
@@ -435,6 +437,7 @@ namespace Skmr.Editor.Material.ViewModels
                 });
                 video.SetAnalysis(analysis, tracks);
                 video.AnalysisError = await Task.Run(() => Save(analysis, video.Path));
+                video.IsAnalysisUnsaved = video.AnalysisError is not null;
             }
             catch (OperationCanceledException)
             {

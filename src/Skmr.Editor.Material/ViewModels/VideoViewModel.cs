@@ -74,6 +74,9 @@ namespace Skmr.Editor.Material.ViewModels
         /// <summary>From 0 to 1</summary>
         public double Progress { get; internal set; }
 
+        /// <summary><see cref="Analysis"/> could not be saved, it only exists here</summary>
+        internal bool IsAnalysisUnsaved { get; set; }
+
         /// <summary>Why the analysis failed or could not be saved, null without problems</summary>
         public string? AnalysisError { get; internal set; }
 
