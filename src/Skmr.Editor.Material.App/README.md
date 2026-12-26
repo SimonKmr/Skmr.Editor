@@ -42,7 +42,9 @@ The analyzers for League of Legends and Valorant are not finished and can not be
 `Analyze` measures all videos of the chosen folder that have no analysis yet, one after the other. You can continue to work meanwhile. Right click on a video to analyze it again, for example with other analyzers.
 
 ## Review
-The keys are the same as for the files in the editor: arrow keys for the playhead, `Q` for a marker, `W` for the beginning and again for the end of a segment, `Space` to play a video or a sound. Playing stops when neither the picture nor the timeline is visible anymore.
+The keys are the same as for the files in the editor: arrow keys for the playhead, `Q` for a marker, `W` for the beginning and again for the end of a segment, `Space` to play a video or a sound. From far away, curves show the average as a line and the lowest and highest values behind it, waveforms the usual volume in front of the loudest one. Zoom in with `Alt` + mouse wheel for every single value.
+
+Playing stops when neither the picture nor the timeline is visible anymore.
 
 ### Several sounds
 Videos can contain several sounds, for example the game, the microphone and a voice chat. Each of them has its own row and its own curve for the loudness.

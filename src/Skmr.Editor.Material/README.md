@@ -48,6 +48,8 @@ The files themselves are never changed.
 }
 ```
 
+The waveforms of sounds are remembered as well, so that they do not have to be decoded every time. They are in the folder `%LocalAppData%/Skmr.Editor/Waveforms`, which can be deleted at any time. It uses up to 500 MB, about 1.4 MB for an hour of each sound.
+
 A profile can also be written by hand with another name and other analyzers. It is listed as soon as a video of the folder is opened, and can be chosen for other folders until the program is closed. Choosing another profile for the same folder replaces the file, keep a copy of it if you still need it.
 
 | Analyzer | Finds |

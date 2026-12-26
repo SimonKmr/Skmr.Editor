@@ -1,6 +1,7 @@
 ﻿using Skmr.Editor.Engine.Audio;
 using Skmr.Editor.UI.Components.Timeline;
 using System;
+using System.Runtime.InteropServices;
 using System.Threading;
 
 namespace Skmr.Editor.Material.Sound
@@ -61,6 +62,34 @@ namespace Skmr.Editor.Material.Sound
                 levels.Extend(completed + count);
                 progressed();
             }
+        }
+
+        /// <summary>All parts, only after <see cref="Load"/></summary>
+        internal byte[] Save()
+        {
+            var values = new Half[2 * Length];
+            for (int i = 0; i < Length; i++) (values[2 * i], values[2 * i + 1]) = ((Half)parts[i].Low, (Half)parts[i].High);
+            return MemoryMarshal.AsBytes<Half>(values).ToArray();
+        }
+
+        /// <param name="data">From <see cref="Save"/></param>
+        /// <returns>false if it belongs to another sound or is damaged, nothing is changed then</returns>
+        internal bool TryRead(byte[] data)
+        {
+            var values = MemoryMarshal.Cast<byte, Half>(data);
+            if (data.Length != 2 * Length * sizeof(ushort)) return false;
+            foreach (var value in values)
+            {
+                if (!Half.IsFinite(value)) return false;
+            }
+
+            for (int i = 0; i < Length; i++)
+            {
+                var (low, high) = parts[i] = ((float)values[2 * i], (float)values[2 * i + 1]);
+                Peak = Math.Max(Peak, Math.Max(-low, high));
+            }
+            levels.Extend(Length);
+            return true;
         }
 
         /// <returns>The lowest and highest sample of several parts, silence for the ones that are not known yet</returns>

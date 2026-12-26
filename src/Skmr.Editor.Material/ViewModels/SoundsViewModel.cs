@@ -88,7 +88,7 @@ namespace Skmr.Editor.Material.ViewModels
                 sound.Info = new SoundInfo(file.SampleRate, file.Channels, file.Duration);
                 sound.Waveform = waveform;
                 if (sound == Selected) Changed?.Invoke();
-                await Task.Run(() => waveform.Load(file, () => ((IProgress<int>)progress).Report(0), token), token);
+                await Task.Run(() => WaveformCache.Load(waveform, file, sound.Path, 0, () => ((IProgress<int>)progress).Report(0), token), token);
             }
             catch (OperationCanceledException) { }
             catch (Exception e)

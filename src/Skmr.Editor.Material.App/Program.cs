@@ -1,6 +1,7 @@
 ﻿using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Skmr.Editor.Material.Sound;
 using Skmr.Editor.Material.App.ViewModels;
 using Skmr.Editor.Material.App.Views;
 using Skmr.Editor.UI.Components;
@@ -13,6 +14,7 @@ namespace Skmr.Editor.Material.App
         [STAThread]
         public static void Main(string[] args)
         {
+            WaveformCache.Folder = WaveformCache.DefaultFolder;
             var lifetime = new ClassicDesktopStyleApplicationLifetime { Args = args, ShutdownMode = ShutdownMode.OnMainWindowClose };
 
             AppBuilder.Configure<Application>()
