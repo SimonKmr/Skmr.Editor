@@ -146,10 +146,9 @@ namespace Skmr.Editor.Material.ViewModels
             Load(used, isAgain: true);
         }
 
-        /// <summary>Another program can have changed all of them.</summary>
+        /// <summary>Another program can have changed all of them. What is typed at the moment is kept.</summary>
         public void Reload()
         {
-            history.CompleteInput();
             Load(known.Keys.Where(x => !FilesViewModel.PathComparer.Equals(x, Path)), isAgain: true);
             Open();
         }

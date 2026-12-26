@@ -138,6 +138,8 @@ namespace Skmr.Editor.Material.App.ViewModels
         /// <summary>Reads the folders and everything about their files again.</summary>
         public async void Refresh()
         {
+            // Not later, the user can type something else while the folders are read
+            history.CompleteInput();
             Summaries.ReloadAll();
             Queue.AllowFailed();
             await Library.Refresh();
