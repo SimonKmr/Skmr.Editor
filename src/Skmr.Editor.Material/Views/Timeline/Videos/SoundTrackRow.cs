@@ -9,6 +9,7 @@ using Skmr.Editor.Material.Views.Timeline.Sounds;
 using Skmr.Editor.UI.Components;
 using Skmr.Editor.UI.Components.Controls;
 using Skmr.Editor.UI.Components.Timeline;
+using System;
 
 namespace Skmr.Editor.Material.Views.Timeline.Videos
 {
@@ -26,6 +27,7 @@ namespace Skmr.Editor.Material.Views.Timeline.Videos
         private readonly TextBlock name = new() { FontSize = 12, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
         private readonly TextBlock details = new() { FontSize = 11, Foreground = Palette.DimText, TextTrimming = TextTrimming.CharacterEllipsis };
         private readonly Button audible, muted;
+        private NameBox? nameBox;
 
         private bool IsAudible => vm.IsAudible(video, sound.Index);
 
@@ -82,7 +84,21 @@ namespace Skmr.Editor.Material.Views.Timeline.Videos
             return button;
         }
 
-        private void Rename() => NameBox.Open(name, video.GetSoundName(sound.Index), x => vm.RenameSound(video, sound.Index, x));
+        private void Rename() => Rename(video.GetSoundName(sound.Index), false);
+
+        private void Rename(string text, bool isContinued) => nameBox = NameBox.Open(name, text, x => vm.RenameSound(video, sound.Index, x), isContinued) ?? nameBox;
+
+        /// <summary>The user is still writing the name while this row is replaced by a new one. It has to be called before.</summary>
+        /// <returns>Continues in the new row as soon as it is visible, null if nothing is written</returns>
+        public Action<SoundTrackRow>? InterruptRenaming()
+        {
+            if (nameBox is not { IsOpen: true, Text: var text }) return null;
+            nameBox.Close(false);
+            return row => row.Rename(text, true);
+        }
+
+        /// <summary>It is the same sound of the same video</summary>
+        public bool IsSame(SoundTrackRow other) => video == other.video && sound.Index == other.sound.Index;
 
         public void Refresh()
         {

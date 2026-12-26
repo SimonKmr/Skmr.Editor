@@ -49,16 +49,24 @@ namespace Skmr.Editor.Material.Views.Timeline.Videos
             var video = vm.Selected;
             var current = video?.Tracks ?? [];
             var currentSounds = video?.Sounds ?? [];
+            Action? continueRenaming = null;
             if (video != shown || current != tracks || currentSounds != sounds || video?.SoundNames != names)
             {
                 (shown, tracks, sounds, names) = (video, current, currentSounds, video?.SoundNames);
                 var graphs = tracks.Select(x => new GraphRow(video!, x, title: video!.GetSoundName(x.Info) is { } name ? $"{x.Info.Measurement}, {name}" : null));
                 IEnumerable<ITimelineRow> waveforms = sounds is [var single] ? [new WaveformRow(() => single.Waveform, PositionsPerSecond, 72, () => single.Error)]
                     : sounds.Select(x => new SoundTrackRow(vm, video!, x));
+                var old = rows.OfType<SoundTrackRow>().ToArray();
                 rows = [.. notes.Rows, .. waveforms, .. graphs];
+                // For example because the analysis of the video was completed in the meantime
+                foreach (var row in rows.OfType<SoundTrackRow>())
+                {
+                    if (old.FirstOrDefault(row.IsSame)?.InterruptRenaming() is { } next) continueRenaming = () => next(row);
+                }
                 change |= TimelineChange.Rows;
             }
             Changed?.Invoke(change);
+            continueRenaming?.Invoke();
         }
 
         public void GoTo(int position) => vm.GoTo(position);

@@ -21,8 +21,9 @@ namespace Skmr.Editor.Material.Files
         /// <summary>Nothing was renamed</summary>
         public static IReadOnlyDictionary<int, string> Empty { get; } = new Dictionary<int, string>();
 
-        // Of folders in which nothing can be written, until the program is closed
+        // Changes that a folder can not remember, until the program is closed
         private readonly ConcurrentDictionary<string, SortedDictionary<int, string>> unsaved = new(FilesViewModel.PathComparer);
+        private readonly object saving = new();
 
         /// <summary>Where a folder remembers the names</summary>
         public static string GetPath(string folder) => Path.Combine(folder, "sound.names.json");
@@ -33,19 +34,26 @@ namespace Skmr.Editor.Material.Files
         public IReadOnlyDictionary<int, string> Get(string file)
         {
             var result = new Dictionary<int, string>();
+            // The closest folder is the most important one
             for (var folder = Path.GetDirectoryName(file); !string.IsNullOrEmpty(folder); folder = Path.GetDirectoryName(folder))
             {
+                if (unsaved.TryGetValue(folder, out var changes)) Add(changes);
                 try
                 {
-                    // The closest folder is the most important one
-                    foreach (var (number, name) in unsaved.TryGetValue(folder, out var known) ? known : Load(folder)) result.TryAdd(number - 1, name);
+                    Add(Load(folder));
                 }
                 catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
                 {
                     // The other names can still be used
                 }
             }
+            foreach (var original in result.Where(x => x.Value == "").Select(x => x.Key).ToArray()) result.Remove(original);
             return result.Count == 0 ? Empty : result;
+
+            void Add(SortedDictionary<int, string> names)
+            {
+                foreach (var (number, name) in names) result.TryAdd(number - 1, name.Trim());
+            }
         }
 
         /// <summary>For all videos in the folder of the file.</summary>
@@ -54,37 +62,41 @@ namespace Skmr.Editor.Material.Files
         public string? Set(string file, int track, string name)
         {
             var folder = Path.GetDirectoryName(file)!;
-            SortedDictionary<int, string>? names = null;
-            try
+            lock (saving)
             {
-                names = unsaved.TryGetValue(folder, out var known) ? new(known) : Load(folder);
-                Change(names);
-                Save(folder, names);
-                unsaved.TryRemove(folder, out _);
-                return null;
-            }
-            catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
-            {
-                if (names is null) Change(names = []);
-                unsaved[folder] = names;
-                return "The folder can not remember the name: " + e.Message;
-            }
-
-            void Change(SortedDictionary<int, string> values)
-            {
-                if (name == "") values.Remove(track + 1);
-                else values[track + 1] = name;
+                // A new one, because the old one can be read at the same time
+                var changes = unsaved.TryGetValue(folder, out var known) ? new SortedDictionary<int, string>(known) : [];
+                changes[track + 1] = name;
+                try
+                {
+                    var names = Load(folder);
+                    // Without a name in one of the folders above, nothing has to be remembered for the original one
+                    var inherited = Get(folder);
+                    foreach (var (number, changed) in changes)
+                    {
+                        if (changed == "" && !inherited.ContainsKey(number - 1)) names.Remove(number);
+                        else names[number] = changed;
+                    }
+                    Save(folder, names);
+                    unsaved.TryRemove(folder, out _);
+                    return null;
+                }
+                catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
+                {
+                    unsaved[folder] = changes;
+                    return "The folder can not remember the name: " + e.Message;
+                }
             }
         }
 
-        // Counted from 1, because the file can also be written by hand
+        // Counted from 1, because the file can also be written by hand. An empty name is the original one, although a folder above has another one
         private static SortedDictionary<int, string> Load(string folder)
         {
             var path = GetPath(folder);
             if (!File.Exists(path)) return [];
             try
             {
-                if (JsonSerializer.Deserialize<Content>(File.ReadAllText(path), options)?.Names is { } names && names.Values.All(x => !string.IsNullOrWhiteSpace(x))) return names;
+                if (JsonSerializer.Deserialize<Content>(File.ReadAllText(path), options)?.Names is { } names && names.Values.All(x => x is not null)) return names;
             }
             catch (JsonException) { }
             throw new InvalidDataException($"{path} is damaged");

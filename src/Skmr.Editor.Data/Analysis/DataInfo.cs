@@ -1,4 +1,5 @@
-﻿using System.Text.Json.Serialization;
+﻿using System.Globalization;
+using System.Text.Json.Serialization;
 
 namespace Skmr.Editor.Data.Analysis
 {
@@ -49,6 +50,16 @@ namespace Skmr.Editor.Data.Analysis
         public bool IsNote => Kind is DataKind.Tag or DataKind.Marker or DataKind.Segment;
 
         private static string GetPrefix(DataKind kind) => kind == DataKind.Measurement ? "Track::" : $"{kind}::";
+
+        /// <param name="data">What is known</param>
+        /// <returns>For a name in a rule file such as Track::Loudness_2 if Track::Loudness is known, even if no video has a second sound. null for everything else</returns>
+        public static DataInfo? FindSound(string fullName, IEnumerable<DataInfo> data)
+        {
+            var end = fullName.LastIndexOf('_');
+            if (end < 0 || !int.TryParse(fullName.AsSpan(end + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var number) || number < 2) return null;
+            return data.FirstOrDefault(x => x is { Kind: DataKind.Measurement, SoundTrack: 0 } && x.FullName == fullName[..end]) is { } first
+                && CreateSound(first.Name, number - 1) is var sound && sound.FullName == fullName ? sound : null;
+        }
 
         /// <returns>What a name in a rule file means, even if no file contains it. null if it is not a note</returns>
         public static DataInfo? FindNote(string fullName)
