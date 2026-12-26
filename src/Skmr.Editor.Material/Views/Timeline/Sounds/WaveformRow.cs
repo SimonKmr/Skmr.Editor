@@ -17,7 +17,7 @@ namespace Skmr.Editor.Material.Views.Timeline.Sounds
 
         private readonly Func<Waveform?> getWaveform;
         private readonly Func<string?> getError;
-        private readonly double partsPerPosition;
+        private readonly int positionsPerSecond;
         private readonly TextBlock peak = new() { FontSize = 11, Foreground = Palette.DimText, TextWrapping = TextWrapping.Wrap };
 
         public double Height { get; }
@@ -29,7 +29,7 @@ namespace Skmr.Editor.Material.Views.Timeline.Sounds
         {
             this.getWaveform = getWaveform;
             this.getError = getError ?? (() => null);
-            partsPerPosition = Waveform.PartsPerSecond / (double)positionsPerSecond;
+            this.positionsPerSecond = positionsPerSecond;
             Height = height;
             Header = new StackPanel
             {
@@ -40,18 +40,24 @@ namespace Skmr.Editor.Material.Views.Timeline.Sounds
             };
         }
 
-        public void Refresh()
+        public void Refresh() => peak.Text = GetState(getWaveform(), getError());
+
+        /// <summary>How loud it is, or why this is not known</summary>
+        public static string GetState(Waveform? waveform, string? error)
         {
-            var waveform = getWaveform();
-            peak.Text = getError() is string error ? error : waveform is null ? "" : waveform.Progress < 1 ? $"Loading, {(int)(waveform.Progress * 100)} %"
+            return error is not null ? error : waveform is null ? "" : waveform.Progress < 1 ? $"Loading, {(int)(waveform.Progress * 100)} %"
                 : waveform.Peak == 0 ? "Silent"
                 : string.Create(CultureInfo.InvariantCulture, $"Highest {20 * Math.Log10(waveform.Peak):0.0} dB");
         }
 
-        public void Draw(DrawingContext context, Rect area, TimelineScale scale)
-        {
-            if (getWaveform() is not Waveform waveform || area.Width <= 0) return;
+        public void Draw(DrawingContext context, Rect area, TimelineScale scale) => Draw(context, area, scale, getWaveform(), positionsPerSecond);
 
+        /// <param name="positionsPerSecond">Of the timeline</param>
+        public static void Draw(DrawingContext context, Rect area, TimelineScale scale, Waveform? waveform, int positionsPerSecond)
+        {
+            if (waveform is null || area.Width <= 0) return;
+
+            var partsPerPosition = Waveform.PartsPerSecond / (double)positionsPerSecond;
             var middle = area.Center.Y;
             var height = area.Height / 2 - Padding;
             context.DrawLine(new Pen(Palette.WithAlpha(25)), new Point(0, middle), new Point(area.Width, middle));

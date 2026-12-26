@@ -18,8 +18,8 @@ namespace Skmr.Editor.Material.Sound
             public volatile AudioMixer Mixer = null!;
             public volatile bool IsMixing;
 
-            // Files for which it is known if they have sound, or that are being opened
-            public HashSet<string> Paths = [];
+            // For which it is known if they can be heard, or that are being opened
+            public HashSet<(string Path, int Track)> Sounds = [];
             public bool IsDeviceLost;
         }
 
@@ -49,7 +49,7 @@ namespace Skmr.Editor.Material.Sound
             SetError(null);
             var current = session = new Session();
             var first = CreateMixer(clips, current);
-            current.Paths = [.. first.Clips.Select(x => x.Path)];
+            current.Sounds = [.. first.Clips.Select(x => (x.Path, x.Track))];
             if (first.Clips.Count == 0) return;
 
             IsStarting = true;
@@ -113,7 +113,7 @@ namespace Skmr.Editor.Material.Sound
             var next = CreateMixer(createClips(), session);
             if (session.IsDeviceLost) return true;
             // Without a device all of the files were silent, or they are still being opened
-            if (output is null && next.Clips.Any(x => !session.Paths.Contains(x.Path))) return false;
+            if (output is null && next.Clips.Any(x => !session.Sounds.Contains((x.Path, x.Track)))) return false;
             session.Mixer = next;
             return true;
         }

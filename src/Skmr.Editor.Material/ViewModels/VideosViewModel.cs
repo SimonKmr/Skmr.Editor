@@ -68,7 +68,7 @@ namespace Skmr.Editor.Material.ViewModels
         /// <summary>Anything else about a video changed</summary>
         public event Action<VideoViewModel>? VideoChanged;
 
-        /// <summary>More of the sound of the selected video was loaded</summary>
+        /// <summary>More of the sounds of the selected video was loaded, or others are audible</summary>
         public event Action? SoundChanged;
 
         /// <param name="isLibrary">The collection can have thousands of videos. They are only loaded while they are opened or analyzed, see <see cref="Analyze(string)"/></param>
@@ -165,7 +165,7 @@ namespace Skmr.Editor.Material.ViewModels
             playStart = time;
             Show(time);
             clock.Restart();
-            player.Start([new AudioClip(video.Path) { Length = ToSamples(video.Info!.Duration) }], ToSamples(time), null);
+            player.Start(CreateClips(video), ToSamples(time), null);
             var isStarted = !IsPlaying;
             timer.Start();
             if (isStarted) PlaybackChanged?.Invoke();
@@ -187,6 +187,83 @@ namespace Skmr.Editor.Material.ViewModels
             var last = ToTime(Selected.Length - 1);
             if (Selected.Time < last) Show(last);
             Stop();
+        }
+
+        #endregion
+
+        #region Sounds
+
+        // For each folder, because its videos have the same sounds. Until the program is closed
+        private readonly Dictionary<string, HashSet<int>> mutedSounds = new(FilesViewModel.PathComparer);
+        private readonly SoundNames soundNames = new();
+
+        private HashSet<int> GetMuted(VideoViewModel video)
+        {
+            var folder = Path.GetDirectoryName(video.Path) ?? "";
+            if (!mutedSounds.TryGetValue(folder, out var muted)) mutedSounds[folder] = muted = [];
+            return muted;
+        }
+
+        /// <summary>A single sound is always audible.</summary>
+        public bool IsAudible(VideoViewModel video, int track) => video.Sounds.Count <= 1 || !GetMuted(video).Contains(track);
+
+        /// <summary>Makes a sound of the selected video audible or not, also while it is playing. This does not change what is measured.</summary>
+        public void ToggleSound(int track)
+        {
+            if (Selected is not VideoViewModel video) return;
+            var muted = GetMuted(video);
+            if (!muted.Remove(track)) muted.Add(track);
+            UpdatePlaying();
+            SoundChanged?.Invoke();
+        }
+
+        /// <summary>Only this one is audible, or all of them if this is already the case.</summary>
+        public void PlayOnlySound(int track)
+        {
+            if (Selected is not VideoViewModel video) return;
+            var others = video.Sounds.Select(x => x.Index).Where(x => x != track).ToArray();
+            var isOnly = IsAudible(video, track) && !others.Any(x => IsAudible(video, x));
+            var muted = GetMuted(video);
+            muted.Clear();
+            if (!isOnly) muted.UnionWith(others);
+            UpdatePlaying();
+            SoundChanged?.Invoke();
+        }
+
+        /// <summary>For all videos in the folder of this one.</summary>
+        /// <param name="name">Empty for the original one</param>
+        public async void RenameSound(VideoViewModel video, int track, string name)
+        {
+            name = name.Trim();
+            if (name == video.GetSoundName(track)) return;
+            var known = videos.Concat(others).ToArray();
+            var (error, names) = await Task.Run(() =>
+            {
+                var problem = soundNames.Set(video.Path, track, name);
+                return (problem, known.Select(x => soundNames.Get(x.Path)).ToArray());
+            });
+            video.SoundNameError = error;
+            for (int i = 0; i < known.Length; i++)
+            {
+                if (known[i] != video && known[i].SoundNames.Count == names[i].Count && !known[i].SoundNames.Except(names[i]).Any()) continue;
+                known[i].SoundNames = names[i];
+                VideoChanged?.Invoke(known[i]);
+            }
+        }
+
+        private AudioClip[] CreateClips(VideoViewModel video)
+        {
+            var length = ToSamples(video.Info!.Duration);
+            // Until they are known it is probably the first one
+            if (video.Sounds.Count <= 1) return [new AudioClip(video.Path) { Length = length }];
+            // The ones with an error already show it
+            return [.. video.Sounds.Where(x => x.Error is null && IsAudible(video, x.Index)).Select(x => new AudioClip(video.Path) { Track = x.Index, Length = length })];
+        }
+
+        private void UpdatePlaying()
+        {
+            // A single sound is already the right one
+            if (IsPlaying && Selected!.Sounds.Count > 1 && !player.TryUpdate(() => CreateClips(Selected!))) Play(Selected!.Time);
         }
 
         #endregion
@@ -214,7 +291,7 @@ namespace Skmr.Editor.Material.ViewModels
             else
             {
                 Stop();
-                video.Waveform = null;
+                video.Sounds = [];
                 // It belongs to the old file
                 video.SetAnalysis(null, []);
                 video.IsAnalysisUnsaved = false;
@@ -245,7 +322,7 @@ namespace Skmr.Editor.Material.ViewModels
                 // Removed again in the meantime
                 if (!videos.Contains(video) && !others.Contains(video)) return;
 
-                video.FileState = await Task.Run(() => GetFileState(video.Path));
+                (video.FileState, video.SoundNames) = await Task.Run(() => (GetFileState(video.Path), soundNames.Get(video.Path)));
                 (video.Info, video.Thumbnail) = await Task.Run(() =>
                 {
                     var file = VideoFile.Open(video.Path);
@@ -277,7 +354,7 @@ namespace Skmr.Editor.Material.ViewModels
         private async void LoadSound()
         {
             soundCancellation?.Cancel();
-            if (Selected is not VideoViewModel video || video.Waveform?.Progress == 1) return;
+            if (Selected is not VideoViewModel video || video.Sounds.Count > 0 && video.Sounds.All(IsLoaded)) return;
 
             var token = (soundCancellation = new CancellationTokenSource()).Token;
             void Report()
@@ -286,24 +363,54 @@ namespace Skmr.Editor.Material.ViewModels
             }
             // Reported to this thread
             IProgress<int> progress = new Progress<int>(_ => Report());
-            video.SoundError = null;
+            // Every one needs a processor, and the video can already be playing
+            using var decoding = new SemaphoreSlim(2);
             try
             {
-                var file = await Task.Run(() => AudioFile.Open(video.Path), token);
+                var tracks = await Task.Run(() => AudioFile.GetTracks(video.Path), token);
                 // Meanwhile it can have been selected again
                 token.ThrowIfCancellationRequested();
-                if (!file.HasSound) return;
-                var waveform = video.Waveform = new Waveform(file.Duration);
+                if (!tracks.Select(x => x.Name).SequenceEqual(video.Sounds.Select(x => x.FileName))) video.Sounds = [.. tracks.Select(x => new SoundTrackViewModel(x.Index, x.Name))];
+                UpdatePlaying();
                 Report();
-                await Task.Run(() => waveform.Load(file, () => progress.Report(0), token), token);
+                await Task.WhenAll(video.Sounds.Where(x => !IsLoaded(x)).Select(Load));
             }
             catch (OperationCanceledException) { }
             catch (Exception e)
             {
-                if (!token.IsCancellationRequested) video.SoundError = e.Message;
+                if (!token.IsCancellationRequested) video.Sounds = [new(0, "") { Error = e.Message }];
             }
             Report();
+
+            async Task Load(SoundTrackViewModel sound)
+            {
+                sound.Error = null;
+                await decoding.WaitAsync(token);
+                try
+                {
+                    var file = await Task.Run(() => AudioFile.Open(video.Path, sound.Index), token);
+                    token.ThrowIfCancellationRequested();
+                    var waveform = sound.Waveform = new Waveform(file.Duration);
+                    await Task.Run(() => waveform.Load(file, () => progress.Report(0), token), token);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    // The other ones can still be fine
+                    if (!token.IsCancellationRequested)
+                    {
+                        sound.Error = e.Message;
+                        UpdatePlaying();
+                    }
+                }
+                finally
+                {
+                    decoding.Release();
+                }
+                Report();
+            }
         }
+
+        private static bool IsLoaded(SoundTrackViewModel sound) => sound.Waveform?.Progress == 1;
 
         private static async Task LoadAnalysis(VideoViewModel video)
         {

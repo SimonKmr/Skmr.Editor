@@ -38,7 +38,10 @@ namespace Skmr.Editor.Material.Views.Timeline.Videos
         /// <param name="getTime">Where the playhead is, null for the one of the video</param>
         /// <param name="isRule">The track is defined in the rules, otherwise it is measured</param>
         /// <param name="limits">Shown as lines</param>
-        public GraphRow(VideoViewModel video, AnalysisTrack track, Func<TimeSpan>? getTime = null, bool isRule = false, IReadOnlyList<(string Name, float Value)>? limits = null)
+        /// <param name="title">Instead of <see cref="Name"/>, which is only explained then</param>
+        /// <param name="detail">Shown before the most important values</param>
+        public GraphRow(VideoViewModel video, AnalysisTrack track, Func<TimeSpan>? getTime = null, bool isRule = false, IReadOnlyList<(string Name, float Value)>? limits = null,
+            string? title = null, string? detail = null)
         {
             this.isRule = isRule;
             this.limits = limits ?? [];
@@ -54,6 +57,8 @@ namespace Skmr.Editor.Material.Views.Timeline.Videos
             DockPanel.SetDock(value, Dock.Right);
 
             Name = GetName(track, isRule);
+            var name = new TextBlock { Text = title ?? Name, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = Palette.Text, TextTrimming = TextTrimming.CharacterEllipsis };
+            if (title is not null) ToolTip.SetTip(name, $"{Name} in the rules of the director");
             Header = new DockPanel
             {
                 // The whole area reacts to the mouse
@@ -68,8 +73,8 @@ namespace Skmr.Editor.Material.Views.Timeline.Videos
                         VerticalAlignment = VerticalAlignment.Center,
                         Children =
                         {
-                            new TextBlock { Text = Name, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = Palette.Text, TextTrimming = TextTrimming.CharacterEllipsis },
-                            new TextBlock { Text = GetDescription(track, isRule), FontSize = 11, Foreground = Palette.DimText, TextTrimming = TextTrimming.CharacterEllipsis },
+                            name,
+                            new TextBlock { Text = detail is null ? GetDescription(track, isRule) : $"{detail}: {GetDescription(track, isRule)}", FontSize = 11, Foreground = Palette.DimText, TextTrimming = TextTrimming.CharacterEllipsis },
                         },
                     },
                 },

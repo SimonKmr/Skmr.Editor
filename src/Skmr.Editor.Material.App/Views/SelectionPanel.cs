@@ -6,6 +6,7 @@ using Avalonia.Media;
 using Skmr.Editor.Material.App.ViewModels;
 using Skmr.Editor.Material.Files;
 using Skmr.Editor.Material.Views.Explorer;
+using Skmr.Editor.Material.ViewModels;
 using Skmr.Editor.Material.Views.Files;
 using Skmr.Editor.UI.Components;
 using System.Linq;
@@ -83,7 +84,10 @@ namespace Skmr.Editor.Material.App.Views
                     {
                         var value = Parts.CreateText(description);
                         value.TextWrapping = TextWrapping.Wrap;
-                        values.Children.Add(new Grid { ColumnDefinitions = new ColumnDefinitions("80,*"), Children = { Parts.CreateText(info.Name, Palette.DimText, 11).Col(0), value.Col(1) } });
+                        // The opened file is also the selected video
+                        var title = Parts.CreateText(vm.Videos.Selected is { } video && video.Path == file.Path && video.GetSoundName(info) is { } sound ? $"{info.Measurement}, {sound}" : info.Name, Palette.DimText, 11);
+                        title.TextWrapping = TextWrapping.Wrap;
+                        values.Children.Add(new Grid { ColumnDefinitions = new ColumnDefinitions("80,*"), Children = { title.Col(0), value.Col(1) } });
                     }
                     return;
                 }
@@ -104,6 +108,11 @@ namespace Skmr.Editor.Material.App.Views
             vm.Files.OpenedChanged += Update;
             vm.Library.AnalyzedChanged += Update;
             vm.Summaries.Changed += UpdateIf;
+            vm.Videos.VideoChanged += x =>
+            {
+                // The names of its sounds are known. Not for every step of the progress
+                if (x.State == AnalysisState.None) UpdateIf(x.Path);
+            };
             vm.Queue.Changed += Update;
             vm.Queue.ItemChanged += x =>
             {

@@ -95,7 +95,7 @@ namespace Skmr.Editor.Material.Views.Files
                 state.Foreground = problem is null && video.AnalysisError is not null ? Palette.Error : Palette.DimText;
                 analyze.IsEnabled = video.Info is not null;
                 analyze.Content = video.State != AnalysisState.None ? "Cancel" : video.Analysis is null ? "Analyze" : "Analyze again";
-                noTracks.IsVisible = video.Tracks.Count == 0 && video.Error is null;
+                noTracks.IsVisible = video.Tracks.Count == 0 && video.Error is null && !video.HasSeveralSounds;
             }
 
             void UpdateProfile()

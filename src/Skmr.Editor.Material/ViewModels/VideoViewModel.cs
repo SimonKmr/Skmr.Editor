@@ -1,4 +1,5 @@
-﻿using Skmr.Editor.Data.Analysis;
+﻿using Skmr.Editor.Analyzer;
+using Skmr.Editor.Data.Analysis;
 using Skmr.Editor.Material.Sound;
 using Skmr.Editor.Material.Videos;
 using System;
@@ -26,6 +27,21 @@ namespace Skmr.Editor.Material.ViewModels
         public double Share { get; } = Values.Count == 0 ? 0 : Values.Count(x => x > 0) / (double)Values.Count;
     }
 
+    /// <summary>One of the sounds of a video. Only <see cref="VideosViewModel"/> changes it.</summary>
+    /// <param name="index">In the file</param>
+    /// <param name="name">As it is written in the file, can be empty</param>
+    public class SoundTrackViewModel(int index, string name)
+    {
+        public int Index => index;
+        internal string FileName => name;
+
+        /// <summary>null as long as it is being opened, or if it can not be read</summary>
+        public Waveform? Waveform { get; internal set; }
+
+        /// <summary>Why it can not be used, null without problems</summary>
+        public string? Error { get; internal set; }
+    }
+
     /// <summary>A video of the project or of the opened folder. Only <see cref="VideosViewModel"/> changes it.</summary>
     public class VideoViewModel(string path)
     {
@@ -44,14 +60,20 @@ namespace Skmr.Editor.Material.ViewModels
         /// <summary>Why the video can not be used, null without problems</summary>
         public string? Error { get; internal set; }
 
-        /// <summary>The sound of the video, null as long as it is loading or if there is none. It is loaded when the video is selected.</summary>
-        public Waveform? Waveform { get; internal set; }
+        /// <summary>Empty as long as they are not known or if there is none. They are loaded when the video is selected.</summary>
+        public IReadOnlyList<SoundTrackViewModel> Sounds { get; internal set; } = [];
+
+        /// <summary>The ones that the user has chosen, see <see cref="Files.SoundNames"/></summary>
+        internal IReadOnlyDictionary<int, string> SoundNames { get; set; } = Files.SoundNames.Empty;
+
+        /// <summary>Why the name of a sound could not be saved, null without problems</summary>
+        public string? SoundNameError { get; internal set; }
+
+        /// <summary>The names mean something, a single sound does not need one</summary>
+        public bool HasSeveralSounds => (Sounds.Count > 0 ? Sounds.Count : Analysis?.SoundTracks?.Count ?? 0) > 1;
 
         /// <summary>Size and date of the file when it was loaded</summary>
         internal (long, DateTime) FileState { get; set; }
-
-        /// <summary>Why the sound can not be used, null without problems</summary>
-        public string? SoundError { get; internal set; }
 
         /// <summary>null if the video was not analyzed yet</summary>
         public VideoAnalysis? Analysis { get; private set; }
@@ -86,6 +108,19 @@ namespace Skmr.Editor.Material.ViewModels
         /// <summary>The exact moment of the playhead. While the video is playing it is between two positions</summary>
         public TimeSpan Time { get; internal set; }
         public int Length => Math.Max(1, (int)Math.Ceiling((Info?.Duration.TotalSeconds ?? 0) * PositionsPerSecond));
+
+        /// <param name="track">Index in the file</param>
+        public string GetSoundName(int track)
+        {
+            if (SoundNames.TryGetValue(track, out var chosen)) return chosen;
+            var original = track < Sounds.Count ? Sounds[track].FileName : Analysis?.SoundTracks is { } names && track < names.Count ? names[track] : "";
+            return original != "" ? original : $"Sound {track + 1}";
+        }
+
+        /// <returns>The sound that was measured, null for everything else and if there is only one</returns>
+        public string? GetSoundName(DataInfo info) => HasSeveralSounds && info.Kind == DataKind.Measurement && soundMeasurements.Contains(info.Measurement) ? GetSoundName(info.SoundTrack) : null;
+
+        private static readonly HashSet<string> soundMeasurements = [.. Analyzers.All.OfType<SoundMeasurementInfo>().SelectMany(x => x.Data).Select(x => x.Name)];
 
         internal void SetAnalysis(VideoAnalysis? analysis, IReadOnlyList<AnalysisTrack> tracks) => (Analysis, Tracks) = (analysis, tracks);
 
