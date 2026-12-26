@@ -117,8 +117,15 @@ namespace Skmr.Editor.Material.ViewModels
         public void GoTo(int position)
         {
             if (Selected is null) return;
-            position = Math.Clamp(position, 0, Selected.Length - 1);
-            var time = ToTime(position);
+            GoTo(ToTime(Math.Clamp(position, 0, Selected.Length - 1)));
+        }
+
+        /// <summary>Also between two positions, for example to a marker that was added while the video was playing.</summary>
+        public void GoTo(TimeSpan time)
+        {
+            if (Selected is null) return;
+            var last = ToTime(Selected.Length - 1);
+            time = time < TimeSpan.Zero ? TimeSpan.Zero : time < (Selected.Info?.Duration ?? last) ? time : last;
             if (IsPlaying) Play(time);
             else Show(time);
         }
@@ -137,6 +144,8 @@ namespace Skmr.Editor.Material.ViewModels
             if (!IsPlaying) return;
             timer.Stop();
             player.Stop();
+            // The values at the exact moment are shown now
+            PositionChanged?.Invoke();
             PlaybackChanged?.Invoke();
         }
 

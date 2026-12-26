@@ -63,12 +63,7 @@ namespace Skmr.Editor.Material.Sound
             {
                 fill(samples);
                 // Waits until there is space for them
-                if (pa_simple_write(connection, samples, (nuint)samples.Length * sizeof(float), out _) < 0)
-                {
-                    // The device is gone. The time still has to run, otherwise the picture would stop as well
-                    lock (positionLock) written = long.MaxValue;
-                    break;
-                }
+                if (pa_simple_write(connection, samples, (nuint)samples.Length * sizeof(float), out _) < 0) break;
                 total += samples.Length / SoundOutput.Channels;
 
                 var latency = pa_simple_get_latency(connection, out var error);

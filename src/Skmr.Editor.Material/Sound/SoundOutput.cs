@@ -5,7 +5,7 @@ namespace Skmr.Editor.Material.Sound
     /// <summary>Plays stereo sound on the default device until it is disposed. Every operating system has its own one, see <see cref="SoundOutput"/>.</summary>
     public interface ISoundOutput : IDisposable
     {
-        /// <summary>Samples per channel that were audible so far. Reading it never waits for the device</summary>
+        /// <summary>Samples per channel that were audible so far. Reading it never waits for the device. It stops when the device is gone</summary>
         long Position { get; }
     }
 

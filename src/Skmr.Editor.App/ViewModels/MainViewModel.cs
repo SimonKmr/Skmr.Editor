@@ -96,7 +96,7 @@ namespace Skmr.Editor.App.ViewModels
 
             Notes.TimeRequested += time =>
             {
-                Videos.GoTo((int)Math.Round(time.TotalSeconds * VideoViewModel.PositionsPerSecond));
+                Videos.GoTo(time);
                 Sounds.GoTo((int)Math.Round(time.TotalSeconds * SoundViewModel.PositionsPerSecond));
             };
             // While a sound or video is playing several ones can be added without interruption, and named later

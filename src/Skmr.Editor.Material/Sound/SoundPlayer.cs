@@ -106,6 +106,14 @@ namespace Skmr.Editor.Material.Sound
             IsStarting = false;
         }
 
+        /// <summary>The device does not play anymore. The clips continue without sound.</summary>
+        internal void GiveUp()
+        {
+            output?.Dispose();
+            output = null;
+            SetError("The sound device does not respond");
+        }
+
         public void ClearError() => SetError(null);
 
         private AudioMixer CreateMixer(IReadOnlyList<AudioClip> clips, Session current)

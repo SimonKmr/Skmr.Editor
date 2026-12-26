@@ -91,8 +91,10 @@ namespace Skmr.Editor.Material.Views.Files
                 header.SetDetails(video.Info is { } info ? VideoTexts.GetFormat(info) : null);
                 play.Content = vm.IsPlaying ? "■ Stop" : "▶ Play";
                 play.IsEnabled = video.Info is not null && video.Error is null;
-                state.Text = vm.PlayError ?? VideoTexts.GetState(video);
-                state.Foreground = vm.PlayError is null && video.AnalysisError is not null ? Palette.Error : Palette.DimText;
+                // Afterwards the analysis is more important
+                var problem = vm.IsPlaying && video.State == AnalysisState.None ? vm.PlayError : null;
+                state.Text = problem ?? VideoTexts.GetState(video);
+                state.Foreground = problem is null && video.AnalysisError is not null ? Palette.Error : Palette.DimText;
                 analyze.IsEnabled = video.Info is not null;
                 analyze.Content = video.State != AnalysisState.None ? "Cancel" : video.Analysis is null ? "Analyze" : "Analyze again";
                 noTracks.IsVisible = video.Tracks.Count == 0 && video.Error is null;

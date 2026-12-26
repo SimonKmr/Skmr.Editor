@@ -88,7 +88,8 @@ namespace Skmr.Editor.Material.Sound
                     fill(samples);
                     var target = (short*)headers[i].Data;
                     for (int j = 0; j < samples.Length; j++) target[j] = (short)MathF.Round(samples[j] * short.MaxValue);
-                    waveOutWrite(handle, headers + i, headerSize);
+                    // The device is gone, without this it would never wait again
+                    if (waveOutWrite(handle, headers + i, headerSize) != 0) isStopped = true;
                 }
             }
 

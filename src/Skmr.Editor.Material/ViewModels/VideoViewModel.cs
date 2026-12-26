@@ -86,9 +86,6 @@ namespace Skmr.Editor.Material.ViewModels
         internal static AnalysisTrack[] CreateTracks(VideoAnalysis analysis) => analysis.Data.Select(x => new AnalysisTrack(x, analysis.GetValues(x))).ToArray();
 
         /// <returns>Index of the analyzed picture that is visible there, -1 if there is none</returns>
-        public int GetFrameIndex(int position) => GetFrameIndex(TimeSpan.FromSeconds(position / (double)PositionsPerSecond));
-
-        /// <inheritdoc cref="GetFrameIndex(int)"/>
         public int GetFrameIndex(TimeSpan time)
         {
             if (Analysis is null) return -1;

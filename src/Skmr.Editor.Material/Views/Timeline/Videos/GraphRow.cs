@@ -21,7 +21,7 @@ namespace Skmr.Editor.Material.Views.Timeline.Videos
         private readonly VideoViewModel video;
         private readonly AnalysisTrack track;
         private readonly TextBlock value;
-        private readonly Func<int> getPosition;
+        private readonly Func<TimeSpan> getTime;
         private readonly bool isRule;
         private readonly IBrush line;
         private readonly IReadOnlyList<(string Name, float Value)> limits;
@@ -35,17 +35,17 @@ namespace Skmr.Editor.Material.Views.Timeline.Videos
         /// <summary>As it is written in a rule file</summary>
         public string Name { get; }
 
-        /// <param name="getPosition">Where the playhead is, null for the one of the video</param>
+        /// <param name="getTime">Where the playhead is, null for the one of the video</param>
         /// <param name="isRule">The track is defined in the rules, otherwise it is measured</param>
         /// <param name="limits">Shown as lines</param>
-        public GraphRow(VideoViewModel video, AnalysisTrack track, Func<int>? getPosition = null, bool isRule = false, IReadOnlyList<(string Name, float Value)>? limits = null)
+        public GraphRow(VideoViewModel video, AnalysisTrack track, Func<TimeSpan>? getTime = null, bool isRule = false, IReadOnlyList<(string Name, float Value)>? limits = null)
         {
             this.isRule = isRule;
             this.limits = limits ?? [];
             minimum = Math.Min(track.Minimum, this.limits.Select(x => x.Value).DefaultIfEmpty(0).Min());
             range = Math.Max(Math.Max(track.Maximum, this.limits.Select(x => x.Value).DefaultIfEmpty(0).Max()) - minimum, float.Epsilon);
             line = isRule ? Palette.GraphicAccent : Palette.Accent;
-            this.getPosition = getPosition ?? (() => video.Position);
+            this.getTime = getTime ?? (() => video.Time);
             this.video = video;
             this.track = track;
 
@@ -91,7 +91,7 @@ namespace Skmr.Editor.Material.Views.Timeline.Videos
 
         private static string Format(float value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 
-        public void Refresh() => value.Text = video.GetFrameIndex(getPosition()) is >= 0 and var index && track.Values[index] is float current ? Format(current) : "–";
+        public void Refresh() => value.Text = video.GetFrameIndex(getTime()) is >= 0 and var index && track.Values[index] is float current ? Format(current) : "–";
 
         public void Draw(DrawingContext context, Rect area, TimelineScale scale)
         {

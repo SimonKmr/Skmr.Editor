@@ -11,14 +11,23 @@ namespace Skmr.Editor.Material.Sound
         private static readonly TimeSpan maximumDrift = TimeSpan.FromMilliseconds(60);
         private const double DriftCorrection = 0.05;
 
+        // Wireless devices can take long to start
+        private static readonly TimeSpan maximumStart = TimeSpan.FromSeconds(4);
+        private static readonly TimeSpan maximumInterruption = TimeSpan.FromSeconds(1);
+
         private readonly Stopwatch stopwatch = new();
+
+        // Since the sound continued
+        private readonly Stopwatch interruption = new();
+        private TimeSpan lastPosition;
         private TimeSpan offset;
         private TimeSpan last;
 
         public void Restart()
         {
-            offset = last = TimeSpan.Zero;
+            offset = last = lastPosition = TimeSpan.Zero;
             stopwatch.Reset();
+            interruption.Reset();
         }
 
         /// <summary>Has to be called regularly.</summary>
@@ -27,7 +36,7 @@ namespace Skmr.Editor.Material.Sound
         {
             // The picture waits for the sound
             if (sound.IsStarting) return null;
-            var position = sound.Position;
+            var position = GetSoundPosition();
             if (!stopwatch.IsRunning)
             {
                 if (position == TimeSpan.Zero) return null;
@@ -43,6 +52,24 @@ namespace Skmr.Editor.Material.Sound
             // After an interruption of the sound the picture stops until both are at the same place again
             var time = stopwatch.Elapsed + offset;
             return time < last ? null : last = time;
+        }
+
+        private TimeSpan? GetSoundPosition()
+        {
+            if (sound.Position is not TimeSpan position) return null;
+            if (position > lastPosition || !interruption.IsRunning)
+            {
+                lastPosition = position;
+                interruption.Restart();
+            }
+            else if (interruption.Elapsed > (lastPosition == TimeSpan.Zero ? maximumStart : maximumInterruption))
+            {
+                // For example the headphones were unplugged. The picture continues where it is
+                sound.GiveUp();
+                offset = last - stopwatch.Elapsed;
+                return null;
+            }
+            return position;
         }
     }
 }

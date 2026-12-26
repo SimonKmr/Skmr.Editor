@@ -87,7 +87,7 @@ namespace Skmr.Editor.Material.App.ViewModels
             // A click on a note, the file shows the moment
             Notes.TimeRequested += time =>
             {
-                Videos.GoTo((int)Math.Round(time.TotalSeconds * VideoViewModel.PositionsPerSecond));
+                Videos.GoTo(time);
                 Sounds.GoTo((int)Math.Round(time.TotalSeconds * SoundViewModel.PositionsPerSecond));
             };
 
