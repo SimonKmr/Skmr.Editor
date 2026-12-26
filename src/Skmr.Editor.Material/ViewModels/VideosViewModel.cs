@@ -201,11 +201,30 @@ namespace Skmr.Editor.Material.ViewModels
             video.Loading = Load(video);
         }
 
-        /// <summary>Tries to load the opened video or its analysis again if they were missing. Another program can have completed them.</summary>
-        public void Reload()
+        /// <summary>Loads the opened video and its analysis again. Another program can have changed or completed them.</summary>
+        public async void Reload()
         {
-            if (Selected is not { State: AnalysisState.None, Loading.IsCompleted: true } video || video.Error is null && video.Analysis is not null) return;
+            if (Selected is not VideoViewModel video) return;
+            var state = await Task.Run(() => GetFileState(video.Path));
+            if (video != Selected || video.State != AnalysisState.None || !video.Loading.IsCompleted) return;
+            if (state == video.FileState)
+            {
+                // An analysis that could not be saved only exists here
+                if (video is { Error: null, Analysis: not null, AnalysisError: not null }) return;
+            }
+            else
+            {
+                Stop();
+                video.Waveform = null;
+            }
             LoadAgain(video);
+        }
+
+        // Equal if the file did not change
+        private static (long, DateTime) GetFileState(string path)
+        {
+            var file = new FileInfo(path);
+            return file.Exists ? (file.Length, file.LastWriteTimeUtc) : default;
         }
 
         private void LoadAgain(VideoViewModel video)
@@ -230,6 +249,8 @@ namespace Skmr.Editor.Material.ViewModels
                     return (new VideoInfo(file.Width, file.Height, file.FrameRate, file.Duration), Thumbnail.Create(file));
                 });
                 await LoadAnalysis(video);
+                // It can have become shorter
+                if (video.Position >= video.Length) MoveToEnd(video);
             }
             catch (Exception e)
             {
@@ -240,6 +261,13 @@ namespace Skmr.Editor.Material.ViewModels
                 loading.Release();
             }
             VideoChanged?.Invoke(video);
+        }
+
+        private void MoveToEnd(VideoViewModel video)
+        {
+            var last = ToTime(video.Length - 1);
+            if (video == Selected) Show(last);
+            else video.Time = last;
         }
 
         // Only of the selected video, because the whole file has to be decoded
@@ -258,7 +286,7 @@ namespace Skmr.Editor.Material.ViewModels
             video.SoundError = null;
             try
             {
-                var file = await Task.Run(() => AudioFile.Open(video.Path), token);
+                (video.FileState, var file) = await Task.Run(() => (GetFileState(video.Path), AudioFile.Open(video.Path)), token);
                 // Meanwhile it can have been selected again
                 token.ThrowIfCancellationRequested();
                 if (!file.HasSound) return;

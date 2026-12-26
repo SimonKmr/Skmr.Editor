@@ -2,7 +2,7 @@
 {
     public class SoundMediaInformationHeader : Atom
     {
-        public const string Type = "smhd";
+        public new const string Type = "smhd";
         //smhd
         public Byte Version { get; set; }
         public UInt16 Balance { get; set; }
