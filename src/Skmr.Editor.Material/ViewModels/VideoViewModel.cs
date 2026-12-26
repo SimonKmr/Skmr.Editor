@@ -47,6 +47,9 @@ namespace Skmr.Editor.Material.ViewModels
         /// <summary>The sound of the video, null as long as it is loading or if there is none. It is loaded when the video is selected.</summary>
         public Waveform? Waveform { get; internal set; }
 
+        /// <summary>Size and date of the file when it was loaded</summary>
+        internal (long, DateTime) FileState { get; set; }
+
         /// <summary>Why the sound can not be used, null without problems</summary>
         public string? SoundError { get; internal set; }
 
@@ -70,6 +73,9 @@ namespace Skmr.Editor.Material.ViewModels
 
         /// <summary>From 0 to 1</summary>
         public double Progress { get; internal set; }
+
+        /// <summary><see cref="Analysis"/> could not be saved, it only exists here</summary>
+        internal bool IsAnalysisUnsaved { get; set; }
 
         /// <summary>Why the analysis failed or could not be saved, null without problems</summary>
         public string? AnalysisError { get; internal set; }

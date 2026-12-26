@@ -57,7 +57,7 @@ namespace Skmr.Editor.Material.Sound
         private TimeSpan? GetSoundPosition()
         {
             if (sound.Position is not TimeSpan position) return null;
-            if (position > lastPosition || !interruption.IsRunning)
+            if (position > lastPosition || !interruption.IsRunning || sound.IsMixing)
             {
                 lastPosition = position;
                 interruption.Restart();

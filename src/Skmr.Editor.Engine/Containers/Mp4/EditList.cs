@@ -2,7 +2,7 @@
 {
     public class EditList : Atom
     {
-        public const string Type = "elst";
+        public new const string Type = "elst";
         //elst
         public Byte Version { get; set; }
         public Int32 EntryCount { get; set; }
