@@ -22,7 +22,7 @@ namespace Skmr.Editor.Material.Views.Files
         private readonly NotesViewModel vm;
         private readonly List<Row> rows = [];
         private readonly Editor editor;
-        private readonly TextBlock hint = new() { FontSize = 11, Foreground = Palette.DimText, Margin = new(12, 2, 8, 2), TextWrapping = TextWrapping.Wrap, Text = "A marker is a single moment, a segment is a part of the file. The keys are M for a marker, I and O for the beginning and the end of a segment." };
+        private readonly TextBlock hint = new() { FontSize = 11, Foreground = Palette.DimText, Margin = new(12, 2, 8, 2), TextWrapping = TextWrapping.Wrap, Text = "A marker is a single moment, a segment is a part of the file. Q adds a marker at the playhead. W begins a segment there, and ends it when it is pressed again." };
         private static readonly TimeSpan newLength = TimeSpan.FromSeconds(5);
         private int shown = -1;
         private bool isUpdating;
@@ -44,12 +44,12 @@ namespace Skmr.Editor.Material.Views.Files
         /// <summary>Add something at the playhead</summary>
         public static StackPanel CreateButtons(NotesViewModel vm, Playhead playhead)
         {
-            var marker = Palette.CreateButton("+ Marker", "Adds a marker at the playhead (M)", () => vm.AddMarker(playhead.GetTime()));
-            var segment = Palette.CreateButton("+ Segment", $"Adds a segment of {newLength.TotalSeconds} seconds at the playhead. Drag its ends in the timeline to change it, or draw one there. I and O are its beginning and end at the playhead", () =>
+            var marker = Palette.CreateButton("+ Marker", "Adds a marker at the playhead (Q)", () => vm.AddMarker(playhead.GetTime()));
+            var segment = Palette.CreateButton("", null, () =>
             {
                 if (vm.Begin is not null)
                 {
-                    vm.EndSegment(playhead.GetTime());
+                    vm.ToggleSegment(playhead.GetTime());
                     return;
                 }
                 var length = playhead.GetFileLength();
@@ -68,6 +68,8 @@ namespace Skmr.Editor.Material.Views.Files
                 marker.IsEnabled = segment.IsEnabled = vm.CanEdit;
                 // It was begun with the key
                 segment.Content = vm.Begin is null ? "+ Segment" : "End segment";
+                ToolTip.SetTip(segment, vm.Begin is null ? $"Adds a segment of {newLength.TotalSeconds} seconds at the playhead. For another length, press W at its beginning and at its end"
+                    : "Ends the segment at the playhead (W)");
             }
             vm.OpenedChanged += Update;
             Update();
@@ -192,7 +194,7 @@ namespace Skmr.Editor.Material.Views.Files
                     colors.Add(color, button);
                     palette.Children.Add(button);
                 }
-                var delete = Palette.CreateButton("Delete", null, () =>
+                var delete = Palette.CreateButton("Delete", "Deletes it (Delete or X)", () =>
                 {
                     if (vm.Selected is { } note) vm.Delete(note);
                 });

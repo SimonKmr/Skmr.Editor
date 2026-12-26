@@ -13,6 +13,6 @@ namespace Skmr.Editor.App.Views
             Palette.CreateButton("▲", "Bring the layer forward", () => vm.Layers.Move(-1)),
             Palette.CreateButton("▼", "Send the layer backward", () => vm.Layers.Move(1)),
             Palette.CreateButton("Duplicate", "Duplicate the layer (Ctrl+D)", vm.Layers.Duplicate),
-            Palette.CreateButton("Delete", "Delete the layer", vm.Layers.Delete));
+            Palette.CreateButton("Delete", "Delete the layer (Delete or X)", vm.Layers.Delete));
     }
 }

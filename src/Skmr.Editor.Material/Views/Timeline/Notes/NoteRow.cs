@@ -15,7 +15,7 @@ using System.Linq;
 
 namespace Skmr.Editor.Material.Views.Timeline.Notes
 {
-    /// <summary>The markers or the segments of the opened file. They can be moved, and segments can also be trimmed or drawn with the mouse.</summary>
+    /// <summary>The markers or the segments of the opened file. They can be moved, and segments can also be trimmed.</summary>
     internal abstract class NoteRow : ITimelineRow
     {
         protected const double Padding = 3;
@@ -65,7 +65,7 @@ namespace Skmr.Editor.Material.Views.Timeline.Notes
         public StandardCursorType? GetCursor(TimelinePointer pointer)
             => vm.CanEdit && Find(pointer)?.Part is NotePart.Start or NotePart.End ? StandardCursorType.SizeWestEast : null;
 
-        public virtual ITimelineDrag? Press(TimelinePointer pointer)
+        public ITimelineDrag? Press(TimelinePointer pointer)
         {
             if (Find(pointer) is not var (note, part))
             {
@@ -182,7 +182,7 @@ namespace Skmr.Editor.Material.Views.Timeline.Notes
             }
         }
 
-        public static void DrawNew(DrawingContext context, Rect bar)
+        private static void DrawNew(DrawingContext context, Rect bar)
             => context.DrawRectangle(Palette.WithAlpha(25), new Pen(Palette.Text, 1, new DashStyle([4, 3], 0)), bar.WithWidth(Math.Max(2, bar.Width)).Deflate(0.5), 3, 3);
 
         protected override (TimeNote, NotePart)? Find(TimelinePointer pointer)
@@ -197,9 +197,6 @@ namespace Skmr.Editor.Material.Views.Timeline.Notes
             }
             return null;
         }
-
-        public override ITimelineDrag? Press(TimelinePointer pointer)
-            => base.Press(pointer) ?? (vm.CanEdit ? new NewSegmentDrag(vm, timeline, pointer, new Rect(0, Padding, 0, LaneHeight - 2)) : null);
     }
 
     internal class MarkerRow(NotesViewModel vm, ITimeline timeline)
