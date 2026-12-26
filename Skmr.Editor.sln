@@ -1,7 +1,7 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 18
-VisualStudioVersion = 18.10.12217.157 stable
+VisualStudioVersion = 18.10.12217.157
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Skmr.Editor.Analyzer", "src\Skmr.Editor.Analyzer\Skmr.Editor.Analyzer.csproj", "{978A4A0D-F678-4FB7-81AB-14E8A13DC5BE}"
 EndProject
