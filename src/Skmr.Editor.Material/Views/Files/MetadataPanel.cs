@@ -31,7 +31,7 @@ namespace Skmr.Editor.Material.Views.Files
             var copy = new MenuItem { Header = "Copy" };
             copy.Click += async (_, _) =>
             {
-                if (clicked is string value && TopLevel.GetTopLevel(this)?.Clipboard is IClipboard clipboard) await clipboard.SetTextAsync(value);
+                if (clicked is string value) await ClipboardText.TrySet(this, value);
             };
             var menu = new ContextMenu { Items = { copy } };
             menu.Opening += (_, e) => e.Cancel = clicked is null;
