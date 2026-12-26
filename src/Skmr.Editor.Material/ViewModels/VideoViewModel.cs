@@ -62,6 +62,9 @@ namespace Skmr.Editor.Material.ViewModels
         /// <summary>The next analysis keeps what was found in the pictures</summary>
         internal bool IsOnlySound { get; set; }
 
+        /// <summary>The last analysis was canceled</summary>
+        public bool IsCanceled { get; internal set; }
+
         /// <summary>From 0 to 1</summary>
         public double Progress { get; internal set; }
 

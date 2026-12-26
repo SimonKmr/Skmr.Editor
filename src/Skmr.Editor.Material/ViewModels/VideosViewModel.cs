@@ -209,6 +209,7 @@ namespace Skmr.Editor.Material.ViewModels
             if (video.State != AnalysisState.None || video.Error is not null) return;
             video.IsOnlySound = isOnlySound;
             video.State = AnalysisState.Waiting;
+            video.IsCanceled = false;
             video.AnalysisError = null;
             waiting.Add(video);
             VideoChanged?.Invoke(video);
@@ -224,6 +225,7 @@ namespace Skmr.Editor.Material.ViewModels
         {
             if (video == running) cancellation?.Cancel();
             if (!waiting.Remove(video)) return;
+            video.IsCanceled = true;
             video.State = AnalysisState.None;
             VideoChanged?.Invoke(video);
             Forget(video);
@@ -264,6 +266,7 @@ namespace Skmr.Editor.Material.ViewModels
             await video.Loading;
             if (video.Error is not null || token.IsCancellationRequested)
             {
+                video.IsCanceled = video.Error is null;
                 video.State = AnalysisState.None;
                 return;
             }
@@ -289,7 +292,10 @@ namespace Skmr.Editor.Material.ViewModels
                 video.SetAnalysis(analysis, tracks);
                 video.AnalysisError = await Task.Run(() => Save(analysis, video.Path));
             }
-            catch (OperationCanceledException) { }
+            catch (OperationCanceledException)
+            {
+                video.IsCanceled = true;
+            }
             catch (Exception e)
             {
                 // Missing libraries are only the inner reason

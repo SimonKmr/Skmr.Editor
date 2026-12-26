@@ -70,7 +70,10 @@ namespace Skmr.Editor.Material.Views.Files
             _ => $"{channels} channels",
         };
 
-        public Action? GetCommand(Key key, bool isShift)
+        public Action? GetCommand(Key key, bool isShift) => GetCommand(vm, notes, key, isShift);
+
+        /// <returns>What a key does with the opened sound, null for nothing</returns>
+        public static Action? GetCommand(SoundsViewModel vm, NotesViewModel notes, Key key, bool isShift)
         {
             if (vm.Selected is not SoundViewModel sound) return null;
             // A tenth of a second or a whole one, like for videos

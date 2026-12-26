@@ -7,7 +7,7 @@ using System.Collections.Generic;
 namespace Skmr.Editor.Material.Views.Timeline.Notes
 {
     /// <summary>The rows for segments and markers of a timeline that shows the opened file</summary>
-    internal class NoteRows
+    public class NoteRows
     {
         private readonly SegmentRow segments;
         private int lanes;

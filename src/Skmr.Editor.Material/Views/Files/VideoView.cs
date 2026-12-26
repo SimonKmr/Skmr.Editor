@@ -18,6 +18,19 @@ namespace Skmr.Editor.Material.Views.Files
         private readonly SkiaImage image = new();
         private BackgroundVideoSource? source;
         private string? sourcePath;
+        private bool isActive = true;
+
+        /// <summary>A program that shows it only sometimes can switch it off meanwhile, so that no pictures are decoded.</summary>
+        public bool IsActive
+        {
+            get => isActive;
+            set
+            {
+                if (isActive == value) return;
+                isActive = value;
+                image.RequestDraw();
+            }
+        }
 
         /// <summary>Draws something on the picture, in its pixels. <see cref="Redraw"/> has to be called when it changed.</summary>
         public Action<SKCanvas>? Overlay { get; init; }
@@ -43,7 +56,7 @@ namespace Skmr.Editor.Material.Views.Files
             };
             image.DrawRequested += () =>
             {
-                if (Draw() is string problem) error.Text = problem;
+                if (isActive && Draw() is string problem) error.Text = problem;
             };
             Update();
         }

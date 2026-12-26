@@ -239,7 +239,7 @@ namespace Skmr.Editor.Material.ViewModels
                 try
                 {
                     var video = file.Video!;
-                    if (video.GetFrameIndex(TimeSpan.FromMilliseconds(time)) is int index) picture = await Task.Run(() => Thumbnail.Create(video, index));
+                    if (video.GetFrameIndex(TimeSpan.FromMilliseconds(time)) is int index) picture = await Task.Run(() => Thumbnail.CreateFrame(video, index));
                 }
                 catch (Exception)
                 {
