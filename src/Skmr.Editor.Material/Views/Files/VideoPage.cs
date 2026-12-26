@@ -1,16 +1,12 @@
-﻿using Avalonia;
-using Avalonia.Controls;
+﻿using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Markup.Declarative;
 using Avalonia.Media;
-using SkiaSharp;
 using Skmr.Editor.Material.Files;
-using Skmr.Editor.Material.Videos;
 using Skmr.Editor.Material.ViewModels;
 using Skmr.Editor.Material.Views.Timeline.Notes;
 using Skmr.Editor.Material.Views.Timeline.Videos;
-using Skmr.Editor.UI.Components.Controls;
 using Skmr.Editor.UI.Components.Timeline;
 using Skmr.Editor.UI.Components;
 using System;
@@ -23,9 +19,6 @@ namespace Skmr.Editor.Material.Views.Files
     {
         private readonly VideosViewModel vm;
         private readonly NotesViewModel notes;
-        private readonly SkiaImage image = new();
-        private BackgroundVideoSource? source;
-        private string? sourcePath;
 
         public FileKind Kind => FileKind.Video;
         Control IFilePage.Content => this;
@@ -53,7 +46,6 @@ namespace Skmr.Editor.Material.Views.Files
             });
             var analyzeAll = Palette.CreateButton("Analyze all", $"All videos of the {files.CollectionName.ToLowerInvariant()} without an analysis", vm.AnalyzeAll);
             analyze.Background = analyzeAll.Background = Palette.Item;
-            var error = new TextBlock { FontSize = 12, Foreground = Palette.Error, TextWrapping = TextWrapping.Wrap, Margin = new(8), VerticalAlignment = VerticalAlignment.Bottom };
             var noTracks = new TextBlock
             {
                 Text = "The tracks of the analyzer appear here after the analysis",
@@ -70,7 +62,7 @@ namespace Skmr.Editor.Material.Views.Files
             var upper = new Grid
             {
                 ColumnDefinitions = new ColumnDefinitions("*,Auto"),
-                Children = { new Panel { Background = Palette.Track, Children = { new Border { Child = image, Margin = new(8) }, error } }.Col(0) },
+                Children = { new VideoView(vm).Col(0) },
             };
             // Not next to the timeline, which needs the complete width
             if (details is not null) upper.Children.Add(new DetailsView(details, isBelow: false).Col(1));
@@ -100,8 +92,6 @@ namespace Skmr.Editor.Material.Views.Files
                 analyze.IsEnabled = video.Info is not null;
                 analyze.Content = video.State != AnalysisState.None ? "Cancel" : video.Analysis is null ? "Analyze" : "Analyze again";
                 noTracks.IsVisible = video.Tracks.Count == 0 && video.Error is null;
-                image.IsVisible = video.Error is null;
-                error.Text = video.Error;
             }
 
             void UpdateProfile()
@@ -117,26 +107,16 @@ namespace Skmr.Editor.Material.Views.Files
             profiles.OpenedChanged += UpdateProfile;
             UpdateProfile();
 
-            vm.SelectionChanged += () =>
-            {
-                Update();
-                image.RequestDraw();
-            };
+            vm.SelectionChanged += Update;
             vm.VideosChanged += Update;
-            vm.PositionChanged += image.RequestDraw;
-            vm.VideoChanged += video =>
-            {
-                Update();
-                if (video == vm.Selected) image.RequestDraw();
-            };
-            image.DrawRequested += () =>
-            {
-                if (Draw() is string problem) error.Text = problem;
-            };
+            vm.VideoChanged += _ => Update();
             Update();
         }
 
-        public Action? GetCommand(Key key, bool isShift)
+        public Action? GetCommand(Key key, bool isShift) => GetCommand(vm, notes, key, isShift);
+
+        /// <returns>What a key does with the selected video, null for nothing</returns>
+        public static Action? GetCommand(VideosViewModel vm, NotesViewModel notes, Key key, bool isShift)
         {
             if (vm.Selected is not VideoViewModel video) return null;
             var step = isShift ? VideoViewModel.PositionsPerSecond : 1;
@@ -148,28 +128,6 @@ namespace Skmr.Editor.Material.Views.Files
                 Key.End => () => vm.GoTo(video.Length - 1),
                 _ => NoteRows.GetCommand(notes, key, video.Time),
             };
-        }
-
-        /// <returns>Why there is no picture, null without problems</returns>
-        private string? Draw()
-        {
-            var video = vm.Selected;
-            if (video?.Path != sourcePath)
-            {
-                source?.Dispose();
-                source = null;
-                sourcePath = video?.Path;
-            }
-            if (video?.Info is not VideoInfo info || video.Error is not null) return null;
-
-            source ??= new BackgroundVideoSource(video.Path, _ => { }, image.RequestDraw);
-            var picture = source.GetImage(video.Time);
-            image.Draw(new PixelSize(info.Width, info.Height), canvas =>
-            {
-                if (picture is null) canvas.Clear(SKColors.Black);
-                else canvas.DrawImage(picture, 0, 0);
-            });
-            return source.Error;
         }
     }
 }

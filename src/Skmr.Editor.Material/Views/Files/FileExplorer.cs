@@ -169,7 +169,7 @@ namespace Skmr.Editor.Material.Views.Files
             public ExplorerCategory? Category => ExplorerCategories.Get(File.Kind);
 
             public IReadOnlyList<string> Tags => Notes.Get(File.Path).Tags;
-            public IReadOnlyList<string> Keywords => [.. Notes.Get(File.Path).Times.Select(x => x.Name)];
+            public IReadOnlyList<string> Keywords => [.. Notes.Get(File.Path).Times.SelectMany(x => new[] { x.Name, x.Text })];
 
             // The videos of a folder are not loaded
             public bool HasPicture => IsInCollection && File.Kind == FileKind.Video;

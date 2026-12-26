@@ -17,7 +17,7 @@ using System.Linq;
 namespace Skmr.Editor.Material.Views.Files
 {
     /// <summary>The markers and segments of the opened file. One of them can be edited in the place of its row, which is closed afterwards.</summary>
-    internal class NoteList : StackPanel
+    public class NoteList : StackPanel
     {
         private readonly NotesViewModel vm;
         private readonly List<Row> rows = [];

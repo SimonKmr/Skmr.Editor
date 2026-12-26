@@ -12,7 +12,7 @@ using System.Linq;
 namespace Skmr.Editor.Material.Views.Files
 {
     /// <summary>The tags of the opened file. Below them are the ones of other files while a new one is typed.</summary>
-    internal class TagEditor : StackPanel
+    public class TagEditor : StackPanel
     {
         private const int MaximumSuggestions = 8;
 

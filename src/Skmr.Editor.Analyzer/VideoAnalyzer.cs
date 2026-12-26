@@ -32,6 +32,23 @@ namespace Skmr.Editor.Analyzer
         public static VideoAnalysis AnalyzeSound(VideoAnalysis analysis, string path, IEnumerable<AnalyzerInfo> analyzers, IProgress<double>? progress = null, CancellationToken cancellation = default)
             => SoundExtractor.Analyze(analysis, path, [.. analyzers.OfType<SoundMeasurementInfo>().Select(x => x.Create())], progress, cancellation);
 
+        /// <summary>Runs one analyzer for a single picture, to try it out without analyzing the whole video.</summary>
+        /// <exception cref="NotSupportedException">It is not available</exception>
+        public static FrameInfo Try(string path, AnalyzerInfo analyzer, TimeSpan time)
+        {
+            if (!analyzer.IsAvailable) throw new NotSupportedException($"{analyzer.Name} is not finished yet");
+            var file = VideoFile.Open(path);
+            var extractor = new FeatureExtractor(analyzer is VisionInfo vision ? [vision.Create!()] : [], analyzer is MeasurementInfo measurement ? [measurement.Create()] : []);
+            // Measurements can compare it with the previous one
+            TimeSpan[] times = analyzer is MeasurementInfo && time >= interval ? [time - interval, time] : [time];
+            foreach (var current in times)
+            {
+                if (file.GetFrameIndex(current) is int index) file.TryRead(index, picture => extractor.Process(picture.ToFrame(file.ColorFormat), current));
+            }
+            var frame = extractor.Frames.Count > 0 ? extractor.Frames[^1] : new FrameInfo(time, [], new Dictionary<string, float>());
+            return analyzer is SoundMeasurementInfo ? AnalyzeSound(new VideoAnalysis(interval, file.Duration, [frame]), path, [analyzer]).Frames[0] : frame;
+        }
+
         private class PartialProgress(IProgress<double> whole, double start, double end) : IProgress<double>
         {
             public static PartialProgress? Create(IProgress<double>? whole, double start, double end) => whole is null ? null : new(whole, start, end);

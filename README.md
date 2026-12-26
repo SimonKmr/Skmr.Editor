@@ -44,7 +44,7 @@ The director decides how a video is put together. It only knows the result of th
 
 ## App
 
-The graphical editor: files, motion graphics, voice recording, director, cutting and video export. More about it in its [README](src/Skmr.Editor.App/README.md). Its generic parts, such as the timeline, are in [Skmr.Editor.UI.Components](src/Skmr.Editor.UI.Components/README.md). Everything about files, their analysis and notes that does not need a project is in [Skmr.Editor.Material](src/Skmr.Editor.Material/README.md), so that other programs can use it too.
+The graphical editor: files, motion graphics, voice recording, director, cutting and video export. More about it in its [README](src/Skmr.Editor.App/README.md). Its generic parts, such as the timeline, are in [Skmr.Editor.UI.Components](src/Skmr.Editor.UI.Components/README.md). Everything about files, their analysis and notes that does not need a project is in [Skmr.Editor.Material](src/Skmr.Editor.Material/README.md), so that other programs can use it too. [Skmr.Editor.Material.App](src/Skmr.Editor.Material.App/README.md) is such a program: a library for recordings that measures them and keeps your notes.
 
 ## Images
 
