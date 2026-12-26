@@ -22,7 +22,6 @@ namespace Skmr.Editor.UI.Components.Docking
         private readonly DockView dock;
         private readonly WrapPanel strip = new() { Background = Palette.Background };
         private readonly Panel content = new() { ClipToBounds = true };
-        private readonly Border frame = new() { BorderBrush = Palette.Accent, BorderThickness = new(1), IsHitTestVisible = false, IsVisible = false };
         private readonly List<Tab> tabs = [];
 
         public DockGroup Group { get; }
@@ -32,7 +31,6 @@ namespace Skmr.Editor.UI.Components.Docking
             (this.dock, Group) = (dock, group);
             Background = Palette.Background;
             Children.Add(new Grid { RowDefinitions = new RowDefinitions("Auto,*"), Children = { strip.Row(0), content.Row(1) } });
-            Children.Add(frame);
 
             // Also if the content uses the click
             AddHandler(PointerPressedEvent, (_, e) =>
@@ -78,13 +76,12 @@ namespace Skmr.Editor.UI.Components.Docking
                 (selected.Parent as Panel)?.Children.Remove(selected);
                 content.Children.Add(selected);
             }
-            UpdateFrame();
+            UpdateKeys();
         }
 
         /// <summary>Which panel is active or gets the keys has changed.</summary>
-        public void UpdateFrame()
+        public void UpdateKeys()
         {
-            frame.IsVisible = dock.HasTabs && dock.Active == Group.Selected;
             foreach (var tab in tabs) tab.UpdateKeys();
         }
 
@@ -163,7 +160,8 @@ namespace Skmr.Editor.UI.Components.Docking
             private readonly DockView dock;
             private readonly TextBlock text;
             private readonly Button close;
-            private readonly Ellipse keys = new() { Width = 6, Height = 6, Fill = Palette.Accent, Margin = new(0, 1, 7, 0), VerticalAlignment = VerticalAlignment.Center };
+            // Its place is always reserved, so that the tabs do not move with every click
+            private readonly Ellipse keys = new() { Width = 8, Height = 8, Stroke = Palette.Accent, StrokeThickness = 1.5, Margin = new(0, 1, 5, 0), VerticalAlignment = VerticalAlignment.Center };
             private Point? pressed;
             private bool isDragged;
 
@@ -177,10 +175,9 @@ namespace Skmr.Editor.UI.Components.Docking
                 close.Padding = new(1);
                 close.MinWidth = 0;
                 close.Foreground = Palette.DimText;
-                ToolTip.SetTip(keys, "Gets the keys that the clicked panel does not use");
 
                 Height = TabHeight;
-                Padding = new(12, 0, 4, 0);
+                Padding = new(4, 0);
                 Background = Brushes.Transparent;
                 Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { keys, text, new Border { Width = 22, Child = close } } };
 
@@ -206,7 +203,15 @@ namespace Skmr.Editor.UI.Components.Docking
                 UpdateKeys();
             }
 
-            public void UpdateKeys() => keys.IsVisible = dock.KeyPanel == Item.Id;
+            /// <summary>A filled circle for the panel that was clicked, an empty one for the panel with key priority</summary>
+            public void UpdateKeys()
+            {
+                var isActive = dock.Active == Item.Id;
+                var isShown = isActive || dock.KeyPanel == Item.Id;
+                keys.Fill = isActive ? Palette.Accent : Brushes.Transparent;
+                keys.Opacity = isShown ? 1 : 0;
+                ToolTip.SetTip(keys, !isShown ? null : isActive ? "Clicked last, gets the keys that it uses first" : "Gets the keys that the clicked panel does not use");
+            }
 
             private void Close()
             {
