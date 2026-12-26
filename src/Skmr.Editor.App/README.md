@@ -128,9 +128,11 @@ A template is a composition in which `{text}` and `{picture}` are replaced by th
 
 `Analyze` measures and searches for what the `Profile` of the folder contains: `Standard` measures the motion and the loudness, `Gaming, Lost Ark` also searches for health bars. The folder remembers its profile in the file `analysis.profile.json`, which also applies to the folders in it that do not have their own one. Another profile is used by the next analysis, results that already exist are kept until then. More about profiles is in the [README of the analysis and files](../Skmr.Editor.Material/README.md).
 
-The videos are analyzed one after the other and the editor can be used meanwhile. The result is saved next to the video as `<video>.analysis.json`, `samples/AnalyzerSample` uses the same file. Videos that were analyzed before the loudness existed keep working. As soon as the rules use `Track::Loudness`, the area Director offers `Analyze` for them, which only adds the loudness and keeps everything else.
+The videos are analyzed one after the other and the editor can be used meanwhile. The result is saved next to the video as `<video>.analysis.json`, `samples/AnalyzerSample` uses the same file. Videos that were analyzed before the loudness existed keep working. As soon as the rules use `Track::Loudness`, the area Director offers `Analyze` for them, which only adds the loudness of all sounds and keeps everything else.
 
-The first track is the sound of the video, if it has any. Below it, the timeline shows every track of the analysis as a curve, with the name that it has in the [rules of the director](../Skmr.Editor.Director/RULES.md). The highest value of each curve reaches the upper end of its row, the number next to the name is the value at the playhead.
+The first track is the sound of the video, if it has any. A recording with several ones, for example the game and the microphone, has a row for each of them, see [Several sounds](../Skmr.Editor.Material.App/README.md#several-sounds). The Nonlinear Editor and the export only use the first one.
+
+Below it, the timeline shows every track of the analysis as a curve, with the name that it has in the [rules of the director](../Skmr.Editor.Director/RULES.md). Below several sounds the curves of the loudness have the names of the sounds, `Track::Loudness_2` is shown when the mouse is above them. The highest value of each curve reaches the upper end of its row, the number next to the name is the value at the playhead.
 
 ## Compositions
 ![Template](Images/Template.png)

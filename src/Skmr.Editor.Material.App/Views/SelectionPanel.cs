@@ -87,7 +87,7 @@ namespace Skmr.Editor.Material.App.Views
                         // The opened file is also the selected video
                         var title = Parts.CreateText(vm.Videos.Selected is { } video && video.Path == file.Path && video.GetSoundName(info) is { } sound ? $"{info.Measurement}, {sound}" : info.Name, Palette.DimText, 11);
                         title.TextWrapping = TextWrapping.Wrap;
-                        values.Children.Add(new Grid { ColumnDefinitions = new ColumnDefinitions("80,*"), Children = { title.Col(0), value.Col(1) } });
+                        values.Children.Add(new Grid { ColumnDefinitions = new ColumnDefinitions("100,*"), Children = { title.Col(0), value.Col(1) } });
                     }
                     return;
                 }

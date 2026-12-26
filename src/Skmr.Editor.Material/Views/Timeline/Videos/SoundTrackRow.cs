@@ -1,5 +1,6 @@
 ﻿using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Shapes;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -14,9 +15,10 @@ namespace Skmr.Editor.Material.Views.Timeline.Videos
     /// <summary>One of several sounds of a video. Any number of them can be audible at the same time.</summary>
     public class SoundTrackRow : ITimelineRow
     {
-        private const string Speaker = "M2,7 H5 L10,3 V17 L5,13 H2 Z ";
-        private const string AudibleIcon = Speaker + "M13,7 C14.6,8.6 14.6,11.4 13,13 M15.5,4.5 C18.6,7.5 18.6,12.5 15.5,15.5";
-        private const string MutedIcon = Speaker + "M13,7.5 L18,12.5 M18,7.5 L13,12.5";
+        // In an area of 20 x 20
+        private const string SpeakerIcon = "M2,7 H5 L10,3 V17 L5,13 H2 Z";
+        private const string AudibleIcon = "M13,7 C14.6,8.6 14.6,11.4 13,13 M15.5,4.5 C18.6,7.5 18.6,12.5 15.5,15.5";
+        private const string MutedIcon = "M13,7.5 L18,12.5 M18,7.5 L13,12.5";
 
         private readonly VideosViewModel vm;
         private readonly VideoViewModel video;
@@ -35,10 +37,8 @@ namespace Skmr.Editor.Material.Views.Timeline.Videos
             (this.vm, this.video, this.sound) = (vm, video, sound);
 
             const string only = "Alt + click plays only this one, or all of them again";
-            audible = CreateSpeaker($"Audible, click to mute it\n{only}", AudibleIcon);
-            audible.Foreground = Palette.Accent;
-            muted = CreateSpeaker($"Not audible, click to hear it as well\n{only}", MutedIcon);
-            muted.Foreground = Palette.DimText;
+            audible = CreateSpeaker($"Audible, click to mute it\n{only}", AudibleIcon, Palette.Accent, Palette.Accent);
+            muted = CreateSpeaker($"Not audible, click to hear it as well\n{only}", MutedIcon, Palette.DimText, null);
             var speaker = new Panel { Margin = new(3, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Children = { audible, muted } };
             DockPanel.SetDock(speaker, Dock.Left);
             var text = new StackPanel { Spacing = 3, Margin = new(5, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, Children = { name, details } };
@@ -67,14 +67,16 @@ namespace Skmr.Editor.Material.Views.Timeline.Videos
             Refresh();
         }
 
-        private Button CreateSpeaker(string toolTip, string icon)
+        private Button CreateSpeaker(string toolTip, string icon, IBrush color, IBrush? fill)
         {
             var isOnly = false;
             var button = Palette.CreateButton("", toolTip, () =>
             {
                 if (isOnly) vm.PlayOnlySound(sound.Index);
                 else vm.ToggleSound(sound.Index);
-            }, icon);
+            });
+            Path CreatePath(string data, IBrush? inside) => new() { Data = Geometry.Parse(data), Stroke = color, StrokeThickness = 1.6, StrokeJoin = PenLineJoin.Round, StrokeLineCap = PenLineCap.Round, Fill = inside };
+            button.Content = new Canvas { Width = 20, Height = 20, Children = { CreatePath(SpeakerIcon, fill), CreatePath(icon, null) } };
             // The click itself does not know the keys
             button.AddHandler(InputElement.PointerReleasedEvent, (_, e) => isOnly = e.KeyModifiers.HasFlag(KeyModifiers.Alt), Avalonia.Interactivity.RoutingStrategies.Tunnel);
             return button;

@@ -4,7 +4,7 @@ Building blocks for user interfaces with [Avalonia](https://avaloniaui.net). The
 | Namespace | Content |
 |---|---|
 | `Skmr.Editor.UI.Components` | `EditorTheme` for the controls of Avalonia, `Palette` with colors and small controls, `Dialogs` |
-| `….Controls` | `NumberBox`, `ColorBox`, `CurveBox` for Bezier curves, `PropertyRow`, `SkiaImage` for pictures drawn with Skia |
+| `….Controls` | `NumberBox`, `ColorBox`, `CurveBox` for Bezier curves, `PropertyRow`, `NameBox` to rename something where it is shown, `SkiaImage` for pictures drawn with Skia |
 | `….Player` | `PlayerPanel` with a picture that moves (`PlayerView`) and the buttons below it (`PlayerControls`). What they show and control is an `IPlayerPicture` and an `IPlayback` |
 | `….Timeline` | `TimelineView` with ruler, playhead, zoom and scrolling. What it shows is an `ITimeline` with an `ITimelineRow` for each row |
 | `….Explorer` | `ExplorerView` with a search and buttons for the kinds of content, as tiles or as rows with folders. What it shows is an `IExplorer` with an `IExplorerItem` for each entry |
