@@ -41,8 +41,8 @@ A panel exists at most once in every area. The panels for motion graphics are on
 Several panels know the same keys, for example `Space`. The first of these that can use a key gets it:
 
 1. The text field in which you write
-2. The panel that was clicked last, it has a blue border. `Esc` or a click on an empty place removes it
-3. The panel with the blue dot in its tab. A right click on another tab and `Has key priority` changes it, there is one in every area
+2. The panel that was clicked last, it has a filled blue circle in its tab. `Esc` or a click on an empty place removes it
+3. The panel with the empty blue circle in its tab, or the same one if it was clicked. A right click on another tab and `Has key priority` changes it, there is one in every area
 
 Only one video or sound plays at a time, and it stops when its panel is not visible anymore.
 

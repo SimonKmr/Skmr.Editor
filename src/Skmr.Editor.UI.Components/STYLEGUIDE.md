@@ -44,7 +44,7 @@ Everything below then works without further settings. The theme is always dark a
 - Text in panels is 12 high, in small controls and explanations 11. Titles are 12 and semi-bold: `Palette.CreateTitle`. `FontSize` has to be set for it, controls without it have the 14 of the FluentTheme, which only dialogs use.
 - Colors and sizes for all controls of a kind belong to `EditorTheme`, not to `Resources` of a single control.
 
-- Panels in a `DockView` have no title of their own, the tab already shows the name. Tabs and the space next to them have the color of the panel, without lines. Only the panel that gets the keys has a border in the accent color.
+- Panels in a `DockView` have no title of their own, the tab already shows the name. Tabs and the space next to them have the color of the panel, without lines. A circle in the accent color shows who gets the keys: filled for the panel that was clicked, empty for the one with key priority.
 
 ## Structure of a program
 | Part | Class |

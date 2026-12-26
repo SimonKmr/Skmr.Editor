@@ -277,7 +277,7 @@ namespace Skmr.Editor.UI.Components.Docking
         {
             if (Active == panel || !HasTabs) return;
             Active = panel;
-            foreach (var view in current.Groups.Values) view.UpdateFrame();
+            foreach (var view in current.Groups.Values) view.UpdateKeys();
         }
 
         /// <returns>null if no panel uses the key</returns>
