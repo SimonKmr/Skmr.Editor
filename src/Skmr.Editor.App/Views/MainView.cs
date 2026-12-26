@@ -10,6 +10,7 @@ using Skmr.Editor.App.ViewModels;
 using Skmr.Editor.App.Views.Director;
 using Skmr.Editor.App.Views.Explorer;
 using Skmr.Editor.App.Views.Files;
+using Skmr.Editor.App.Views.Player;
 using Skmr.Editor.App.Views.Soundbooth;
 using Skmr.Editor.Material.Views.Files;
 using Skmr.Editor.UI.Components.Controls;
@@ -18,6 +19,7 @@ using Skmr.Editor.UI.Components.Explorer;
 using Skmr.Editor.UI.Components.Navigation;
 using Skmr.Editor.UI.Components.Text;
 using Skmr.Editor.UI.Components;
+using Skmr.Editor.UI.Components.Player;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -33,8 +35,6 @@ namespace Skmr.Editor.App.Views
 
         private readonly MainViewModel vm;
         private readonly DockView dock;
-        private readonly Button playButton;
-        private readonly StackPanel transport = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
 
         // Everything that changes the composition, and what is only possible with motion graphics or with the video
         private readonly List<MenuItem> compositionItems = [];
@@ -50,7 +50,6 @@ namespace Skmr.Editor.App.Views
         {
             this.vm = vm;
             resetItem = CreateItem("_Reset this area", null, () => vm.Layouts.Reset(vm.OpenArea!.Value));
-            playButton = Palette.CreateButton("▶", "Play or stop (Space)", vm.Playback.TogglePlaying);
 
             dock = new DockView(CreatePanels(), vm.Layout);
 
@@ -95,7 +94,6 @@ namespace Skmr.Editor.App.Views
                     dock.Show(vm.Layout, LayoutsViewModel.HasTabs(vm.OpenArea), vm.OpenArea is { } area ? vm.Layouts.GetChoices(area, x => areas.First(y => y.Value == x).Name) : []);
                 }
                 var (hasClips, hasLayers) = (vm.IsVisible(PanelIds.Timeline), vm.IsVisible(PanelIds.Layers));
-                transport.IsVisible = vm.IsPlaybackVisible;
                 foreach (var item in compositionItems) item.IsEnabled = hasClips || hasLayers;
                 foreach (var item in graphicItems) item.IsEnabled = hasLayers;
                 foreach (var item in clipItems) item.IsEnabled = hasClips;
@@ -106,7 +104,6 @@ namespace Skmr.Editor.App.Views
             vm.PanelsChanged += UpdatePanels;
             UpdatePanels();
 
-            vm.Playback.IsPlayingChanged += () => playButton.Content = vm.Playback.IsPlaying ? "■" : "▶";
             vm.Document.Changed += _ => UpdateTitle();
             AttachedToVisualTree += (_, _) =>
             {
@@ -143,7 +140,7 @@ namespace Skmr.Editor.App.Views
                 new(PanelIds.Example, "Example", example) { GetCommand = CreateCommands(example.GetCommand), MinimumSize = new(400, 160) },
                 new(PanelIds.Reader, "Reader", soundbooth) { GetCommand = CreateCommands((key, _) => soundbooth.GetCommand(key)), MinimumSize = new(300, 260) },
                 new(PanelIds.File, "File", files.Page) { GetCommand = CreateCommands(files.GetPageCommand), MinimumSize = new(300, 160) },
-                new(PanelIds.Preview, "Preview", new PreviewControl(vm.Document, vm.Playback, vm.RenderCache)) { GetCommand = CreateCommands(GetPlaybackCommand) },
+                new(PanelIds.Preview, "Preview", new PlayerPanel(new CompositionPicture(vm.Document, vm.Playback, vm.RenderCache), new CompositionPlayback(vm))) { GetCommand = CreateCommands(GetPlaybackCommand) },
                 new(PanelIds.Passages, "Script", new PassageList(vm)) { GetCommand = CreateCommands((key, _) => GetSoundboothCommand(key)), MinimumSize = new(200, 120) },
                 new(PanelIds.Plan, "Plan", new PlanView(vm)) { GetCommand = CreateCommands((key, _) => ExampleControl.GetPlanCommand(vm.Director, key)), MinimumSize = new(300, 120) },
                 new(PanelIds.Rules, "Rules", new RulesView(vm)) { MinimumSize = new(300, 160) },
@@ -165,7 +162,7 @@ namespace Skmr.Editor.App.Views
                 => vm.IsVisible(PanelIds.Reader) || key is Key.Up or Key.Down || (key == Key.Space && vm.IsVisible(PanelIds.Takes)) ? soundbooth.GetCommand(key) : null;
         }
 
-        private Panel CreateToolbar()
+        private Border CreateToolbar()
         {
             var export = CreateItem("_Export video…", "Ctrl+M", () => vm.Open(Area.Export));
             MenuItem CreateCompositionItem(string text, string gesture, Action action, List<MenuItem>? items = null)
@@ -216,15 +213,8 @@ namespace Skmr.Editor.App.Views
                 },
             };
 
-            transport.With(
-                Palette.CreateButton("|◀", "First frame (Home)", () => vm.Playback.GoTo(0)),
-                Palette.CreateButton("◀|", "Previous keyframe or layer border (J)", () => vm.Timeline.GoToNextPoint(false)),
-                playButton,
-                Palette.CreateButton("|▶", "Next keyframe or layer border (K)", () => vm.Timeline.GoToNextPoint(true)),
-                Palette.CreateButton("▶|", "Last frame (End)", () => vm.Playback.GoTo(vm.Document.Project.Length - 1)));
-
             menu.HorizontalAlignment = HorizontalAlignment.Left;
-            return new Panel { Background = Palette.Background, Children = { menu, transport } };
+            return new Border { Background = Palette.Background, Child = menu };
         }
 
         private MenuItem CreateViewMenu()

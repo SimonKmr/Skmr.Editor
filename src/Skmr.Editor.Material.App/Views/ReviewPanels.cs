@@ -13,6 +13,7 @@ using Skmr.Editor.Material.Views.Timeline.Sounds;
 using Skmr.Editor.Material.Views.Timeline.Videos;
 using Skmr.Editor.UI.Components;
 using Skmr.Editor.UI.Components.Explorer;
+using Skmr.Editor.UI.Components.Player;
 using Skmr.Editor.UI.Components.Timeline;
 using System;
 using System.Collections.Generic;
@@ -95,14 +96,15 @@ namespace Skmr.Editor.Material.App.Views
     /// <summary>The opened file: the picture of a video, a picture, or a sound that can be played</summary>
     internal class ViewerPanel : UserControl
     {
-        private readonly VideoView video;
+        private readonly PlayerPanel video;
 
         /// <summary>No pictures are decoded while it is not visible.</summary>
         public bool IsActive { set => video.IsActive = value; }
 
         public ViewerPanel(MainViewModel vm)
         {
-            video = new VideoView(vm.Videos);
+            var player = new VideoPlayer(vm.Videos);
+            video = new PlayerPanel(player, player);
             var picture = new PictureView(vm.Files);
             var sound = new StackPanel { Spacing = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             var play = Palette.CreateButton("", "Play or stop (Space)", vm.Sounds.TogglePlaying);
@@ -111,8 +113,6 @@ namespace Skmr.Editor.Material.App.Views
             var problem = Parts.CreateHint();
             problem.HorizontalAlignment = HorizontalAlignment.Center;
             sound.Children.AddRange([Parts.CreateIcon(ExplorerCategories.Audio.Icon, 80), play, problem]);
-            var playVideo = Palette.CreateButton("", "Play or stop (Space)", vm.Videos.TogglePlaying);
-            playVideo.Background = Palette.Item;
             var videoProblem = Parts.CreateText(color: Palette.DimText, size: 11);
             var hint = new TextBlock { Text = "Choose a file", FontSize = 12, Foreground = Palette.DimText, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             var name = Parts.CreateText();
@@ -124,7 +124,7 @@ namespace Skmr.Editor.Material.App.Views
                 RowDefinitions = new RowDefinitions("Auto,*"),
                 Children =
                 {
-                    new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto"), ColumnSpacing = 12, Margin = new(12, 4, 12, 8), Children = { name.Col(0), format.Col(1), videoProblem.Col(2), playVideo.Col(3) } }.Row(0),
+                    new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 12, Margin = new(12, 4, 12, 8), Children = { name.Col(0), format.Col(1), videoProblem.Col(2) } }.Row(0),
                     new Panel { Background = Palette.Track, Children = { video, picture, sound, hint } }.Row(1),
                 },
             };
@@ -145,9 +145,6 @@ namespace Skmr.Editor.Material.App.Views
                     FileKind.Audio => vm.Sounds.Selected?.Info is { } info ? $"{info.SampleRate / 1000.0:0.#} kHz, {VideoTexts.GetDuration(info.Duration)}" : null,
                     _ => null,
                 };
-                playVideo.IsVisible = video.IsVisible;
-                playVideo.Content = vm.Videos.IsPlaying ? "■ Stop" : "▶ Play";
-                playVideo.IsEnabled = vm.Videos.Selected is { Info: not null, Error: null };
                 videoProblem.Text = video.IsVisible ? vm.Videos.PlayError : null;
                 play.Content = vm.Sounds.IsPlaying ? "■ Stop" : "▶ Play";
                 play.IsEnabled = vm.Sounds.Selected is { Info: not null, Error: null };

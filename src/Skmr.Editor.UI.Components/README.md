@@ -5,6 +5,7 @@ Building blocks for user interfaces with [Avalonia](https://avaloniaui.net). The
 |---|---|
 | `Skmr.Editor.UI.Components` | `EditorTheme` for the controls of Avalonia, `Palette` with colors and small controls, `Dialogs` |
 | `….Controls` | `NumberBox`, `ColorBox`, `CurveBox` for Bezier curves, `PropertyRow`, `SkiaImage` for pictures drawn with Skia |
+| `….Player` | `PlayerPanel` with a picture that moves (`PlayerView`) and the buttons below it (`PlayerControls`). What they show and control is an `IPlayerPicture` and an `IPlayback` |
 | `….Timeline` | `TimelineView` with ruler, playhead, zoom and scrolling. What it shows is an `ITimeline` with an `ITimelineRow` for each row |
 | `….Explorer` | `ExplorerView` with a search and buttons for the kinds of content, as tiles or as rows with folders. What it shows is an `IExplorer` with an `IExplorerItem` for each entry |
 | `….Docking` | `DockView` with panels that can be moved with tabs. A `DockItem` is a panel, the `DockLayout` describes where they are and can be saved as JSON. A `LayoutSet` keeps one for every area of a program, with the default ones |
@@ -27,6 +28,15 @@ record VideoItem(string Name, IImage Picture) : IExplorerItem
 
 panel.Content = new ExplorerView(explorer, ExplorerLayout.Rows);         // or Tiles
 ```
+
+The two parts of a `PlayerPanel` can also be placed independently. The picture knows how it is drawn, the playback which buttons do what. `VideoPlayer` in `Skmr.Editor.Material` is both for a video file, `CompositionPicture` and `CompositionPlayback` in `Skmr.Editor.App` are for a composition:
+
+```csharp
+var player = new VideoPlayer(videos);
+panel.Content = new PlayerPanel(player, player);
+```
+
+Time and sound are not part of it, `PlaybackClock` and `SoundPlayer` in `Skmr.Editor.Material` do that. The program decides what the keys do.
 
 A new language for the editor implements `ITextLanguage`. It gets the text line by line and returns what each part means, `TextTheme` decides how that looks:
 

@@ -7,8 +7,10 @@ using Avalonia.Markup.Declarative;
 using Avalonia.Media;
 using Skmr.Editor.App.Models;
 using Skmr.Editor.App.ViewModels;
+using Skmr.Editor.App.Views.Player;
 using Skmr.Editor.UI.Components;
 using Skmr.Editor.UI.Components.Controls;
+using Skmr.Editor.UI.Components.Player;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -83,7 +85,7 @@ namespace Skmr.Editor.App.Views.Director
                 RowDefinitions = new RowDefinitions("Auto,*,Auto"),
                 Children =
                 {
-                    new PreviewControl(vm.Example, vm.Playback) { Height = 164 }.Row(0),
+                    new PlayerView(new CompositionPicture(vm.Example, vm.Playback)) { Height = 164 }.Row(0),
                     new ScrollViewer
                     {
                         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
