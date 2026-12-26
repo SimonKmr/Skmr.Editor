@@ -2,6 +2,7 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Markup.Declarative;
 using Avalonia.Media;
@@ -36,6 +37,8 @@ namespace Skmr.Editor.UI.Components.Docking
 
         private Tree current;
         private DockItem? dragged;
+        private Key? heldKey;
+        private TopLevel? window;
         private (DockGroup Group, DockSide Side, int? Index)? target;
 
         public DockLayout Layout { get; private set; }
@@ -72,6 +75,21 @@ namespace Skmr.Editor.UI.Components.Docking
             overlay.Children.AddRange([zone, dragLabel]);
             parking.Children.AddRange(this.items.Values.Select(x => x.Content));
             Content = new Panel { Children = { area, parking, overlay } };
+            AttachedToVisualTree += (_, _) =>
+            {
+                window = TopLevel.GetTopLevel(this)!;
+                window.AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
+                window.AddHandler(KeyUpEvent, OnWindowKeyUp, RoutingStrategies.Tunnel, handledEventsToo: true);
+                if (window is Window x) x.Deactivated += OnWindowDeactivated;
+            };
+            DetachedFromVisualTree += (_, _) =>
+            {
+                heldKey = null;
+                window?.RemoveHandler(KeyDownEvent, OnWindowKeyDown);
+                window?.RemoveHandler(KeyUpEvent, OnWindowKeyUp);
+                if (window is Window x) x.Deactivated -= OnWindowDeactivated;
+                window = null;
+            };
         }
 
         public void Show(DockLayout layout, bool hasTabs, IReadOnlyList<DockChoice> choices)
@@ -283,10 +301,28 @@ namespace Skmr.Editor.UI.Components.Docking
         /// <returns>null if no panel uses the key</returns>
         public Action? GetCommand(KeyEventArgs e)
         {
+            if (e.Key == heldKey) return () => { };
             var keyPanel = KeyPanel;
-            var result = Active is null ? null : items[Active].GetCommand?.Invoke(e);
-            return result ?? (keyPanel is null || keyPanel == Active ? null : items[keyPanel].GetCommand?.Invoke(e));
+            return (Active is null ? null : GetCommand(items[Active], e)) ?? (keyPanel is null || keyPanel == Active ? null : GetCommand(items[keyPanel], e));
         }
+
+        private Action? GetCommand(DockItem item, KeyEventArgs e)
+        {
+            var result = item.GetCommand?.Invoke(e);
+            if (result is not null && item.SingleKeys.Contains(e.Key)) heldKey = e.Key;
+            return result;
+        }
+
+        // The command can move the focus to a text box, which must not get the repetitions either
+        private void OnWindowKeyDown(object? sender, KeyEventArgs e) => e.Handled |= e.Key == heldKey;
+
+        private void OnWindowKeyUp(object? sender, KeyEventArgs e)
+        {
+            if (e.Key == heldKey) heldKey = null;
+        }
+
+        // It is released in another window
+        private void OnWindowDeactivated(object? sender, EventArgs e) => heldKey = null;
 
         /// <summary>Cancels dragging, otherwise no panel is active anymore.</summary>
         /// <returns>true if something was dragged</returns>

@@ -13,6 +13,7 @@ using Skmr.Editor.App.Views.Files;
 using Skmr.Editor.App.Views.Player;
 using Skmr.Editor.App.Views.Soundbooth;
 using Skmr.Editor.Material.Views.Files;
+using Skmr.Editor.Material.Views.Timeline.Notes;
 using Skmr.Editor.UI.Components.Controls;
 using Skmr.Editor.UI.Components.Docking;
 using Skmr.Editor.UI.Components.Explorer;
@@ -139,13 +140,13 @@ namespace Skmr.Editor.App.Views
                 new(PanelIds.Layers, "Timeline", new TimelineControl(vm)) { GetCommand = GetEditorCommand, MinimumSize = new(400, 150) },
                 new(PanelIds.Example, "Example", example) { GetCommand = CreateCommands(example.GetCommand), MinimumSize = new(400, 160) },
                 new(PanelIds.Reader, "Reader", soundbooth) { GetCommand = CreateCommands((key, _) => soundbooth.GetCommand(key)), MinimumSize = new(300, 260) },
-                new(PanelIds.File, "File", files.Page) { GetCommand = CreateCommands(files.GetPageCommand), MinimumSize = new(300, 160) },
+                new(PanelIds.File, "File", files.Page) { GetCommand = CreateCommands(files.GetPageCommand), SingleKeys = NoteRows.SingleKeys, MinimumSize = new(300, 160) },
                 new(PanelIds.Preview, "Preview", new PlayerPanel(new CompositionPicture(vm.Document, vm.Playback, vm.RenderCache), new CompositionPlayback(vm))) { GetCommand = CreateCommands(GetPlaybackCommand) },
                 new(PanelIds.Passages, "Script", new PassageList(vm)) { GetCommand = CreateCommands((key, _) => GetSoundboothCommand(key)), MinimumSize = new(200, 120) },
                 new(PanelIds.Plan, "Plan", new PlanView(vm)) { GetCommand = CreateCommands((key, _) => ExampleControl.GetPlanCommand(vm.Director, key)), MinimumSize = new(300, 120) },
                 new(PanelIds.Rules, "Rules", new RulesView(vm)) { MinimumSize = new(300, 160) },
                 new(PanelIds.FileList, "Files", files.List) { GetCommand = CreateCommands((key, _) => files.GetListCommand(key)), MinimumSize = new(200, 120) },
-                new(PanelIds.Notes, "Notes", notes) { GetCommand = CreateCommands((key, _) => notes.GetCommand(key)), MinimumSize = new(200, 120) },
+                new(PanelIds.Notes, "Notes", notes) { GetCommand = CreateCommands((key, _) => notes.GetCommand(key)), SingleKeys = NoteRows.SingleKeys, MinimumSize = new(200, 120) },
                 new(PanelIds.Takes, "Takes", new TakeList(vm.Soundbooth)) { GetCommand = CreateCommands((key, _) => GetSoundboothCommand(key)), MinimumSize = new(240, 100) },
                 new(PanelIds.Explorer, "Explorer", new ExplorerView(new ClipExplorer(vm, clipTimeline), ExplorerLayout.Tiles)) { MinimumSize = new(140, 120) },
                 new(PanelIds.Material, "Material", new ExplorerView(new DirectorExplorer(vm), ExplorerLayout.Rows)) { MinimumSize = new(200, 120) },

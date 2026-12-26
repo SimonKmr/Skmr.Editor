@@ -30,14 +30,20 @@ namespace Skmr.Editor.Material.Views.Timeline.Notes
             vm.SelectionChanged += Update;
         }
 
+        /// <summary>Holding them must not add several ones.</summary>
+        public static IReadOnlyList<Key> SingleKeys { get; } = [Key.Q, Key.W];
+
         /// <returns>What a key does at the time of the playhead, null for nothing</returns>
         public static Action? GetCommand(NotesViewModel vm, Key key, TimeSpan time) => key switch
         {
             Key.Q => () => vm.AddMarker(time),
             Key.W => () => vm.ToggleSegment(time),
-            Key.Delete or Key.X when vm.Selected is { } note => () => vm.Delete(note),
             Key.Enter when vm.Selected is not null => vm.EditName,
-            _ => null,
+            _ => GetDeleteCommand(vm, key),
         };
+
+        /// <returns>null if the key does not delete, or nothing is selected</returns>
+        public static Action? GetDeleteCommand(NotesViewModel vm, Key key)
+            => key is Key.Delete or Key.X && vm.Selected is { } note ? () => vm.Delete(note) : null;
     }
 }
