@@ -8,7 +8,7 @@ using System.Linq;
 namespace Skmr.Editor.Material.App.ViewModels
 {
     /// <summary>The numbers are the keys that open them.</summary>
-    public enum Area { Workspaces, Library, Review, Analysis, Analyzers }
+    public enum Area { Workspaces, Library, Analyzers, Analysis, Review }
 
     /// <summary>The panels of all areas. They are saved in the settings and must not change.</summary>
     public static class PanelIds
