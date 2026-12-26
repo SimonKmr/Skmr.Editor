@@ -37,6 +37,7 @@ namespace Skmr.Editor.Material.Views.Files
 
             var profile = Palette.CreateComboBox();
             profile.VerticalAlignment = VerticalAlignment.Center;
+            profile.Width = 150;
             var isUpdating = false;
             profile.SelectionChanged += (_, _) =>
             {
