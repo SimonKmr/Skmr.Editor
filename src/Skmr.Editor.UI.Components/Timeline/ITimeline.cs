@@ -71,6 +71,9 @@ namespace Skmr.Editor.UI.Components.Timeline
         /// <summary>Updates the values in the header.</summary>
         void Refresh();
 
+        /// <summary>Its content also depends on the playhead. All others are not drawn again when only the playhead moves</summary>
+        bool FollowsPlayhead => false;
+
         /// <param name="area">Of the row, the content is positioned with the scale</param>
         void Draw(DrawingContext context, Rect area, TimelineScale scale);
     }

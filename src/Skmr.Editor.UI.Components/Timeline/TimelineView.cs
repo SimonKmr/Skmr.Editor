@@ -143,7 +143,7 @@ namespace Skmr.Editor.UI.Components.Timeline
 
             time.Text = timeline.Format(timeline.Position);
             ruler.InvalidateVisual();
-            track.Update();
+            track.Update(change == TimelineChange.Position);
         }
 
         private void OnScaleChanged()
@@ -157,7 +157,7 @@ namespace Skmr.Editor.UI.Components.Timeline
             isUpdating = false;
 
             ruler.InvalidateVisual();
-            track.InvalidateVisual();
+            track.Redraw();
             track.UpdateHover();
             ScaleChanged?.Invoke();
         }

@@ -18,6 +18,9 @@ namespace Skmr.Editor.Material.Views.Timeline.Videos
     {
         private const double Padding = 6;
 
+        // Values that are drawn together, with fewer of them all are visible
+        private const int FarStep = 4;
+
         private readonly VideoViewModel video;
         private readonly AnalysisTrack track;
         private readonly TextBlock value;
@@ -100,13 +103,22 @@ namespace Skmr.Editor.Material.Views.Timeline.Videos
 
         public void Draw(DrawingContext context, Rect area, TimelineScale scale)
         {
-            if (video.Analysis is null || area.Width <= 0) return;
+            if (video.Analysis is not { Frames.Count: > 0 } analysis || area.Width <= 0) return;
 
             double GetY(float x) => this.GetY(area, x);
             var zero = GetY(0);
 
             context.DrawLine(new Pen(Palette.WithAlpha(25)), new Point(0, zero), new Point(area.Width, zero));
-            foreach (var points in GetLines(video.Analysis, area.Width, scale, GetY))
+            // The same for the whole video, so that nothing changes while it is scrolled
+            var length = analysis.Frames[^1].Time - analysis.Frames[0].Time;
+            var step = length <= TimeSpan.Zero ? 1 : ZoomLevels<ValueRange>.GetStep(analysis.Frames.Count / (length.TotalSeconds * VideoViewModel.PositionsPerSecond * scale.PixelsPerFrame));
+            var isFar = step >= FarStep;
+            if (isFar)
+            {
+                using var opacity = context.PushOpacity(0.35);
+                foreach (var shape in GetRanges(analysis, area.Width, scale, step, GetY)) context.DrawGeometry(line, null, CreateGeometry(shape, true));
+            }
+            foreach (var points in isFar ? GetSummary(analysis, area.Width, scale, step, GetY) : GetLines(analysis, area.Width, scale, GetY))
             {
                 using (context.PushOpacity(0.24)) context.DrawGeometry(line, null, CreateGeometry([new(points[0].X, zero), .. points, new(points[^1].X, zero)], true));
                 context.DrawGeometry(null, new Pen(line, 1.5, lineJoin: PenLineJoin.Round), CreateGeometry(points, false));
@@ -139,8 +151,61 @@ namespace Skmr.Editor.Material.Views.Timeline.Videos
             context.DrawEllipse(Palette.Text, new Pen(line, 2), new Point(x, GetY(area, current)), 4, 4);
         }
 
+        #region From far away
+
+        // Without unknown values between them
+        private IEnumerable<List<(double Left, double Right, ValueRange Range)>> GetParts(VideoAnalysis analysis, double width, TimelineScale scale, int step)
+        {
+            var parts = new List<(double, double, ValueRange)>();
+            var count = analysis.Frames.Count;
+            for (int first = GetFirst(scale) / step * step; first < count; first += step)
+            {
+                var end = Math.Min(first + step, count);
+                var left = GetX(analysis, scale, first);
+                if (left > width) break;
+                if (track.GetRange(first, end) is { } range) parts.Add((left, GetX(analysis, scale, Math.Min(end, count - 1)), range));
+                else if (parts.Count > 0)
+                {
+                    yield return parts;
+                    parts = [];
+                }
+            }
+            if (parts.Count > 0) yield return parts;
+        }
+
+        // From the lowest to the highest value, so that no peak is lost
+        private IEnumerable<List<Point>> GetRanges(VideoAnalysis analysis, double width, TimelineScale scale, int step, Func<float, double> getY)
+        {
+            foreach (var parts in GetParts(analysis, width, scale, step))
+            {
+                yield return
+                [
+                    .. parts.SelectMany(x => new Point[] { new(x.Left, getY(x.Range.High)), new(x.Right, getY(x.Range.High)) }),
+                    .. parts.AsEnumerable().Reverse().SelectMany(x => new Point[] { new(x.Right, getY(x.Range.Low)), new(x.Left, getY(x.Range.Low)) }),
+                ];
+            }
+        }
+
+        // The average is calmer with several pixels for each part. What is only found in a few pictures would not be visible in it
+        private IEnumerable<List<Point>> GetSummary(VideoAnalysis analysis, double width, TimelineScale scale, int step, Func<float, double> getY)
+        {
+            foreach (var parts in GetParts(analysis, width, scale, IsStep && !isRule ? step : step * 4))
+            {
+                yield return IsStep && !isRule ? [.. parts.SelectMany(x => new Point[] { new(x.Left, getY(x.Range.High)), new(x.Right, getY(x.Range.High)) })]
+                    // To both ends
+                    : [new(parts[0].Left, getY(parts[0].Range.Average)), .. parts.Select(x => new Point((x.Left + x.Right) / 2, getY(x.Range.Average))), new(parts[^1].Right, getY(parts[^1].Range.Average))];
+            }
+        }
+
+        #endregion
+
+        // The one that is visible at the left border
+        private int GetFirst(TimelineScale scale) => Math.Max(0, video.GetFrameIndex(TimeSpan.FromSeconds(Math.Max(0, scale.ToFrame(0)) / VideoViewModel.PositionsPerSecond)));
+
+        private static double GetX(VideoAnalysis analysis, TimelineScale scale, int index) => scale.ToX(analysis.Frames[index].Time.TotalSeconds * VideoViewModel.PositionsPerSecond);
+
         // One line for every part without unknown values. Where several values share a pixel, only the lowest and
-        // the highest are drawn, so that no peak is lost and long videos stay fast.
+        // the highest are drawn, so that no peak is lost.
         private List<List<Point>> GetLines(VideoAnalysis analysis, double width, TimelineScale scale, Func<float, double> getY)
         {
             var lines = new List<List<Point>>();
@@ -159,11 +224,10 @@ namespace Skmr.Editor.Material.Views.Timeline.Videos
                 column = null;
             }
 
-            for (int i = 0; i < analysis.Frames.Count; i++)
+            // One more at both sides, so that the line reaches the border
+            for (int i = GetFirst(scale); i < analysis.Frames.Count; i++)
             {
-                // One more at both sides, so that the line reaches the border
-                if (i + 1 < analysis.Frames.Count && GetX(i + 1) < 0) continue;
-                var x = Math.Round(GetX(i) * 2) / 2;
+                var x = Math.Round(GetX(analysis, scale, i) * 2) / 2;
                 if (track.Values[i] is not float current)
                 {
                     Complete();
@@ -189,8 +253,6 @@ namespace Skmr.Editor.Material.Views.Timeline.Videos
             }
             Complete();
             return lines;
-
-            double GetX(int index) => scale.ToX(analysis.Frames[index].Time.TotalSeconds * VideoViewModel.PositionsPerSecond);
         }
 
         private static StreamGeometry CreateGeometry(IReadOnlyList<Point> points, bool isFilled)

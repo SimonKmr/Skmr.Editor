@@ -10,10 +10,13 @@ namespace Skmr.Editor.UI.Components.Timeline
     /// <summary>
     /// Draws the content of all rows and passes the mouse to them.
     /// </summary>
-    internal class Track : Control
+    internal class Track : Panel
     {
         private readonly ITimeline timeline;
         private readonly TimelineScale scale;
+
+        // Drawing all rows takes much longer than what moves above them
+        private readonly Layer rows, front;
 
         private ITimelineDrag? drag;
         private TimelineHover? hover;
@@ -31,28 +34,53 @@ namespace Skmr.Editor.UI.Components.Timeline
             this.scale = scale;
             HoverWindow = new HoverWindow(this);
             ClipToBounds = true;
+            // Also makes the empty area react to the mouse
+            Background = Palette.Track;
             Focusable = true;
+            rows = new Layer(DrawRows) { IsHitTestVisible = false };
+            front = new Layer(DrawFront) { IsHitTestVisible = false };
+            Children.AddRange([rows, front]);
         }
 
         /// <summary>Has to be added to a panel</summary>
         public HoverWindow HoverWindow { get; }
 
-        public void Update()
+        /// <param name="isOnlyPosition">Nothing except the playhead changed</param>
+        public void Update(bool isOnlyPosition)
         {
-            InvalidateMeasure();
-            InvalidateVisual();
+            if (isOnlyPosition && !timeline.Rows.Any(x => x.FollowsPlayhead)) front.InvalidateVisual();
+            else
+            {
+                InvalidateMeasure();
+                Redraw();
+            }
             // What is below the mouse can be something else now
             UpdateHover();
             if (IsPointerOver && drag is null) UpdateCursor();
         }
 
-        protected override Size MeasureOverride(Size availableSize) => new(0, timeline.Rows.Sum(x => x.Height));
-
-        public override void Render(DrawingContext context)
+        /// <summary>Draws the rows again and everything above them.</summary>
+        public void Redraw()
         {
-            // Also makes the empty area react to the mouse
-            context.FillRectangle(Palette.Track, new Rect(Bounds.Size));
+            rows.InvalidateVisual();
+            front.InvalidateVisual();
+        }
 
+        // Rows can show what is dragged, but never the playhead that follows the mouse
+        private void RedrawDrag()
+        {
+            if (drag is PositionDrag) front.InvalidateVisual();
+            else Redraw();
+        }
+
+        protected override Size MeasureOverride(Size availableSize)
+        {
+            foreach (var layer in Children) layer.Measure(availableSize);
+            return new(0, timeline.Rows.Sum(x => x.Height));
+        }
+
+        private void DrawRows(DrawingContext context)
+        {
             var linePen = new Pen(Palette.Border);
             double y = 0;
             foreach (var row in timeline.Rows)
@@ -65,7 +93,10 @@ namespace Skmr.Editor.UI.Components.Timeline
             // Everything after the end
             var end = scale.ToX(timeline.Length);
             if (end < Bounds.Width) context.FillRectangle(Palette.WithAlpha(12), new Rect(end, 0, Bounds.Width - end, Bounds.Height));
+        }
 
+        private void DrawFront(DrawingContext context)
+        {
             var playhead = Math.Round(scale.ToX(timeline.Position)) + 0.5;
             context.DrawLine(new Pen(Palette.Accent), new Point(playhead, 0), new Point(playhead, Bounds.Height));
 
@@ -77,6 +108,12 @@ namespace Skmr.Editor.UI.Components.Timeline
             }
             drag?.Draw(context);
             if (drag?.ShownPosition is int position) DrawPosition(context, position);
+        }
+
+        /// <summary>A part of the picture that is kept until it changes</summary>
+        private class Layer(Action<DrawingContext> draw) : Control
+        {
+            public override void Render(DrawingContext context) => draw(context);
         }
 
         private void DrawPosition(DrawingContext context, int position)
@@ -150,7 +187,7 @@ namespace Skmr.Editor.UI.Components.Timeline
                 return;
             }
             drag.Move(pointer);
-            InvalidateVisual();
+            RedrawDrag();
         }
 
         protected override void OnPointerExited(PointerEventArgs e)
@@ -183,7 +220,7 @@ namespace Skmr.Editor.UI.Components.Timeline
             hover = value;
             if (hover is null) HoverWindow.Hide();
             else HoverWindow.Show(hover.Content, mouse.X);
-            InvalidateVisual();
+            front.InvalidateVisual();
         }
 
         private void UpdateCursor()
@@ -219,13 +256,13 @@ namespace Skmr.Editor.UI.Components.Timeline
             drag = outside;
             UpdateHover();
             drag?.Move(pointer);
-            InvalidateVisual();
+            Redraw();
         }
 
         public void CancelFromOutside()
         {
             drag = null;
-            InvalidateVisual();
+            Redraw();
         }
 
         private void End(Action<ITimelineDrag> action)
@@ -233,7 +270,7 @@ namespace Skmr.Editor.UI.Components.Timeline
             if (drag is not ITimelineDrag ended) return;
             drag = null;
             action(ended);
-            InvalidateVisual();
+            Redraw();
         }
 
         protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
