@@ -19,6 +19,7 @@ namespace Skmr.Editor.Material.ViewModels
     {
         private readonly FilesViewModel files;
         private readonly ProfilesViewModel profiles;
+        private readonly bool isLibrary;
 
         // Decoding uses all processors, more at once would only take more memory
         private readonly SemaphoreSlim loading = new(2);
@@ -28,10 +29,10 @@ namespace Skmr.Editor.Material.ViewModels
         private CancellationTokenSource? soundCancellation;
         private VideoViewModel[] videos = [];
 
-        // Of the folder, only the opened one, the ones that are analyzed, and results that could not be saved
+        // Not loaded with the collection: only the opened one, the ones that are analyzed, and results that could not be saved
         private VideoViewModel[] others = [];
 
-        /// <summary>The ones that belong to the project</summary>
+        /// <summary>The ones of the collection, they are all loaded. Empty for a library</summary>
         public IReadOnlyList<VideoViewModel> Videos => videos;
 
         /// <summary>null if the opened file is not a video</summary>
@@ -52,9 +53,10 @@ namespace Skmr.Editor.Material.ViewModels
         /// <summary>More of the sound of the selected video was loaded</summary>
         public event Action? SoundChanged;
 
-        public VideosViewModel(FilesViewModel files, ProfilesViewModel profiles)
+        /// <param name="isLibrary">The collection can have thousands of videos. They are only loaded while they are opened or analyzed, see <see cref="Analyze(string)"/></param>
+        public VideosViewModel(FilesViewModel files, ProfilesViewModel profiles, bool isLibrary = false)
         {
-            (this.files, this.profiles) = (files, profiles);
+            (this.files, this.profiles, this.isLibrary) = (files, profiles, isLibrary);
             files.ListChanged += Update;
             files.OpenedChanged += Update;
         }
@@ -69,7 +71,7 @@ namespace Skmr.Editor.Material.ViewModels
             var oldVideos = videos;
             VideoViewModel Get(SourceFile file) => old.FirstOrDefault(x => FilesViewModel.PathComparer.Equals(x.Path, file.Path)) ?? new VideoViewModel(file.Path);
 
-            videos = files.CollectionFiles.Where(x => x.Kind == FileKind.Video).Select(Get).ToArray();
+            videos = isLibrary ? [] : files.CollectionFiles.Where(x => x.Kind == FileKind.Video).Select(Get).ToArray();
             var selected = files.Opened is { Kind: FileKind.Video } opened
                 ? videos.FirstOrDefault(x => FilesViewModel.PathComparer.Equals(x.Path, opened.Path)) ?? Get(opened) : null;
             others = old.Append(selected).OfType<VideoViewModel>().Distinct().Except(videos)
@@ -84,7 +86,7 @@ namespace Skmr.Editor.Material.ViewModels
                 SelectionChanged?.Invoke();
                 LoadSound();
             }
-            foreach (var video in known.Except(old)) _ = Load(video);
+            foreach (var video in known.Except(old)) video.Loading = Load(video);
             VideosChanged?.Invoke();
         }
 
@@ -112,7 +114,7 @@ namespace Skmr.Editor.Material.ViewModels
                     var file = VideoFile.Open(video.Path);
                     return (new VideoInfo(file.Width, file.Height, file.FrameRate, file.Duration), Thumbnail.Create(file));
                 });
-                if (video.State != AnalysisState.Running) await LoadAnalysis(video);
+                await LoadAnalysis(video);
             }
             catch (Exception e)
             {
@@ -184,12 +186,27 @@ namespace Skmr.Editor.Material.ViewModels
         /// <summary>One video after the other, each of them already uses the whole computer.</summary>
         public void Analyze(VideoViewModel video) => Enqueue(video, false);
 
+        /// <summary>For a video that does not have to be loaded yet.</summary>
+        /// <returns>The video, even if it is already being analyzed</returns>
+        public VideoViewModel Analyze(string path)
+        {
+            var video = videos.Concat(others).FirstOrDefault(x => FilesViewModel.PathComparer.Equals(x.Path, path));
+            if (video is null)
+            {
+                video = new VideoViewModel(path);
+                others = [.. others, video];
+                video.Loading = Load(video);
+            }
+            Enqueue(video, false);
+            return video;
+        }
+
         /// <summary>Adds the sound to the analysis and keeps everything that was found in the pictures. Much faster.</summary>
         public void AnalyzeSound(VideoViewModel video) => Enqueue(video, video.Analysis is not null);
 
         private void Enqueue(VideoViewModel video, bool isOnlySound)
         {
-            if (video.State != AnalysisState.None || video.Info is null) return;
+            if (video.State != AnalysisState.None || video.Error is not null) return;
             video.IsOnlySound = isOnlySound;
             video.State = AnalysisState.Waiting;
             video.AnalysisError = null;
@@ -200,7 +217,7 @@ namespace Skmr.Editor.Material.ViewModels
 
         public void AnalyzeAll()
         {
-            foreach (var video in videos.Where(x => x.Analysis is null)) Analyze(video);
+            foreach (var video in videos.Where(x => x.Loading.IsCompleted && x.Info is not null && x.Analysis is null)) Analyze(video);
         }
 
         public void Cancel(VideoViewModel video)
@@ -209,6 +226,7 @@ namespace Skmr.Editor.Material.ViewModels
             if (!waiting.Remove(video)) return;
             video.State = AnalysisState.None;
             VideoChanged?.Invoke(video);
+            Forget(video);
         }
 
         public void CancelAll()
@@ -227,7 +245,14 @@ namespace Skmr.Editor.Material.ViewModels
                 cancellation = null;
                 running = null;
                 VideoChanged?.Invoke(video);
+                Forget(video);
             }
+        }
+
+        // The analysis of a long video needs much memory, and a library can contain hundreds of them
+        private void Forget(VideoViewModel video)
+        {
+            if (isLibrary && video != Selected && video.State == AnalysisState.None && video.AnalysisError is null) others = [.. others.Where(x => x != video)];
         }
 
         private async Task Analyze(VideoViewModel video, CancellationToken token)
@@ -235,6 +260,13 @@ namespace Skmr.Editor.Material.ViewModels
             video.State = AnalysisState.Running;
             video.Progress = 0;
             VideoChanged?.Invoke(video);
+            // It would replace the new analysis with the old one
+            await video.Loading;
+            if (video.Error is not null || token.IsCancellationRequested)
+            {
+                video.State = AnalysisState.None;
+                return;
+            }
 
             // Created here, so that the progress arrives on this thread. It is reported for every picture.
             var progress = new Progress<double>(value =>

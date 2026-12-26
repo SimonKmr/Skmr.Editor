@@ -54,13 +54,6 @@ namespace Skmr.Editor.Material.Views.Timeline.Videos
             DockPanel.SetDock(value, Dock.Right);
 
             Name = GetName(track, isRule);
-            var description = track.Values.All(x => x is null) ? isRule ? "No values" : "Could not be measured"
-                : track.Info.Kind == DataKind.Tag ? "The whole video"
-                : track.Info.Kind == DataKind.Marker ? track.Values.Count(x => x > 0) is var count && count == 1 ? "In 1 picture" : $"In {count} pictures"
-                : track.Info.Kind == DataKind.Segment ? $"In {track.Share.ToString("P0", CultureInfo.InvariantCulture)} of the pictures"
-                : track.Info.Kind != DataKind.Feature ? $"Average {Format(track.Average)}, highest {Format(track.Maximum)}"
-                : track.Maximum == 0 ? "Not found"
-                : $"In {track.Share.ToString("P0", CultureInfo.InvariantCulture)} of the pictures, up to {Format(track.Maximum)}";
             Header = new DockPanel
             {
                 // The whole area reacts to the mouse
@@ -76,7 +69,7 @@ namespace Skmr.Editor.Material.Views.Timeline.Videos
                         Children =
                         {
                             new TextBlock { Text = Name, FontSize = 12, FontWeight = FontWeight.SemiBold, Foreground = Palette.Text, TextTrimming = TextTrimming.CharacterEllipsis },
-                            new TextBlock { Text = description, FontSize = 11, Foreground = Palette.DimText, TextTrimming = TextTrimming.CharacterEllipsis },
+                            new TextBlock { Text = GetDescription(track, isRule), FontSize = 11, Foreground = Palette.DimText, TextTrimming = TextTrimming.CharacterEllipsis },
                         },
                     },
                 },
@@ -85,6 +78,16 @@ namespace Skmr.Editor.Material.Views.Timeline.Videos
 
         /// <summary>As it is written in a rule file</summary>
         public static string GetName(AnalysisTrack track, bool isRule) => isRule ? track.Info.Name : track.Info.Expression;
+
+        /// <returns>The most important values of the whole video</returns>
+        public static string GetDescription(AnalysisTrack track, bool isRule = false)
+            => track.Values.All(x => x is null) ? isRule ? "No values" : "Could not be measured"
+            : track.Info.Kind == DataKind.Tag ? "The whole video"
+            : track.Info.Kind == DataKind.Marker ? track.Values.Count(x => x > 0) is var count && count == 1 ? "In 1 picture" : $"In {count} pictures"
+            : track.Info.Kind == DataKind.Segment ? $"In {track.Share.ToString("P0", CultureInfo.InvariantCulture)} of the pictures"
+            : track.Info.Kind != DataKind.Feature ? $"Average {Format(track.Average)}, highest {Format(track.Maximum)}"
+            : track.Maximum == 0 ? "Not found"
+            : $"In {track.Share.ToString("P0", CultureInfo.InvariantCulture)} of the pictures, up to {Format(track.Maximum)}";
 
         private static string Format(float value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 

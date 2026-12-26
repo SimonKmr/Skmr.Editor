@@ -1,4 +1,5 @@
-﻿using Skmr.Editor.Data.Notes;
+﻿using Skmr.Editor.Data.Analysis;
+using Skmr.Editor.Data.Notes;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -16,6 +17,9 @@ namespace Skmr.Editor.Material.Files
 
         /// <summary>false for something that is saved in the collection itself</summary>
         public bool IsFile => Path != "";
+
+        /// <summary>When its content was changed the last time, normally the end of the recording. Only known for the files of a <see cref="SourceFolder"/></summary>
+        public DateTimeOffset Date { get; init; }
     }
 
     /// <summary>
@@ -33,6 +37,9 @@ namespace Skmr.Editor.Material.Files
         /// <summary>The paths of all files about which the user wrote something down</summary>
         public IReadOnlyList<string> Notes { get; }
 
+        /// <summary>The paths of all videos that were analyzed</summary>
+        public IReadOnlyList<string> Analyses { get; }
+
         /// <summary>Reads the names of all files, which takes a moment in large folders.</summary>
         public SourceFolder(string path)
         {
@@ -40,6 +47,7 @@ namespace Skmr.Editor.Material.Files
             var all = FindFiles(Path).ToArray();
             Files = all.Where(x => x.Kind != FileKind.Other).ToArray();
             Notes = all.Select(x => FileNotes.GetFile(x.Path)).OfType<string>().ToArray();
+            Analyses = all.Select(x => VideoAnalysis.GetVideo(x.Path)).OfType<string>().ToArray();
             files = Files.GroupBy(x => GetKey(System.IO.Path.GetFileName(x.Path))).ToDictionary(x => x.Key, x => x.ToList());
         }
 
@@ -49,7 +57,10 @@ namespace Skmr.Editor.Material.Files
             return new FileSystemEnumerable<SourceFile>(root, (ref FileSystemEntry entry) => new SourceFile(
                 entry.ToFullPath(),
                 System.IO.Path.GetRelativePath(root, entry.Directory.ToString()) is var folder and not "." ? folder.Replace('\\', '/') : "",
-                FileKinds.Get(entry.FileName.ToString())), options)
+                FileKinds.Get(entry.FileName.ToString()))
+                {
+                    Date = entry.LastWriteTimeUtc,
+                }, options)
             {
                 ShouldIncludePredicate = (ref FileSystemEntry entry) => !entry.IsDirectory && !entry.FileName.StartsWith("."),
                 // Settings and deleted notes

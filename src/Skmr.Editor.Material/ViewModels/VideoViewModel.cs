@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace Skmr.Editor.Material.ViewModels
 {
@@ -54,6 +55,9 @@ namespace Skmr.Editor.Material.ViewModels
         public IReadOnlyList<AnalysisTrack> Tracks { get; private set; } = [];
 
         public AnalysisState State { get; internal set; }
+
+        /// <summary>Completed as soon as the format and the saved analysis are known, or why the video can not be used</summary>
+        internal Task Loading { get; set; } = Task.CompletedTask;
 
         /// <summary>The next analysis keeps what was found in the pictures</summary>
         internal bool IsOnlySound { get; set; }

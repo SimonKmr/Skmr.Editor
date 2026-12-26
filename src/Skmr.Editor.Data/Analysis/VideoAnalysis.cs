@@ -19,8 +19,13 @@ namespace Skmr.Editor.Data.Analysis
         [JsonIgnore]
         public FileNotes Notes { get; init; } = FileNotes.Empty;
 
+        private const string Extension = ".analysis.json";
+
         /// <summary>Where the analysis of a video is saved, next to the video</summary>
-        public static string GetPath(string videoPath) => videoPath + ".analysis.json";
+        public static string GetPath(string videoPath) => videoPath + Extension;
+
+        /// <returns>The video to which the analysis belongs, null if the path is something else</returns>
+        public static string? GetVideo(string path) => path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase) ? path[..^Extension.Length] : null;
 
         /// <returns>One value for every frame: a measurement, or how many features are visible. null if it is unknown</returns>
         public IReadOnlyList<float?> GetValues(DataInfo info) => info.IsNote ? Notes.GetValues(info, Frames)
