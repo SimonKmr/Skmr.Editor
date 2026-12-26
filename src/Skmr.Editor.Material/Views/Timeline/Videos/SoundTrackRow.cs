@@ -84,17 +84,17 @@ namespace Skmr.Editor.Material.Views.Timeline.Videos
             return button;
         }
 
-        private void Rename() => Rename(video.GetSoundName(sound.Index), false);
+        private void Rename() => Rename(video.GetSoundName(sound.Index), null);
 
-        private void Rename(string text, bool isContinued) => nameBox = NameBox.Open(name, text, x => vm.RenameSound(video, sound.Index, x), isContinued) ?? nameBox;
+        private void Rename(string text, (int, int)? selection) => nameBox = NameBox.Open(name, text, x => vm.RenameSound(video, sound.Index, x), selection) ?? nameBox;
 
         /// <summary>The user is still writing the name while this row is replaced by a new one. It has to be called before.</summary>
         /// <returns>Continues in the new row as soon as it is visible, null if nothing is written</returns>
         public Action<SoundTrackRow>? InterruptRenaming()
         {
-            if (nameBox is not { IsOpen: true, Text: var text }) return null;
+            if (nameBox is not { IsOpen: true, Text: var text, Selection: var selection }) return null;
             nameBox.Close(false);
-            return row => row.Rename(text, true);
+            return row => row.Rename(text, selection);
         }
 
         /// <summary>It is the same sound of the same video</summary>
