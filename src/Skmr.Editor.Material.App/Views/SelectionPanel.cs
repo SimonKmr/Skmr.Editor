@@ -64,8 +64,10 @@ namespace Skmr.Editor.Material.App.Views
             Background = Palette.Background;
             Content = CreateContent(vm, content);
 
+            QueueState? shown = null;
             void Update()
             {
+                shown = vm.Files.Opened is { } opened ? vm.Queue.Find(opened.Path)?.State : null;
                 error.Text = vm.Notes.Error;
                 error.IsVisible = error.Text is not null;
                 notes.IsVisible = vm.Notes.Opened.Times.Count > 0;
@@ -74,7 +76,8 @@ namespace Skmr.Editor.Material.App.Views
 
                 var file = vm.Files.Opened!;
                 values.Children.Clear();
-                if (vm.Summaries.Get(file).Analysis is { } analysis)
+                var summary = vm.Summaries.Get(file);
+                if (summary.Analysis is { } analysis)
                 {
                     foreach (var (info, description) in analysis.Data)
                     {
@@ -85,8 +88,9 @@ namespace Skmr.Editor.Material.App.Views
                     return;
                 }
                 var item = vm.Queue.Find(file.Path);
-                values.Children.Add(Parts.CreateHint(item?.IsActive == true ? "The analysis is not finished yet" : vm.Library.IsAnalyzed(file) ? "Loading…" : "Not analyzed yet"));
-                if (item?.IsActive == true || vm.Library.IsAnalyzed(file)) return;
+                values.Children.Add(Parts.CreateHint(item?.IsActive == true ? "The analysis is not finished yet"
+                    : !vm.Library.IsAnalyzed(file) ? "Not analyzed yet" : summary.IsLoaded ? "The saved analysis can not be read" : "Loading…"));
+                if (item?.IsActive == true || vm.Library.IsAnalyzed(file) && !summary.IsLoaded) return;
                 var analyze = Palette.CreateButton("Analyze", "With the profile of its folder", () => vm.Queue.Analyze([file]));
                 analyze.Background = Palette.Item;
                 analyze.HorizontalAlignment = HorizontalAlignment.Left;
@@ -101,13 +105,10 @@ namespace Skmr.Editor.Material.App.Views
             vm.Library.AnalyzedChanged += Update;
             vm.Summaries.Changed += UpdateIf;
             vm.Queue.Changed += Update;
-            QueueState? shown = null;
             vm.Queue.ItemChanged += x =>
             {
                 // Not for every step of the progress
-                if (x.State == shown) return;
-                shown = x.State;
-                UpdateIf(x.File.Path);
+                if (x.State != shown) UpdateIf(x.File.Path);
             };
             Update();
         }

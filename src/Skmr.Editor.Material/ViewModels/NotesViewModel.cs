@@ -146,6 +146,14 @@ namespace Skmr.Editor.Material.ViewModels
             Load(used, isAgain: true);
         }
 
+        /// <summary>Another program can have changed all of them.</summary>
+        public void Reload()
+        {
+            history.CompleteInput();
+            Load(known.Keys.Where(x => !FilesViewModel.PathComparer.Equals(x, Path)), isAgain: true);
+            Open();
+        }
+
         private async void Load(IEnumerable<string> paths, bool isAgain = false)
         {
             var missing = paths.Where(x => x != "" && !unsaved.Contains(x) && (isAgain || !known.ContainsKey(x))).Distinct(FilesViewModel.PathComparer).ToArray();

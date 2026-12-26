@@ -86,7 +86,7 @@ namespace Skmr.Editor.Material.ViewModels
                 SelectionChanged?.Invoke();
                 LoadSound();
             }
-            foreach (var video in known.Except(old)) video.Loading = Load(video);
+            foreach (var video in videos.Append(selected).OfType<VideoViewModel>()) RequestLoading(video);
             VideosChanged?.Invoke();
         }
 
@@ -100,6 +100,29 @@ namespace Skmr.Editor.Material.ViewModels
         }
 
         #region Loading
+
+        // The ones that wait for their analysis are loaded when it begins. Otherwise an opened one would have to wait for hundreds of others
+        private void RequestLoading(VideoViewModel video)
+        {
+            if (video.IsLoadingRequested) return;
+            video.IsLoadingRequested = true;
+            video.Loading = Load(video);
+        }
+
+        /// <summary>Tries to load the opened video or its analysis again if they were missing. Another program can have completed them.</summary>
+        public void Reload()
+        {
+            if (Selected is not { State: AnalysisState.None, Loading.IsCompleted: true } video || video.Error is null && video.Analysis is not null) return;
+            LoadAgain(video);
+        }
+
+        private void LoadAgain(VideoViewModel video)
+        {
+            (video.Error, video.AnalysisError, video.IsLoadingRequested) = (null, null, false);
+            if (video != Selected) return;
+            RequestLoading(video);
+            LoadSound();
+        }
 
         private async Task Load(VideoViewModel video)
         {
@@ -195,8 +218,8 @@ namespace Skmr.Editor.Material.ViewModels
             {
                 video = new VideoViewModel(path);
                 others = [.. others, video];
-                video.Loading = Load(video);
             }
+            else if (video.Error is not null && video.State == AnalysisState.None) LoadAgain(video);
             Enqueue(video, false);
             return video;
         }
@@ -263,6 +286,7 @@ namespace Skmr.Editor.Material.ViewModels
             video.Progress = 0;
             VideoChanged?.Invoke(video);
             // It would replace the new analysis with the old one
+            RequestLoading(video);
             await video.Loading;
             if (video.Error is not null || token.IsCancellationRequested)
             {

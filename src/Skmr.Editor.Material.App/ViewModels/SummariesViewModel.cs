@@ -25,7 +25,8 @@ namespace Skmr.Editor.Material.App.ViewModels
     /// <summary>What the lists show about a file</summary>
     /// <param name="Format">For the user, null if it is not known</param>
     /// <param name="Error">Why the file can not be used, null without problems</param>
-    public record FileSummary(Bitmap? Picture = null, TimeSpan? Duration = null, string? Format = null, AnalysisSummary? Analysis = null, string? Error = null);
+    /// <param name="IsLoaded">false if the values are missing or can be outdated</param>
+    public record FileSummary(Bitmap? Picture = null, TimeSpan? Duration = null, string? Format = null, AnalysisSummary? Analysis = null, string? Error = null, bool IsLoaded = true);
 
     /// <summary>
     /// Pictures and lengths of the files that are visible. A library can have thousands of files, therefore only the last ones stay in the memory.
@@ -35,7 +36,7 @@ namespace Skmr.Editor.Material.App.ViewModels
         private const int MaximumFiles = 400, MaximumWaiting = 200, Workers = 2;
         private const int PictureHeight = 200, CurveLength = 160;
 
-        private static readonly FileSummary empty = new();
+        private static readonly FileSummary empty = new(IsLoaded: false);
         private readonly Dictionary<string, FileSummary> known = new(FilesViewModel.PathComparer);
         // The ones that were needed last are at the end
         private readonly List<string> used = [];
@@ -58,6 +59,7 @@ namespace Skmr.Editor.Material.App.ViewModels
                 }
                 // The old one is shown until the new one is loaded
                 if (!outdated.Contains(file.Path)) return summary;
+                summary = summary with { IsLoaded = false };
             }
             if (loading.Contains(file.Path)) return summary ?? empty;
 

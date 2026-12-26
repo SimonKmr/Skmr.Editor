@@ -42,7 +42,7 @@ namespace Skmr.Editor.Material.App.Views
                 kinds.Children.Add(button);
                 updates.Add(() => Palette.SetAccent(button, library.Kind == kind));
             }
-            var order = Palette.CreateComboBox();
+            var order = Parts.CreateBox();
             order.ItemsSource = new[] { "Newest first", "Oldest first", "Name" };
             order.SelectedIndex = (int)library.Order;
             order.SelectionChanged += (_, _) => library.SetOrder((FileOrder)order.SelectedIndex);
@@ -172,7 +172,7 @@ namespace Skmr.Editor.Material.App.Views
                 if (target != index) vm.Files.Open(files[target]);
                 if (rowHeight <= 0) return;
                 var top = target / columns * rowHeight;
-                scroll.Offset = new Vector(0, Math.Clamp(scroll.Offset.Y, Math.Max(0, top + rowHeight - scroll.Viewport.Height), top));
+                scroll.Offset = new Vector(0, Math.Clamp(scroll.Offset.Y, Math.Clamp(top + rowHeight - scroll.Viewport.Height, 0, top), top));
             }
         }
     }

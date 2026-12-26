@@ -1,5 +1,6 @@
 ﻿using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Markup.Declarative;
 using Avalonia.Media;
@@ -76,9 +77,10 @@ namespace Skmr.Editor.Material.App.Views
             library.AnalyzedChanged += Update;
             library.FoldersChanged += () => _ = UpdateOthers();
             vm.Queue.Changed += Update;
+            var updateLater = Parts.Collect(Update);
             vm.Queue.ItemChanged += x =>
             {
-                if (!x.IsActive) Update();
+                if (!x.IsActive) updateLater();
             };
             vm.Profiles.OpenedChanged += UpdateProfile;
             Update();
@@ -149,6 +151,7 @@ namespace Skmr.Editor.Material.App.Views
         private static readonly AnalyzerInfo[] analyzers = [.. Analyzers.All.Where(x => x.IsAvailable)];
         private static string Columns => $"3*,2*,60,{string.Join("", analyzers.Select(_ => "110,"))}3*";
 
+        // Only the visible ones exist, a library can have thousands of videos
         private readonly Dictionary<QueueItem, QueueRow> rows = [];
 
         public QueuePanel(MainViewModel vm)
@@ -158,7 +161,11 @@ namespace Skmr.Editor.Material.App.Views
             var cancel = Palette.CreateButton("Cancel", "The finished videos keep their analysis", vm.Queue.CancelAll);
             clear.Background = cancel.Background = Palette.Item;
             var progress = new ProgressBar { Minimum = 0, Maximum = 1, MinWidth = 0, MinHeight = 0, Height = 4 };
-            var list = new StackPanel();
+            var list = new ItemsControl
+            {
+                ItemsPanel = new FuncTemplate<Panel?>(() => new VirtualizingStackPanel()),
+                ItemTemplate = new FuncDataTemplate<QueueItem>((item, _) => item is null ? null : CreateRow(vm, item)),
+            };
             var hint = new TextBlock { Text = "Videos that are analyzed appear here. Choose a folder and press Analyze", FontSize = 12, Foreground = Palette.DimText, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             var header = new Grid { ColumnDefinitions = new ColumnDefinitions(Columns), ColumnSpacing = 8, Margin = new(12, 10, 12, 6) };
             string[] names = ["File", "Folder", "Length", .. analyzers.Select(x => x.Name), "Result"];
@@ -195,29 +202,36 @@ namespace Skmr.Editor.Material.App.Views
             }
             vm.Queue.Changed += () =>
             {
-                foreach (var item in rows.Keys.Except(vm.Queue.Items).ToArray())
-                {
-                    list.Children.Remove(rows[item]);
-                    rows.Remove(item);
-                }
-                foreach (var item in vm.Queue.Items)
-                {
-                    if (rows.ContainsKey(item)) continue;
-                    rows.Add(item, new QueueRow(vm, item));
-                    list.Children.Add(rows[item]);
-                }
+                list.ItemsSource = vm.Queue.Items.ToArray();
                 Update();
             };
+            var updateLater = Parts.Collect(Update);
             vm.Queue.ItemChanged += item =>
             {
                 if (rows.TryGetValue(item, out var row)) row.Update();
-                Update();
+                updateLater();
             };
             vm.Summaries.Changed += path =>
             {
                 if (vm.Queue.Find(path) is { } item && rows.TryGetValue(item, out var row)) row.Update();
             };
             Update();
+        }
+
+        private QueueRow CreateRow(MainViewModel vm, QueueItem item)
+        {
+            var row = new QueueRow(vm, item);
+            row.AttachedToVisualTree += (_, _) =>
+            {
+                rows[item] = row;
+                row.Update();
+            };
+            row.DetachedFromVisualTree += (_, _) =>
+            {
+                // Maybe there is already another one
+                if (rows.GetValueOrDefault(item) == row) rows.Remove(item);
+            };
+            return row;
         }
 
         private class QueueRow : Border

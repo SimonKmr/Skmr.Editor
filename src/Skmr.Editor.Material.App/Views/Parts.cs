@@ -2,6 +2,7 @@
 using Avalonia.Controls.Shapes;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Skmr.Editor.Material.App.ViewModels;
 using Skmr.Editor.Material.Files;
 using Skmr.Editor.Material.ViewModels;
@@ -37,6 +38,30 @@ namespace Skmr.Editor.Material.App.Views
             return button;
         }
 
+        /// <summary>Returns the keyboard after the choice, otherwise the arrow keys would change it instead of moving something else.</summary>
+        public static ComboBox CreateBox()
+        {
+            var box = Palette.CreateComboBox();
+            box.DropDownClosed += (_, _) => TopLevel.GetTopLevel(box)?.FocusManager?.ClearFocus();
+            return box;
+        }
+
+        /// <returns>Runs the action only once for many changes that follow each other</returns>
+        public static Action Collect(Action action)
+        {
+            var isWaiting = false;
+            return () =>
+            {
+                if (isWaiting) return;
+                isWaiting = true;
+                Dispatcher.UIThread.Post(() =>
+                {
+                    isWaiting = false;
+                    action();
+                });
+            };
+        }
+
         /// <summary>For a kind of file that has no picture</summary>
         /// <param name="icon">Lines in a square with a size of 20</param>
         public static Viewbox CreateIcon(string icon, double size) => new()
@@ -49,7 +74,7 @@ namespace Skmr.Editor.Material.App.Views
         /// <summary>Chooses the folder of the library, like the panel with all folders.</summary>
         public static ComboBox CreateFolderBox(LibraryViewModel library)
         {
-            var box = Palette.CreateComboBox();
+            var box = CreateBox();
             box.Width = double.NaN;
             box.HorizontalAlignment = HorizontalAlignment.Stretch;
             var isUpdating = false;
@@ -78,7 +103,7 @@ namespace Skmr.Editor.Material.App.Views
         /// <summary>Chooses the profile of the current folder.</summary>
         public static ComboBox CreateProfileBox(ProfilesViewModel profiles)
         {
-            var box = Palette.CreateComboBox();
+            var box = CreateBox();
             box.Width = double.NaN;
             box.HorizontalAlignment = HorizontalAlignment.Stretch;
             var isUpdating = false;

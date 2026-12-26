@@ -59,6 +59,9 @@ namespace Skmr.Editor.Material.ViewModels
         /// <summary>Completed as soon as the format and the saved analysis are known, or why the video can not be used</summary>
         internal Task Loading { get; set; } = Task.CompletedTask;
 
+        /// <summary><see cref="Loading"/> has begun</summary>
+        internal bool IsLoadingRequested { get; set; }
+
         /// <summary>The next analysis keeps what was found in the pictures</summary>
         internal bool IsOnlySound { get; set; }
 

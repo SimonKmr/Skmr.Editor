@@ -139,14 +139,16 @@ namespace Skmr.Editor.Material.App.ViewModels
         public async void Refresh()
         {
             Summaries.ReloadAll();
+            Queue.AllowFailed();
             await Library.Refresh();
+            Notes.Reload();
+            Videos.Reload();
         }
 
         /// <returns>Why it is not possible, null without problems</returns>
         public string? SaveSettings()
         {
-            settings.Layouts = Layouts.Save();
-            return settings.Save();
+            return settings.SaveLayouts(Layouts.Save());
         }
     }
 }

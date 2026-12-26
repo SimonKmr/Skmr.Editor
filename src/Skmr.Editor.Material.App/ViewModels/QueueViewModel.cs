@@ -16,7 +16,12 @@ namespace Skmr.Editor.Material.App.ViewModels
     public class QueueItem(SourceFile file, VideoViewModel video)
     {
         public SourceFile File => file;
-        internal VideoViewModel Video => video;
+
+        // An analysis needs much memory, therefore only as long as it is active
+        internal VideoViewModel? Video { get; set; } = video;
+
+        // After reading the folders again the reason can be gone
+        internal bool CanTryAgain { get; set; }
 
         public QueueState State { get; internal set; }
 
@@ -72,9 +77,9 @@ namespace Skmr.Editor.Material.App.ViewModels
         /// <param name="folder">null for the whole library</param>
         public IReadOnlyList<SourceFile> GetMissing(LibraryFolder? folder)
         {
-            // Trying the ones again that can not be read would only fail again
-            var known = items.Where(x => x.IsActive || x.State == QueueState.Failed).Select(x => x.File.Path).ToHashSet(FilesViewModel.PathComparer);
-            return [.. library.GetFiles(folder).Where(x => x.Kind == FileKind.Video && !library.IsAnalyzed(x) && !known.Contains(x.Path))];
+            // Trying the failed ones again without a change would only fail again
+            var known = items.Where(x => x.IsActive || x.State == QueueState.Failed && !x.CanTryAgain).Select(x => x.File.Path).ToHashSet(FilesViewModel.PathComparer);
+            return [.. library.GetFiles(folder).Where(x => x.Kind == FileKind.Video && !library.IsAnalyzed(x) && !known.Contains(x.Path)).OrderBy(x => x.Path, StringComparer.CurrentCultureIgnoreCase)];
         }
 
         /// <summary>An existing analysis is replaced as soon as the new one is finished.</summary>
@@ -121,7 +126,7 @@ namespace Skmr.Editor.Material.App.ViewModels
 
         private void Update(QueueItem item)
         {
-            var video = item.Video;
+            if (item.Video is not { } video) return;
             var error = video.Error ?? video.AnalysisError;
             var state = video.State switch
             {
@@ -139,12 +144,23 @@ namespace Skmr.Editor.Material.App.ViewModels
                 library.MarkAnalyzed(item.File.Path);
                 Finished?.Invoke(item.File.Path);
             }
+            if (!item.IsActive) item.Video = null;
             ItemChanged?.Invoke(item);
         }
 
-        public void Cancel(QueueItem item) => videos.Cancel(item.Video);
+        public void Cancel(QueueItem item)
+        {
+            if (item.Video is { } video) videos.Cancel(video);
+        }
 
         public void CancelAll() => videos.CancelAll();
+
+        /// <summary>The user can have solved the problem of the ones that failed.</summary>
+        public void AllowFailed()
+        {
+            foreach (var item in items.Where(x => x.State == QueueState.Failed)) item.CanTryAgain = true;
+            Changed?.Invoke();
+        }
 
         /// <summary>Removes everything that is not waiting or running.</summary>
         public void Clear()

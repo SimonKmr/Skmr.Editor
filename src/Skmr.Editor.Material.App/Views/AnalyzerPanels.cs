@@ -151,7 +151,7 @@ namespace Skmr.Editor.Material.App.Views
             var hint = new TextBlock { FontSize = 12, Foreground = Palette.DimText, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
 
             // The shown files are also the ones to try it with
-            var videos = Palette.CreateComboBox();
+            var videos = Parts.CreateBox();
             videos.Width = 200;
             SourceFile[] choices = [];
             var isUpdating = false;
@@ -215,10 +215,12 @@ namespace Skmr.Editor.Material.App.Views
             }
             // Dividing the values again for every step of the playhead would be slow
             float?[] values = [];
+            var shownState = (AnalysisState.None, (VideoAnalysis?)null, (VideoInfo?)null);
             void UpdateVideo()
             {
                 var video = vm.Videos.Selected;
                 var analyzer = vm.Analyzers.Selected;
+                shownState = (video?.State ?? AnalysisState.None, video?.Analysis, video?.Info);
                 hint.Text = !analyzer.IsAvailable ? "This analyzer is not finished yet" : video is null ? "Choose a video to try it" : null;
                 view.IsVisible = foundBox.IsVisible = curve.IsVisible = hint.Text is null;
                 var track = video?.Tracks.FirstOrDefault(x => x.Info == analyzer.Data[0]);
@@ -245,13 +247,10 @@ namespace Skmr.Editor.Material.App.Views
             vm.Library.ShownChanged += UpdateVideos;
             vm.Videos.SelectionChanged += SelectVideo;
             vm.Videos.PositionChanged += UpdatePosition;
-            var shownState = (AnalysisState.None, (VideoAnalysis?)null, (VideoInfo?)null);
             vm.Videos.VideoChanged += x =>
             {
                 // Not for every step of the progress
-                if (x != vm.Videos.Selected || shownState == (x.State, x.Analysis, x.Info)) return;
-                shownState = (x.State, x.Analysis, x.Info);
-                UpdateVideo();
+                if (x == vm.Videos.Selected && shownState != (x.State, x.Analysis, x.Info)) UpdateVideo();
             };
             vm.Analyzers.SelectionChanged += UpdateAnalyzer;
             vm.Analyzers.ResultChanged += UpdateResult;

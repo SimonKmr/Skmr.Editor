@@ -26,6 +26,8 @@ namespace Skmr.Editor.Material.App.ViewModels
         private readonly Settings settings;
         private readonly List<SourceFile> files = [];
         private readonly HashSet<string> analyzed = new(FilesViewModel.PathComparer);
+        // While the folders are read, which can miss them
+        private readonly List<string> analyzedMeanwhile = [];
         private readonly HashSet<string> tags = new(FileNotes.NameComparer);
         private NotesViewModel? notes;
         private int loads;
@@ -69,10 +71,14 @@ namespace Skmr.Editor.Material.App.ViewModels
         #region Folders
 
         /// <summary>Reads all folders again, other programs can have changed them.</summary>
-        public async Task Refresh()
+        public Task Refresh() => Refresh(null);
+
+        private async Task Refresh(string? error)
         {
             var load = ++loads;
+            if (!IsLoading) analyzedMeanwhile.Clear();
             IsLoading = true;
+            Error = error ?? settings.ReadFolders();
             FoldersChanged?.Invoke();
             var roots = settings.Folders.ToArray();
             var loaded = await Task.Run(() => roots.Select(Read).ToArray());
@@ -87,6 +93,7 @@ namespace Skmr.Editor.Material.App.ViewModels
                 files.AddRange(root.Files);
                 analyzed.UnionWith(root.Analyses);
             }
+            analyzed.UnionWith(analyzedMeanwhile);
             Folders = [.. loaded.SelectMany(x => x.Folders)];
             Folder = Folders.FirstOrDefault(x => x.Path == Folder?.Path);
             FoldersChanged?.Invoke();
@@ -140,31 +147,22 @@ namespace Skmr.Editor.Material.App.ViewModels
         public Task AddFolder(string path)
         {
             path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
-            var known = settings.Folders.FirstOrDefault(x => FilesViewModel.PathComparer.Equals(x, path) || IsInside(path, x));
-            if (known is not null)
+            var isKnown = false;
+            var error = settings.ChangeFolders(folders =>
             {
-                SetError($"{GetName(path)} already belongs to the library");
-                return Task.CompletedTask;
-            }
-            // Otherwise their files would be there twice
-            settings.Folders.RemoveAll(x => IsInside(x, path));
-            settings.Folders.Add(path);
-            SetError(settings.Save());
-            return Refresh();
+                isKnown = folders.Any(x => FilesViewModel.PathComparer.Equals(x, path) || IsInside(path, x));
+                if (isKnown) return;
+                // Otherwise their files would be there twice
+                folders.RemoveAll(x => IsInside(x, path));
+                folders.Add(path);
+            });
+            return Refresh(isKnown ? $"{GetName(path)} already belongs to the library" : error);
         }
 
         /// <summary>Nothing is deleted.</summary>
         public Task RemoveFolder(LibraryFolder folder)
         {
-            if (settings.Folders.RemoveAll(x => FilesViewModel.PathComparer.Equals(x, folder.Path)) == 0) return Task.CompletedTask;
-            SetError(settings.Save());
-            return Refresh();
-        }
-
-        private void SetError(string? error)
-        {
-            Error = error;
-            FoldersChanged?.Invoke();
+            return Refresh(settings.ChangeFolders(folders => folders.RemoveAll(x => FilesViewModel.PathComparer.Equals(x, folder.Path))));
         }
 
         private static bool IsInside(string path, string folder) => path.StartsWith(Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
@@ -225,6 +223,7 @@ namespace Skmr.Editor.Material.App.ViewModels
 
         public void MarkAnalyzed(string path)
         {
+            if (IsLoading) analyzedMeanwhile.Add(path);
             if (!analyzed.Add(path)) return;
             AnalyzedChanged?.Invoke();
             UpdateShown();
@@ -260,7 +259,7 @@ namespace Skmr.Editor.Material.App.ViewModels
             var notes = GetNotes(file);
             if (ShowsWithNotes && notes.IsEmpty) return false;
             if (!tags.All(x => notes.Tags.Contains(x, FileNotes.NameComparer))) return false;
-            return Search == "" || new[] { file.Name }.Concat(notes.Tags).Concat(notes.Times.Select(x => x.Name)).Any(x => x.Contains(Search, StringComparison.CurrentCultureIgnoreCase));
+            return Search == "" || new[] { file.Name }.Concat(notes.Tags).Concat(notes.Times.SelectMany(x => new[] { x.Name, x.Text })).Any(x => x.Contains(Search, StringComparison.CurrentCultureIgnoreCase));
         }
 
         #endregion

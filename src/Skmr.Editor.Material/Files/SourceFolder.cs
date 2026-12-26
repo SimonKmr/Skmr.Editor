@@ -63,8 +63,9 @@ namespace Skmr.Editor.Material.Files
                 }, options)
             {
                 ShouldIncludePredicate = (ref FileSystemEntry entry) => !entry.IsDirectory && !entry.FileName.StartsWith("."),
-                // Settings and deleted notes
-                ShouldRecursePredicate = (ref FileSystemEntry entry) => !entry.FileName.StartsWith("."),
+                // Settings and deleted files
+                ShouldRecursePredicate = (ref FileSystemEntry entry) => !entry.FileName.StartsWith(".")
+                    && !entry.FileName.Equals("$RECYCLE.BIN", StringComparison.OrdinalIgnoreCase) && !entry.FileName.Equals("System Volume Information", StringComparison.OrdinalIgnoreCase),
             };
         }
 

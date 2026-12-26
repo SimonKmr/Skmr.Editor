@@ -50,7 +50,9 @@ namespace Skmr.Editor.Material.App.Views
             vm.Files.OpenedChanged += () => SelectionChanged?.Invoke();
             vm.Notes.Changed += () => DetailsChanged?.Invoke();
             vm.Summaries.Changed += _ => DetailsChanged?.Invoke();
-            vm.Queue.ItemChanged += _ => DetailsChanged?.Invoke();
+            // Hundreds of them can be canceled at once
+            var refresh = Parts.Collect(Refresh);
+            vm.Queue.ItemChanged += _ => refresh();
             Update();
         }
 
@@ -70,7 +72,7 @@ namespace Skmr.Editor.Material.App.Views
             public ExplorerCategory? Category => ExplorerCategories.Get(File.Kind);
             public bool HasPicture => File.Kind != FileKind.Audio;
             public IReadOnlyList<string> Tags => Main.Notes.Get(File.Path).Tags;
-            public IReadOnlyList<string> Keywords => [.. Main.Notes.Get(File.Path).Times.Select(x => x.Name)];
+            public IReadOnlyList<string> Keywords => [.. Main.Notes.Get(File.Path).Times.SelectMany(x => new[] { x.Name, x.Text })];
 
             public ExplorerDetails GetDetails()
             {
