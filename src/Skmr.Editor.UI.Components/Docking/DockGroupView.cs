@@ -210,7 +210,7 @@ namespace Skmr.Editor.UI.Components.Docking
                 var isShown = isActive || dock.KeyPanel == Item.Id;
                 keys.Fill = isActive ? Palette.Accent : Brushes.Transparent;
                 keys.Opacity = isShown ? 1 : 0;
-                ToolTip.SetTip(keys, !isShown ? null : isActive ? "Gets the keys first, because it was clicked" : "Gets the keys that the clicked panel does not use");
+                ToolTip.SetTip(keys, !isShown ? null : isActive ? "Clicked last, gets the keys that it uses first" : "Gets the keys that the clicked panel does not use");
             }
 
             private void Close()
