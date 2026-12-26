@@ -64,4 +64,4 @@ These files only save time and can be deleted at any time. They are created agai
 | Folder in `%LocalAppData%/Skmr.Editor` | Content | Size |
 |---|---|---|
 | `Waveforms` | The waveforms of sounds | About 1.4 MB for an hour of each sound, up to 500 MB |
-| `Previews` | Small pictures of videos and pictures, and their format | About 10 to 40 kB for each file, up to 200 MB |
+| `Previews` | Small pictures of videos and pictures, and their format | About 10 to 130 kB for each file, up to 500 MB |
