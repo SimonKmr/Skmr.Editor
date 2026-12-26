@@ -24,6 +24,20 @@ namespace Skmr.Editor.Data.Analysis
     /// <summary>Something the analyzer searches for, or that the user wrote down</summary>
     public record DataInfo(string Name, DataKind Kind)
     {
+        /// <summary>Index of the sound in the file that was measured, 0 for the first one and for everything else</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public int SoundTrack { get; init; }
+
+        /// <summary>The number is part of the name. Names of sounds can change, and rules would not work anymore.</summary>
+        /// <param name="track">Index of the sound in the file</param>
+        public static DataInfo CreateSound(string measurement, int track) => new(track == 0 ? measurement : $"{measurement}{GetSuffix(track)}", DataKind.Measurement) { SoundTrack = track };
+
+        /// <summary>What was measured, without the number of the sound</summary>
+        [JsonIgnore]
+        public string Measurement => SoundTrack > 0 && Name.EndsWith(GetSuffix(SoundTrack), StringComparison.Ordinal) ? Name[..^GetSuffix(SoundTrack).Length] : Name;
+
+        private static string GetSuffix(int track) => $"_{track + 1}";
+
         /// <summary>The name in rule files, such as Track::Motion</summary>
         public string FullName => GetPrefix(Kind) + Name;
 

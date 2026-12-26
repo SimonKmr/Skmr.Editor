@@ -15,6 +15,10 @@ namespace Skmr.Editor.Data.Analysis
         /// <summary>What was searched for, even if nothing was found</summary>
         public IReadOnlyList<DataInfo> Data { get; init; } = [];
 
+        /// <summary>Names of all sounds in the video, empty ones for those without a name. null if only the first one was measured, by an older version</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<string>? SoundTracks { get; init; }
+
         /// <summary>What the user wrote down about the video. It has its own file, and changes without another analysis</summary>
         [JsonIgnore]
         public FileNotes Notes { get; init; } = FileNotes.Empty;

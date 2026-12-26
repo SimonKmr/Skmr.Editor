@@ -1,6 +1,7 @@
 ﻿using Skmr.Editor.Analyzer.Audio;
 using Skmr.Editor.Analyzer.Video;
 using Skmr.Editor.Data.Analysis;
+using Skmr.Editor.Engine.Audio;
 using Skmr.Editor.Engine.Video;
 
 namespace Skmr.Editor.Analyzer
@@ -26,11 +27,35 @@ namespace Skmr.Editor.Analyzer
             return hasSound ? AnalyzeSound(pictures, path, used, PartialProgress.Create(progress, share, 1), cancellation) : pictures;
         }
 
-        /// <summary>Adds the sound to an analysis and keeps everything that was found in the pictures.</summary>
+        /// <summary>Adds all sounds of the video to an analysis and keeps everything that was found in the pictures.</summary>
         /// <param name="analyzers">The ones for pictures are ignored</param>
         /// <inheritdoc cref="Analyze"/>
         public static VideoAnalysis AnalyzeSound(VideoAnalysis analysis, string path, IEnumerable<AnalyzerInfo> analyzers, IProgress<double>? progress = null, CancellationToken cancellation = default)
-            => SoundExtractor.Analyze(analysis, path, [.. analyzers.OfType<SoundMeasurementInfo>().Select(x => x.Create())], progress, cancellation);
+        {
+            var used = analyzers.OfType<SoundMeasurementInfo>().ToArray();
+            var names = GetSoundTracks(path);
+            // Videos without sound are silent
+            var count = Math.Max(1, names.Length);
+            analysis = analysis with { SoundTracks = names, Data = [.. analysis.Data.Where(x => x.SoundTrack < count)] };
+            for (int i = 0; i < count; i++)
+            {
+                analysis = SoundExtractor.Analyze(analysis, path, [.. used.Select(x => x.Create())], PartialProgress.Create(progress, i / (double)count, (i + 1) / (double)count), cancellation, i);
+            }
+            return analysis;
+        }
+
+        private static string[] GetSoundTracks(string path)
+        {
+            try
+            {
+                return [.. AudioFile.GetTracks(path).Select(x => x.Name)];
+            }
+            catch (Exception e) when (e is NotSupportedException or InvalidDataException)
+            {
+                // Its values are unknown
+                return [];
+            }
+        }
 
         /// <summary>Runs one analyzer for a single picture, to try it out without analyzing the whole video.</summary>
         /// <exception cref="NotSupportedException">It is not available</exception>
