@@ -92,7 +92,7 @@ namespace Skmr.Editor.App.Views
                     isShown = true;
                     // Hiding a text box does not complete its input
                     TopLevel.GetTopLevel(this)?.FocusManager?.ClearFocus();
-                    dock.Show(vm.Layout, LayoutsViewModel.HasTabs(vm.OpenArea), vm.OpenArea is { } area ? LayoutsViewModel.GetChoices(area, x => areas.First(y => y.Value == x).Name) : []);
+                    dock.Show(vm.Layout, LayoutsViewModel.HasTabs(vm.OpenArea), vm.OpenArea is { } area ? vm.Layouts.GetChoices(area, x => areas.First(y => y.Value == x).Name) : []);
                 }
                 var (hasClips, hasLayers) = (vm.IsVisible(PanelIds.Timeline), vm.IsVisible(PanelIds.Layers));
                 transport.IsVisible = vm.IsPlaybackVisible;

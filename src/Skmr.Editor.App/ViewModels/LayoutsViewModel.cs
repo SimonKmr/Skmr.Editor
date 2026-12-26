@@ -41,7 +41,7 @@ namespace Skmr.Editor.App.ViewModels
         private readonly DockLayout graphic = new(CreateEditor(null, Fixed(270, PanelIds.Easing), PanelIds.Layers, FixedHeight), PanelIds.Layers);
 
         private readonly DocumentViewModel document;
-        private readonly Dictionary<Area, DockLayout> layouts = [];
+        private readonly LayoutSet<Area> layouts = new(defaults, PanelIds.IsAllowed);
 
         /// <summary>The file from which the layout is, null for the default one</summary>
         public string? FilePath { get; private set; }
@@ -64,7 +64,7 @@ namespace Skmr.Editor.App.ViewModels
         public LayoutsViewModel(DocumentViewModel document)
         {
             this.document = document;
-            Set(new Dictionary<Area, DockLayout>());
+            layouts.Edited += OnEdited;
             document.Opened += Load;
         }
 
@@ -84,31 +84,13 @@ namespace Skmr.Editor.App.ViewModels
             null => isVideo ? video : graphic,
             Area.Workspaces => workspaces,
             Area.Export => isVideo ? exportVideo : exportGraphic,
-            _ => layouts[area.Value],
+            _ => layouts.Get(area.Value),
         };
 
-        /// <summary>Everything that can be shown in an area, begins with its own panels</summary>
-        /// <param name="names">Of the areas</param>
-        public static IReadOnlyList<DockChoice> GetChoices(Area area, Func<Area, string> getName)
-        {
-            if (!HasTabs(area)) return [];
-            var result = defaults[area]().Panels.Select(x => new DockChoice(x)).ToList();
-            foreach (var (other, create) in defaults)
-            {
-                foreach (var panel in create().Panels.Where(x => PanelIds.IsAllowed(x, area) && result.All(y => y.Id != x))) result.Add(new DockChoice(panel, getName(other)));
-            }
-            return result;
-        }
+        /// <inheritdoc cref="LayoutSet{T}.GetChoices"/>
+        public IReadOnlyList<DockChoice> GetChoices(Area area, Func<Area, string> getName) => layouts.GetChoices(area, getName);
 
         #region Changes
-
-        private void Set(IReadOnlyDictionary<Area, DockLayout> loaded)
-        {
-            foreach (var layout in layouts.Values) layout.Changed -= OnEdited;
-            foreach (var (area, create) in defaults) layouts[area] = loaded.GetValueOrDefault(area) ?? create();
-            foreach (var layout in layouts.Values) layout.Changed += OnEdited;
-            IsChanged = false;
-        }
 
         private void OnEdited()
         {
@@ -120,9 +102,7 @@ namespace Skmr.Editor.App.ViewModels
         public void Reset(Area area)
         {
             if (!HasTabs(area)) return;
-            layouts[area].Changed -= OnEdited;
-            layouts[area] = defaults[area]();
-            layouts[area].Changed += OnEdited;
+            layouts.Reset(area);
             IsChanged = true;
             Loaded?.Invoke();
         }
@@ -154,9 +134,7 @@ namespace Skmr.Editor.App.ViewModels
         /// <exception cref="UnauthorizedAccessException"/>
         public void Save(string path)
         {
-            var areas = new JsonObject();
-            foreach (var (area, layout) in layouts) areas[area.ToString()] = layout.Save();
-            var json = new JsonObject { ["version"] = Version, ["areas"] = areas };
+            var json = new JsonObject { ["version"] = Version, ["areas"] = layouts.Save() };
             File.WriteAllText(path, json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
             (FilePath, Error, IsChanged) = (path, null, false);
             document.SetLayout(path);
@@ -165,7 +143,7 @@ namespace Skmr.Editor.App.ViewModels
         private void Load()
         {
             (FilePath, Error) = (document.Project.Layout, null);
-            var loaded = new Dictionary<Area, DockLayout>();
+            IReadOnlyDictionary<Area, DockLayout> loaded = new Dictionary<Area, DockLayout>();
             if (FilePath is not null)
             {
                 try
@@ -177,30 +155,24 @@ namespace Skmr.Editor.App.ViewModels
                     Error = e is FileNotFoundException or DirectoryNotFoundException ? "The file was not found" : e.Message;
                 }
             }
-            Set(loaded);
+            layouts.Set(loaded);
+            IsChanged = false;
             Loaded?.Invoke();
         }
 
-        private static Dictionary<Area, DockLayout> Read(string path)
+        private IReadOnlyDictionary<Area, DockLayout> Read(string path)
         {
             try
             {
                 var json = JsonNode.Parse(File.ReadAllText(path));
                 if ((int?)json?["version"] is not Version) throw new FormatException("The file is not a layout, or it is from a newer version");
-                var result = new Dictionary<Area, DockLayout>();
-                foreach (var area in defaults.Keys)
-                {
-                    if (DockLayout.Load(json["areas"]?[area.ToString()], x => PanelIds.IsAllowed(x, area) && allPanels.Contains(x)) is { } layout) result[area] = layout;
-                }
-                return result;
+                return layouts.Load(json["areas"]);
             }
             catch (Exception e) when (e is JsonException or InvalidOperationException or ArgumentException)
             {
                 throw new FormatException("The file is not a valid layout", e);
             }
         }
-
-        private static readonly HashSet<string> allPanels = [.. defaults.Values.SelectMany(x => x().Panels)];
 
         #endregion
     }
