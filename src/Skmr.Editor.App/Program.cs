@@ -4,6 +4,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Skmr.Editor.App.Cameras;
 using Skmr.Editor.App.ViewModels;
 using Skmr.Editor.App.Views;
+using Skmr.Editor.Material.Sound;
 using Skmr.Editor.UI.Components;
 using System;
 
@@ -17,6 +18,7 @@ namespace Skmr.Editor.App
         [STAThread]
         public static void Main(string[] args)
         {
+            WaveformCache.Folder = WaveformCache.DefaultFolder;
             var lifetime = new ClassicDesktopStyleApplicationLifetime { Args = args, ShutdownMode = ShutdownMode.OnMainWindowClose };
 
             AppBuilder.Configure<Application>()

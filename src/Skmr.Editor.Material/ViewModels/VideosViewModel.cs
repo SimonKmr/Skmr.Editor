@@ -391,7 +391,7 @@ namespace Skmr.Editor.Material.ViewModels
                     var file = await Task.Run(() => AudioFile.Open(video.Path, sound.Index), token);
                     token.ThrowIfCancellationRequested();
                     var waveform = sound.Waveform = new Waveform(file.Duration);
-                    await Task.Run(() => waveform.Load(file, () => progress.Report(0), token), token);
+                    await Task.Run(() => WaveformCache.Load(waveform, file, video.Path, sound.Index, () => progress.Report(0), token), token);
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {

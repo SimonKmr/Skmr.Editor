@@ -158,11 +158,13 @@ namespace Skmr.Editor.Material.Views.Timeline.Videos
         {
             var parts = new List<(double, double, ValueRange)>();
             var count = analysis.Frames.Count;
-            for (int first = GetFirst(scale) / step * step; first < count; first += step)
+            // One more at both sides, so that lines between them reach the border
+            var isOutside = false;
+            for (int first = Math.Max(0, GetFirst(scale) / step - 1) * step; first < count && !isOutside; first += step)
             {
                 var end = Math.Min(first + step, count);
                 var left = GetX(analysis, scale, first);
-                if (left > width) break;
+                isOutside = left > width;
                 if (track.GetRange(first, end) is { } range) parts.Add((left, GetX(analysis, scale, Math.Min(end, count - 1)), range));
                 else if (parts.Count > 0)
                 {

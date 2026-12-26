@@ -178,7 +178,7 @@ namespace Skmr.Editor.Material.ViewModels
             IProgress<int> progress = new Progress<int>(_ => Changed?.Invoke());
             var token = cancellation.Token;
             var waveform = file.Waveform = new Waveform(sound.Duration);
-            await Task.Run(() => waveform.Load(sound, () => progress.Report(0), token));
+            await Task.Run(() => WaveformCache.Load(waveform, sound, file.Path, 0, () => progress.Report(0), token));
         }
 
         private static async Task Run(SemaphoreSlim semaphore, Func<Task> action)
