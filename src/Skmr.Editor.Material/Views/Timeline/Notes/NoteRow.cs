@@ -46,6 +46,7 @@ namespace Skmr.Editor.Material.Views.Timeline.Notes
         protected TimeSpan ToTime(int position) => TimeSpan.FromSeconds(position / (double)timeline.PositionsPerSecond);
         protected double ToX(TimelineScale scale, TimeSpan time) => scale.ToX(time.TotalSeconds * timeline.PositionsPerSecond);
 
+        public virtual bool FollowsPlayhead => false;
         public abstract void Draw(DrawingContext context, Rect area, TimelineScale scale);
 
         protected static FormattedText CreateText(string text, IBrush color, double width) => new(text.ReplaceLineEndings(" "), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Typeface.Default, 11, color)
@@ -129,6 +130,9 @@ namespace Skmr.Editor.Material.Views.Timeline.Notes
         public int Lanes => GetLanes().Select(x => x.Lane + 1).DefaultIfEmpty(0).Max();
 
         protected override bool IsSegment => true;
+
+        /// <summary>The new segment ends there</summary>
+        public override bool FollowsPlayhead => vm.Begin is not null;
 
         private List<(TimeNote Note, int Lane)> GetLanes()
         {
