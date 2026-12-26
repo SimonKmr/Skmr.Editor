@@ -103,7 +103,11 @@ namespace Skmr.Editor.Material.ViewModels
                 // What was undone before can not follow the new edit
                 redoSteps.Clear();
                 // The program undid the state in which these were made, and it can not return to it. They are older than the new edit.
-                for (int i = undoSteps.Count - 1; i >= 0 && undoSteps[i].Version >= history.Version; i--) undoSteps[i] = undoSteps[i] with { Version = history.Version - 1 };
+                // All of them have to be checked, because the version can also become lower from one step to the next.
+                for (int i = 0; i < undoSteps.Count; i++)
+                {
+                    if (undoSteps[i].Version >= history.Version) undoSteps[i] = undoSteps[i] with { Version = history.Version - 1 };
+                }
             };
         }
 
