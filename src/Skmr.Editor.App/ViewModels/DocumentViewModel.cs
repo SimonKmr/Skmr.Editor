@@ -30,8 +30,9 @@ namespace Skmr.Editor.App.ViewModels
         private const int MaximumUndoSteps = 200;
 
         /// <summary>The project at one point of the history. It stays the same object if only the layout changes.</summary>
-        private class Step(string text)
+        private class Step(string text, int version)
         {
+            public int Version { get; } = version;
             public string Text { get; set; } = text;
         }
 
@@ -47,8 +48,8 @@ namespace Skmr.Editor.App.ViewModels
         public bool CanRedo => redoSteps.Count > 0;
         public bool HasUnsavedChanges => committed.Text != saved;
 
-        /// <summary>Is the same object as before after undo</summary>
-        public object State => committed;
+        /// <summary>How many edits lead to the current state</summary>
+        public int Version => committed.Version;
 
         public event Action<Change>? Changed;
 
@@ -78,7 +79,7 @@ namespace Skmr.Editor.App.ViewModels
 
         public DocumentViewModel()
         {
-            committed = new Step(saved = Project.Save());
+            committed = new Step(saved = Project.Save(), 0);
         }
 
         public void Notify(Change change) => Changed?.Invoke(change);
@@ -90,7 +91,7 @@ namespace Skmr.Editor.App.ViewModels
             Project = project;
             FilePath = path;
             if (path is not null) FindMovedFiles(project, path);
-            committed = new Step(saved = project.Save());
+            committed = new Step(saved = project.Save(), 0);
             undoSteps.Clear();
             redoSteps.Clear();
             Opened?.Invoke();
@@ -234,7 +235,7 @@ namespace Skmr.Editor.App.ViewModels
             undoSteps.Add(committed);
             if (undoSteps.Count > MaximumUndoSteps) undoSteps.RemoveAt(0);
             redoSteps.Clear();
-            committed = new Step(current);
+            committed = new Step(current, committed.Version + 1);
             Committed?.Invoke();
         }
 

@@ -45,4 +45,12 @@ The files themselves are never changed.
 }
 ```
 
-A profile can also be written by hand with another name and other analyzers, it is listed as soon as a video of the folder is opened. The names are the ones of `Analyzers` in `Skmr.Editor.Analyzer`, unknown ones are ignored.
+A profile can also be written by hand with another name and other analyzers. It is listed as soon as a video of the folder is opened, and can be chosen for other folders until the program is closed. Choosing another profile for the same folder replaces the file, keep a copy of it if you still need it.
+
+| Analyzer | Finds |
+|---|---|
+| `motion` | How much the picture changes |
+| `loudness` | How loud the sound is |
+| `lostark.healthbars` | Health bars of the enemies in Lost Ark |
+
+Unknown ones are ignored. More of them are planned, the complete list is `Analyzers` in `Skmr.Editor.Analyzer`.

@@ -28,6 +28,6 @@ namespace Skmr.Editor.Analyzer
         ];
 
         /// <returns>null if it does not exist in this version</returns>
-        public static AnalyzerInfo? Find(string id) => All.FirstOrDefault(x => x.Id == id);
+        public static AnalyzerInfo? Find(string id) => All.FirstOrDefault(x => x.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
     }
 }

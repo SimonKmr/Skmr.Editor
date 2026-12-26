@@ -54,7 +54,8 @@ namespace Skmr.Editor.Material.Views.Files
                 }
                 var length = playhead.GetFileLength();
                 var end = playhead.GetTime() + newLength;
-                if (end > length) end = length;
+                // It is not known yet while the file is loading
+                if (length > TimeSpan.Zero && end > length) end = length;
                 var start = end - newLength;
                 vm.AddSegment(start < TimeSpan.Zero ? TimeSpan.Zero : start, end);
             });

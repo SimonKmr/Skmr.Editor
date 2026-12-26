@@ -25,8 +25,6 @@ namespace Skmr.Editor.Material.Views.Files
         private readonly NotesViewModel vm;
         private readonly Playhead playhead;
 
-        private bool HasTimeline => vm.Path is not null && FileKinds.Get(vm.Path) is FileKind.Video or FileKind.Audio;
-
         public NotesPanel(NotesViewModel vm, Playhead playhead)
         {
             (this.vm, this.playhead) = (vm, playhead);
@@ -53,7 +51,7 @@ namespace Skmr.Editor.Material.Views.Files
             {
                 sections.IsVisible = vm.Path is not null;
                 hint.IsVisible = vm.Path is null;
-                times.IsVisible = HasTimeline;
+                times.IsVisible = vm.HasTimeline;
                 error.Text = vm.Error;
                 error.IsVisible = vm.Error is not null;
             }
@@ -64,7 +62,7 @@ namespace Skmr.Editor.Material.Views.Files
         /// <returns>What a key does while the panel is used, null for nothing</returns>
         public Action? GetCommand(Key key)
         {
-            if (HasTimeline && NoteRows.GetCommand(vm, key, playhead.GetTime()) is { } command) return command;
+            if (vm.HasTimeline && NoteRows.GetCommand(vm, key, playhead.GetTime()) is { } command) return command;
             // Another panel would remove the file
             return key is Key.Delete or Key.X ? () => { } : null;
         }

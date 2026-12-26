@@ -16,12 +16,15 @@ namespace Skmr.Editor.Material.ViewModels
     {
         private const int MaximumUndoSteps = 200;
 
-        /// <param name="State">Of the program at this time, to undo both in the right order</param>
-        private record Step(string Path, FileNotes Notes, object State);
+        /// <param name="Version">Of the program at this time, to undo both in the right order</param>
+        private record Step(string Path, FileNotes Notes, int Version);
 
         private readonly IEditHistory history;
         private readonly FilesViewModel files;
         private readonly Dictionary<string, FileNotes> known = new(FilesViewModel.PathComparer);
+
+        // They could not be written and are only in the memory
+        private readonly HashSet<string> unsaved = new(FilesViewModel.PathComparer);
         private readonly List<Step> undoSteps = [];
         private readonly Stack<Step> redoSteps = [];
         private SourceFolder? folder;
@@ -30,9 +33,13 @@ namespace Skmr.Editor.Material.ViewModels
         private FileNotes committed = FileNotes.Empty;
         private int loads;
         private bool isEditing;
+        private bool isOutdated;
 
         /// <summary>null if notes can not be written to the opened file, for example because it is not a file</summary>
         public string? Path { get; private set; }
+
+        /// <summary>Only files with a length can have markers and segments</summary>
+        public bool HasTimeline => Path is not null && files.Opened?.Kind is FileKind.Video or FileKind.Audio;
 
         /// <summary>Of the opened file</summary>
         public FileNotes Opened { get; private set; } = FileNotes.Empty;
@@ -76,7 +83,13 @@ namespace Skmr.Editor.Material.ViewModels
             files.OpenedChanged += Open;
             // Another program can have changed them
             files.OpenedAgain += Open;
-            files.ListChanged += () => Load(files.CollectionFiles.Select(x => x.Path));
+            files.ListChanged += LoadList;
+            files.CollectionOpened += () =>
+            {
+                isOutdated = true;
+                undoSteps.Clear();
+                redoSteps.Clear();
+            };
             files.FolderChanged += () =>
             {
                 if (files.Folder == folder) return;
@@ -85,8 +98,13 @@ namespace Skmr.Editor.Material.ViewModels
                 if (folder is not null) Load(folder.Notes.Concat(folder.Files.Select(x => x.Path).Where(known.ContainsKey)), isAgain: true);
                 Open();
             };
-            // What was undone before can not follow the new edit
-            history.Committed += redoSteps.Clear;
+            history.Committed += () =>
+            {
+                // What was undone before can not follow the new edit
+                redoSteps.Clear();
+                // The program undid the state in which these were made, and it can not return to it. They are older than the new edit.
+                for (int i = undoSteps.Count - 1; i >= 0 && undoSteps[i].Version >= history.Version; i--) undoSteps[i] = undoSteps[i] with { Version = history.Version - 1 };
+            };
         }
 
         /// <returns>What is saved, empty as long as it is loading</returns>
@@ -106,9 +124,27 @@ namespace Skmr.Editor.Material.ViewModels
 
         #region Loading
 
+        private void LoadList()
+        {
+            var paths = files.CollectionFiles.Select(x => x.Path).ToArray();
+            if (!isOutdated)
+            {
+                Load(paths);
+                return;
+            }
+
+            // Another program can have changed all of them since the previous collection was opened
+            isOutdated = false;
+            var used = paths.Concat(known.Keys.Where(x => folder?.Contains(x) == true)).ToHashSet(FilesViewModel.PathComparer);
+            var removed = known.Keys.Where(x => !used.Contains(x) && !unsaved.Contains(x)).ToArray();
+            foreach (var path in removed) known.Remove(path);
+            if (removed.Length > 0) Changed?.Invoke();
+            Load(used, isAgain: true);
+        }
+
         private async void Load(IEnumerable<string> paths, bool isAgain = false)
         {
-            var missing = paths.Where(x => x != "" && (isAgain || !known.ContainsKey(x))).Distinct(FilesViewModel.PathComparer).ToArray();
+            var missing = paths.Where(x => x != "" && !unsaved.Contains(x) && (isAgain || !known.ContainsKey(x))).Distinct(FilesViewModel.PathComparer).ToArray();
             if (missing.Length == 0) return;
             foreach (var path in missing) known.TryAdd(path, FileNotes.Empty);
             var before = missing.ToDictionary(x => x, Get, FilesViewModel.PathComparer);
@@ -152,6 +188,14 @@ namespace Skmr.Editor.Material.ViewModels
                 SelectionChanged?.Invoke();
             }
             if (path is null) return;
+            if (unsaved.Contains(path))
+            {
+                CanEdit = true;
+                // Maybe it is possible now
+                if (committed == Opened) Save();
+                OpenedChanged?.Invoke();
+                return;
+            }
 
             var before = Opened;
             var (notes, error) = await Task.Run(() => Read(path));
@@ -245,7 +289,11 @@ namespace Skmr.Editor.Material.ViewModels
             AddSegment(begin < time ? begin : time, begin < time ? time : begin);
         }
 
-        public void AddSegment(TimeSpan start, TimeSpan end) => Add(new TimeNote(start, end, "Segment", NoteColor.Green));
+        /// <summary>Nothing happens if the end is not after the start.</summary>
+        public void AddSegment(TimeSpan start, TimeSpan end)
+        {
+            if (end > start) Add(new TimeNote(start, end, "Segment", NoteColor.Green));
+        }
 
         private void Add(TimeNote note)
         {
@@ -323,7 +371,7 @@ namespace Skmr.Editor.Material.ViewModels
                 return;
             }
             history.Commit();
-            undoSteps.Add(new Step(Path, committed, history.State));
+            undoSteps.Add(new Step(Path, committed, history.Version));
             if (undoSteps.Count > MaximumUndoSteps) undoSteps.RemoveAt(0);
             redoSteps.Clear();
             Save();
@@ -336,9 +384,11 @@ namespace Skmr.Editor.Material.ViewModels
             try
             {
                 Opened.Save(Path!);
+                unsaved.Remove(Path!);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException)
             {
+                unsaved.Add(Path!);
                 error = "The notes could not be saved: " + e.Message;
             }
             SetKnown(Path!, Opened);
@@ -348,22 +398,24 @@ namespace Skmr.Editor.Material.ViewModels
         }
 
         /// <summary>The last edit was one of the notes, and not another one of the program.</summary>
-        public bool CanUndo => undoSteps.Count > 0 && undoSteps[^1].State == history.State;
-        public bool CanRedo => redoSteps.Count > 0 && redoSteps.Peek().State == history.State;
+        public bool CanUndo => undoSteps.Count > 0 && undoSteps[^1].Version >= history.Version;
+        public bool CanRedo => redoSteps.Count > 0 && redoSteps.Peek().Version <= history.Version;
 
         public void Undo()
         {
-            var step = undoSteps[^1];
+            if (Restore(undoSteps[^1]) is not { } other) return;
             undoSteps.RemoveAt(undoSteps.Count - 1);
-            if (Restore(step) is { } other) redoSteps.Push(other);
+            redoSteps.Push(other);
         }
 
         public void Redo()
         {
-            if (Restore(redoSteps.Pop()) is { } other) undoSteps.Add(other);
+            if (Restore(redoSteps.Peek()) is not { } other) return;
+            redoSteps.Pop();
+            undoSteps.Add(other);
         }
 
-        /// <returns>The opposite step, null if it was not possible</returns>
+        /// <returns>The opposite step, null if it is not possible at the moment, <see cref="Error"/> has the reason</returns>
         private Step? Restore(Step step)
         {
             if (!FilesViewModel.PathComparer.Equals(step.Path, Path))
@@ -371,15 +423,20 @@ namespace Skmr.Editor.Material.ViewModels
                 // Otherwise nothing would seem to happen
                 files.Open(files.CollectionFiles.Concat(files.Folder?.Files ?? []).FirstOrDefault(x => FilesViewModel.PathComparer.Equals(x.Path, step.Path)) ?? new SourceFile(step.Path, "", FileKinds.Get(step.Path)));
             }
-            var (current, error) = Read(step.Path);
-            if (error is not null) return null;
+            var (current, error) = unsaved.Contains(step.Path) ? (Get(step.Path), null) : Read(step.Path);
+            if (error is not null)
+            {
+                Error = error;
+                OpenedChanged?.Invoke();
+                return null;
+            }
             // It does not have to be loaded anymore
             loads++;
             CanEdit = true;
             Selected = null;
             Set(step.Notes);
             Save();
-            return new Step(step.Path, current, step.State);
+            return new Step(step.Path, current, step.Version);
         }
 
         #endregion

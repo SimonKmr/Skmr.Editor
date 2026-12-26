@@ -10,7 +10,7 @@ namespace Skmr.Editor.Data.Notes
         private const string Extension = ".notes.json";
 
         // It can also be read and changed with a text editor
-        private static readonly JsonSerializerOptions options = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        private static readonly JsonSerializerOptions options = new() { WriteIndented = true, PropertyNameCaseInsensitive = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
         public static FileNotes Empty { get; } = new();
 
@@ -110,7 +110,9 @@ namespace Skmr.Editor.Data.Notes
         {
             var path = GetPath(file);
             if (!File.Exists(path)) return Empty;
-            var content = JsonSerializer.Deserialize<Content>(File.ReadAllText(path)) ?? throw new JsonException();
+            var content = JsonSerializer.Deserialize<Content>(File.ReadAllText(path), options);
+            // Otherwise the next edit would replace something that is not understood
+            if (content is null or { Tags: null, Times: null }) throw new JsonException();
             // Other programs can leave parts out or write them in another order
             return new()
             {

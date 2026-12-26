@@ -50,7 +50,7 @@ namespace Skmr.Editor.Material.Views.Files
                 if (video.State == AnalysisState.None) vm.Analyze(video);
                 else vm.Cancel(video);
             });
-            var analyzeAll = Palette.CreateButton("Analyze all", "All videos of the project without an analysis", vm.AnalyzeAll);
+            var analyzeAll = Palette.CreateButton("Analyze all", $"All videos of the {files.CollectionName.ToLowerInvariant()} without an analysis", vm.AnalyzeAll);
             analyze.Background = analyzeAll.Background = Palette.Item;
             var error = new TextBlock { FontSize = 12, Foreground = Palette.Error, TextWrapping = TextWrapping.Wrap, Margin = new(8), VerticalAlignment = VerticalAlignment.Bottom };
             var noTracks = new TextBlock

@@ -40,7 +40,10 @@ namespace Skmr.Editor.Material.ViewModels
 
         public event Action? FolderChanged;
 
-        /// <summary>Files were added to the collection or removed from it</summary>
+        /// <summary>Another collection was opened, its files follow with <see cref="ListChanged"/></summary>
+        public event Action? CollectionOpened;
+
+        /// <summary>Files were added to the collection or removed from it, or another one was opened</summary>
         public event Action? ListChanged;
         public event Action? OpenedChanged;
         public event Action? ErrorChanged;
@@ -56,6 +59,7 @@ namespace Skmr.Editor.Material.ViewModels
                 Opened = null;
                 isReset = true;
                 SetError(null);
+                CollectionOpened?.Invoke();
                 if (collection.Folder is string folder && folder != Folder?.Path) _ = OpenFolder(folder);
             };
             collection.Changed += Update;
@@ -74,9 +78,10 @@ namespace Skmr.Editor.Material.ViewModels
             }
             isOpenedListed = Opened is not null && IsListed(Opened);
 
+            var isListChanged = isReset || !CollectionFiles.SequenceEqual(old);
             var isOpenedChanged = isReset || Opened != oldOpened;
             isReset = false;
-            if (!CollectionFiles.SequenceEqual(old)) ListChanged?.Invoke();
+            if (isListChanged) ListChanged?.Invoke();
             if (isOpenedChanged) OpenedChanged?.Invoke();
         }
 

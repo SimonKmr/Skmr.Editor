@@ -87,7 +87,7 @@ namespace Skmr.Editor.Material.Views.Timeline.Notes
             switch (part)
             {
                 case NotePart.Start:
-                    shown = first = Math.Min(snapping.Snap(pointer, start + offset), end - 1);
+                    shown = first = Math.Max(0, Math.Min(snapping.Snap(pointer, start + offset), end - 1));
                     break;
 
                 case NotePart.End:

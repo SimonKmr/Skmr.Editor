@@ -15,6 +15,8 @@ namespace Skmr.Editor.Material.ViewModels
 
         // Of folders in which nothing can be written, until the program is closed
         private readonly ConcurrentDictionary<string, AnalysisProfile> unsaved = new(FilesViewModel.PathComparer);
+        // They can be chosen again after another one replaced them, until the program is closed
+        private readonly List<AnalysisProfile> custom = [];
         private string? folder;
         private int loads;
 
@@ -24,7 +26,7 @@ namespace Skmr.Editor.Material.ViewModels
         /// <summary>The folder that remembers <see cref="Opened"/>, it can be one above the file. null if none of them has a profile</summary>
         public string? Source { get; private set; }
 
-        /// <summary>What can be chosen, contains <see cref="Opened"/></summary>
+        /// <summary>What can be chosen: the presets, and the ones of all folders that were opened</summary>
         public IReadOnlyList<AnalysisProfile> Choices { get; private set; } = AnalysisProfile.Presets;
 
         /// <summary>Why it can not be read or saved, null without problems</summary>
@@ -104,7 +106,13 @@ namespace Skmr.Editor.Material.ViewModels
         private void Set(AnalysisProfile? profile, string? source, string? error)
         {
             (Opened, Source, Error) = (profile, source, error);
-            Choices = profile is null || AnalysisProfile.Presets.Contains(profile) ? AnalysisProfile.Presets : [.. AnalysisProfile.Presets, profile];
+            if (profile is not null && !AnalysisProfile.Presets.Contains(profile) && !custom.Contains(profile))
+            {
+                // It was edited
+                custom.RemoveAll(x => x.Name == profile.Name);
+                custom.Add(profile);
+            }
+            Choices = [.. AnalysisProfile.Presets, .. custom];
             OpenedChanged?.Invoke();
         }
     }

@@ -250,7 +250,7 @@ namespace Skmr.Editor.Material.ViewModels
                 var (analysis, tracks) = await Task.Run(() =>
                 {
                     // Everything about the sound is fast, and something of it is missing
-                    var result = pictures is null ? VideoAnalyzer.Analyze(video.Path, profiles.Get(video.Path).GetAnalyzers(), progress, token)
+                    var result = pictures is null ? VideoAnalyzer.Analyze(video.Path, GetAnalyzers(video.Path), progress, token)
                         : VideoAnalyzer.AnalyzeSound(pictures, video.Path, Analyzers.All, progress, token);
                     return (result, VideoViewModel.CreateTracks(result));
                 });
@@ -264,6 +264,14 @@ namespace Skmr.Editor.Material.ViewModels
                 video.AnalysisError = "The analysis failed: " + e.GetBaseException().Message;
             }
             video.State = AnalysisState.None;
+        }
+
+        private AnalyzerInfo[] GetAnalyzers(string path)
+        {
+            var profile = profiles.Get(path);
+            var analyzers = profile.GetAnalyzers().ToArray();
+            // An empty analysis would replace the existing one
+            return analyzers.Length > 0 ? analyzers : throw new InvalidDataException($"The profile {profile.Name} contains no analyzer that can be used");
         }
 
         // It can still be used until the program is closed

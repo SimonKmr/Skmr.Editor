@@ -9,7 +9,7 @@ namespace Skmr.Editor.Analyzer
     /// <param name="Analyzers">Their <see cref="AnalyzerInfo.Id"/>. The ones that do not exist in this version are ignored</param>
     public record AnalysisProfile(string Name, IReadOnlyList<string> Analyzers)
     {
-        private static readonly JsonSerializerOptions options = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
+        private static readonly JsonSerializerOptions options = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true, WriteIndented = true };
 
         /// <summary>Used by every folder without a profile, it measures what every video has</summary>
         public static AnalysisProfile Standard { get; } = new("Standard", [Analyzer.Analyzers.Motion.Id, Analyzer.Analyzers.Loudness.Id]);
@@ -22,7 +22,7 @@ namespace Skmr.Editor.Analyzer
         ];
 
         /// <summary>The ones that can be used</summary>
-        public IEnumerable<AnalyzerInfo> GetAnalyzers() => Analyzers.Distinct().Select(Analyzer.Analyzers.Find).OfType<AnalyzerInfo>().Where(x => x.IsAvailable);
+        public IEnumerable<AnalyzerInfo> GetAnalyzers() => Analyzers.Select(Analyzer.Analyzers.Find).OfType<AnalyzerInfo>().Distinct().Where(x => x.IsAvailable);
 
         public virtual bool Equals(AnalysisProfile? other) => other is not null && Name == other.Name && Analyzers.SequenceEqual(other.Analyzers);
 

@@ -7,8 +7,10 @@ namespace Skmr.Editor.Material.Files
     /// </summary>
     public interface IEditHistory
     {
-        /// <summary>Is the same object as before after undo. Always the same one if there are no other steps</summary>
-        object State { get; }
+        /// <summary>
+        /// How many edits lead to the current state. A new edit increases it by one, undo and redo change it back. Always the same number if there are no other steps
+        /// </summary>
+        int Version { get; }
 
         /// <summary>There is a new step for undo</summary>
         event Action? Committed;
