@@ -96,7 +96,7 @@ namespace Skmr.Editor.Material.App.Views
     /// <summary>The opened file: the picture of a video, a picture, or a sound that can be played</summary>
     internal class ViewerPanel : UserControl
     {
-        private readonly PlayerView video;
+        private readonly PlayerPanel video;
 
         /// <summary>No pictures are decoded while it is not visible.</summary>
         public bool IsActive { set => video.IsActive = value; }
@@ -104,8 +104,7 @@ namespace Skmr.Editor.Material.App.Views
         public ViewerPanel(MainViewModel vm)
         {
             var player = new VideoPlayer(vm.Videos);
-            video = new PlayerView(player);
-            var controls = new Border { Padding = new(0, 4), Child = new PlayerControls(player) };
+            video = new PlayerPanel(player, player);
             var picture = new PictureView(vm.Files);
             var sound = new StackPanel { Spacing = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             var play = Palette.CreateButton("", "Play or stop (Space)", vm.Sounds.TogglePlaying);
@@ -122,19 +121,18 @@ namespace Skmr.Editor.Material.App.Views
             Background = Palette.Background;
             Content = new Grid
             {
-                RowDefinitions = new RowDefinitions("Auto,*,Auto"),
+                RowDefinitions = new RowDefinitions("Auto,*"),
                 Children =
                 {
                     new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 12, Margin = new(12, 4, 12, 8), Children = { name.Col(0), format.Col(1), videoProblem.Col(2) } }.Row(0),
                     new Panel { Background = Palette.Track, Children = { video, picture, sound, hint } }.Row(1),
-                    controls.Row(2),
                 },
             };
 
             void Update()
             {
                 var file = vm.Files.Opened;
-                video.IsVisible = controls.IsVisible = file?.Kind == FileKind.Video;
+                video.IsVisible = file?.Kind == FileKind.Video;
                 picture.IsVisible = file?.Kind == FileKind.Picture;
                 sound.IsVisible = file?.Kind == FileKind.Audio;
                 hint.IsVisible = file is null;

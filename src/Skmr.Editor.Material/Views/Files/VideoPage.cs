@@ -64,15 +64,10 @@ namespace Skmr.Editor.Material.Views.Files
             var upper = new Grid
             {
                 ColumnDefinitions = new ColumnDefinitions("*,Auto"),
-                RowDefinitions = new RowDefinitions("*,Auto"),
-                Children =
-                {
-                    new PlayerView(player),
-                    new Border { Background = Palette.Background, Padding = new(0, 4), Child = new PlayerControls(player) }.Row(1),
-                },
+                Children = { new PlayerPanel(player, player).Col(0) },
             };
             // Not next to the timeline, which needs the complete width
-            if (details is not null) upper.Children.Add(new DetailsView(details, isBelow: false).Col(1).RowSpan(2));
+            if (details is not null) upper.Children.Add(new DetailsView(details, isBelow: false).Col(1));
             var content = new Grid
             {
                 RowDefinitions = new RowDefinitions("Auto,1,*,4,300"),
